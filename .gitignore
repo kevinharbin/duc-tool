@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Private validation data must never be committed.
+ieee835
+ieee835/**
+validation-cases*
+*-private*
+private/
+private/**
+
+# Build and tooling
+node_modules/
+dist/
+dist-cli/
+*.local
+.DS_Store
+*.tsbuildinfo
+coverage/
+.vite/

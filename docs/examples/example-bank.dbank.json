@@ -1,0 +1,132 @@
+// EXAMPLE DATA — every number in this file is fake.
+// It shows the .dbank.json shape. It is not a design and not a validation case.
+// The CLI accepts these comments: node dist-cli/run-bank.js docs/examples/example-bank.dbank.json
+//
+// schemaVersion 1. Bare numbers would be read in project.units (here "us":
+// section lengths in inches, run length in feet, thermal resistivity in
+// °C·cm/W, temperature in °C). Strings with a unit are unambiguous and are
+// what this example uses.
+//
+// Stored and solved in SI. The printed result says "units": "si".
+{
+  "fileType": "duc.dbank",
+  "schemaVersion": 1,
+  "project": {
+    "name": "EXAMPLE DATA — not a project",
+    "number": "EX-000",
+    "engineer": "EXAMPLE",
+    "units": "us",
+    "codeEdition": "NFPA 70-2026"
+  },
+  "banks": [
+    {
+      "id": "DB-EX",
+      "name": "DB-EX",
+      // Neher-McGrath is the validated method. "iec-style" is accepted by the
+      // parser and refused by the solver with verified: false and the label
+      // "IEC-style, unverified".
+      "method": "neher-mcgrath",
+      // A uniform ampacity, B each circuit at its own limit (default),
+      // C temperatures at entered currents, D per-circuit role.
+      "solveMode": "B",
+      "frequencyHz": 60,
+      "ambientEarthC": "25 C",
+      // °C·cm/W. Also accepted: "1.0 K·m/W".
+      "earthRho": "100 Ccm/W",
+      "concreteRho": "80 Ccm/W",
+      "installation": "duct-bank",
+      // "constant" uses alphaIn2PerHour, or 2.75 in²/h when that is omitted.
+      // "from-rho" uses 104 / ρ^0.8. At load factor 1 the two agree.
+      "diffusivity": { "mode": "constant", "alphaIn2PerHour": 2.75 },
+      "envelope": {
+        "width": "20 in",
+        "height": "16 in",
+        "topDepth": "36 in"
+      },
+      "conduits": [
+        {
+          "id": "D1",
+          // x from the left concrete face, y down from the top face.
+          "x": "6 in",
+          "y": "6 in",
+          "innerDiameter": "4 in",
+          "wallThickness": "0.2 in",
+          "wallRho": "400 Ccm/W",
+          "metallic": false,
+          "magnetic": false
+        },
+        {
+          "id": "D2",
+          "x": "14 in",
+          "y": "6 in",
+          "innerDiameter": "4 in",
+          "wallThickness": "0.2 in",
+          "wallRho": "400 Ccm/W",
+          "metallic": false,
+          "magnetic": false
+        }
+      ],
+      "circuits": [
+        {
+          "id": "C1",
+          "conduitId": "D1",
+          // solve-for | fixed-current | fixed-temperature.
+          // In modes A–C the bank mode overrides solve-for. Mode D uses this role.
+          "role": "solve-for",
+          // Required for fixed-current, and for solve-for when the bank is mode C.
+          "currentA": null,
+          // Required for fixed-temperature. Must not exceed tempNormalC.
+          "temperatureC": null,
+          // Fraction 0–1, or a percent string such as "75%".
+          // Omitted means 1. Loss factor μ defaults to 0.3·LF + 0.7·LF².
+          "loadFactor": 1,
+          "lossFactor": null,
+          // Mode A current = scale × share. 1 means the same amperes on every solve-for circuit.
+          "share": 1,
+          "bonding": "none",
+          "arrangement": "equilateral",
+          "phases": 3,
+          "construction": "1/C",
+          "cable": {
+            "material": "Cu",
+            "sizeKcmil": 250,
+            "layFactor": 1,
+            "ks": 1,
+            "kp": 1,
+            // EXAMPLE DATA dimensions, not a catalog cable.
+            "conductorDiameter": "0.5 in",
+            "insulationThickness": "0.1 in",
+            "jacketThickness": "0 in",
+            "insulationRho": "400 Ccm/W",
+            "tempNormalC": 90,
+            "tempEmergC": 105,
+            "tempEmergSource": "user"
+          }
+        },
+        {
+          "id": "C2",
+          "conduitId": "D2",
+          "role": "solve-for",
+          "loadFactor": "50%",
+          "share": 1,
+          "bonding": "none",
+          "arrangement": "equilateral",
+          "phases": 3,
+          "construction": "1/C",
+          "cable": {
+            "material": "Al",
+            "sizeKcmil": 250,
+            "layFactor": 1,
+            "conductorDiameter": "0.55 in",
+            "insulationThickness": "0.1 in",
+            "jacketThickness": "0.05 in",
+            "insulationRho": "350 Ccm/W",
+            "jacketRho": "500 Ccm/W",
+            "tempNormalC": 90,
+            "tempEmergC": null
+          }
+        }
+      ]
+    }
+  ]
+}

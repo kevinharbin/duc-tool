@@ -1,0 +1,594 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * `.dbank.json` parser. Schema version 1.
+ * Bare numbers use the project unit system. Strings may carry an explicit unit.
+ * Nothing thermal is invented: missing earth resistivity, concrete resistivity,
+ * ambient temperature, or cable build-up is an error.
+ *
+ * Core spec sections 3 and 8.
+ */
+
+import { defaultAlpha } from "../engine/electrical.ts";
+import type {
+  Arrangement,
+  BondingMode,
+  CircuitRole,
+  Construction,
+  DuctMedium,
+  Installation,
+  Metal,
+  MethodId,
+  NormalizedBank,
+  NormalizedCircuit,
+  NormalizedConduit,
+  NormalizedConductor,
+  SolveMode,
+} from "../engine/types.ts";
+import type { Issue } from "../engine/types.ts";
+import { fToC } from "../engine/units.ts";
+
+export const SCHEMA_VERSION = 1;
+export const FILE_TYPE = "duc.dbank";
+
+export interface ParseResult {
+  ok: boolean;
+  errors: Issue[];
+  warnings: Issue[];
+  /** Assumptions created by documented defaults (frequency, load factor, method, mode). */
+  assumptions: string[];
+  banks: NormalizedBank[];
+  project: ProjectHeader | null;
+}
+
+export interface ProjectHeader {
+  name: string;
+  number: string;
+  engineer: string;
+  units: "us" | "si";
+  codeEdition: string;
+  schemaVersion: number;
+}
+
+type UnitSystem = "us" | "si";
+
+const LENGTH_SECTION = "section";
+const LENGTH_RUN = "run";
+
+export function parseProject(input: unknown): ParseResult {
+  const errors: Issue[] = [];
+  const warnings: Issue[] = [];
+  const assumptions: string[] = [];
+  if (!isRecord(input)) {
+    return fail(errors, warnings, assumptions, [{ code: "TYPE", message: "Project JSON must be an object." }]);
+  }
+  const schemaVersion = input.schemaVersion;
+  if (schemaVersion !== SCHEMA_VERSION) {
+    errors.push({
+      code: "SCHEMA_VERSION",
+      message: `schemaVersion must be ${SCHEMA_VERSION}. Got ${String(schemaVersion)}.`,
+      path: "schemaVersion",
+    });
+  }
+  if (input.fileType != null && input.fileType !== FILE_TYPE) {
+    errors.push({
+      code: "FILE_TYPE",
+      message: `fileType must be ${FILE_TYPE}.`,
+      path: "fileType",
+    });
+  }
+  const projectRaw = isRecord(input.project) ? input.project : {};
+  const units = projectRaw.units === "si" ? "si" : projectRaw.units === "us" || projectRaw.units == null ? "us" : null;
+  if (units == null) {
+    errors.push({ code: "UNITS", message: "project.units must be 'us' or 'si'.", path: "project.units" });
+  }
+  const unitSystem: UnitSystem = units ?? "us";
+  if (projectRaw.units == null) {
+    assumptions.push("project.units omitted; US customary is the default.");
+  }
+  const header: ProjectHeader = {
+    name: typeof projectRaw.name === "string" ? projectRaw.name : "",
+    number: typeof projectRaw.number === "string" ? projectRaw.number : "",
+    engineer: typeof projectRaw.engineer === "string" ? projectRaw.engineer : "",
+    units: unitSystem,
+    codeEdition: typeof projectRaw.codeEdition === "string" ? projectRaw.codeEdition : "NFPA 70-2026",
+    schemaVersion: SCHEMA_VERSION,
+  };
+  const banksRaw = Array.isArray(input.banks) ? input.banks : input.bank != null ? [input.bank] : null;
+  if (banksRaw == null) {
+    errors.push({ code: "BANKS", message: "A project needs a banks array (or one bank object).", path: "banks" });
+    return { ok: false, errors, warnings, assumptions, banks: [], project: header };
+  }
+  const seen = new Set<string>();
+  const banks: NormalizedBank[] = [];
+  banksRaw.forEach((raw, index) => {
+    const parsed = parseBank(raw, index, unitSystem, errors, warnings, assumptions);
+    if (!parsed) return;
+    const key = parsed.name.toLowerCase();
+    if (seen.has(key)) {
+      errors.push({ code: "BANK_NAME", message: `Bank name '${parsed.name}' is duplicated.`, path: `banks[${index}].name` });
+    }
+    seen.add(key);
+    banks.push(parsed);
+  });
+  return { ok: errors.length === 0, errors, warnings, assumptions, banks, project: header };
+}
+
+/** Strip // and block comments so example files can be documented. Strings are preserved. */
+export function stripJsonComments(text: string): string {
+  let out = "";
+  let i = 0;
+  let inString = false;
+  let escaped = false;
+  while (i < text.length) {
+    const ch = text[i]!;
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "\"") inString = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "\"") {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < text.length && text[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+export function parseProjectText(text: string): ParseResult {
+  try {
+    return parseProject(JSON.parse(stripJsonComments(text)) as unknown);
+  } catch (err) {
+    return fail([], [], [], [{ code: "JSON", message: err instanceof Error ? err.message : String(err) }]);
+  }
+}
+
+function parseBank(
+  raw: unknown,
+  index: number,
+  units: UnitSystem,
+  errors: Issue[],
+  warnings: Issue[],
+  assumptions: string[],
+): NormalizedBank | null {
+  const path = `banks[${index}]`;
+  if (!isRecord(raw)) {
+    errors.push({ code: "BANK", message: "Bank must be an object.", path });
+    return null;
+  }
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) errors.push({ code: "BANK_NAME", message: "Bank name is required.", path: `${path}.name` });
+  const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : name || `bank-${index + 1}`;
+  let method: MethodId = "neher-mcgrath";
+  if (raw.method == null) assumptions.push(`Bank ${name || id}: method omitted; Neher-McGrath is the default.`);
+  else if (raw.method === "neher-mcgrath" || raw.method === "iec-style") method = raw.method;
+  else errors.push({ code: "METHOD", message: "method must be 'neher-mcgrath' or 'iec-style'.", path: `${path}.method` });
+  let solveMode: SolveMode = "B";
+  if (raw.solveMode == null) assumptions.push(`Bank ${name || id}: solve mode omitted; mode B is the default.`);
+  else if (raw.solveMode === "A" || raw.solveMode === "B" || raw.solveMode === "C" || raw.solveMode === "D") solveMode = raw.solveMode;
+  else errors.push({ code: "MODE", message: "solveMode must be A, B, C or D.", path: `${path}.solveMode` });
+
+  const frequency = raw.frequencyHz == null ? 60 : numberAt(raw.frequencyHz, `${path}.frequencyHz`, errors);
+  if (raw.frequencyHz == null) assumptions.push(`Bank ${name || id}: frequency omitted; 60 Hz is used.`);
+  const ambient = requiredQuantity(raw.ambientEarthC ?? raw.ambientC, `${path}.ambientEarthC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${path}.ambientEarthC`));
+  const earthRho = requiredQuantity(raw.earthRho ?? raw.earthRhoKmPerW, `${path}.earthRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.earthRho`));
+  const concreteRho = requiredQuantity(raw.concreteRho ?? raw.concreteRhoKmPerW, `${path}.concreteRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.concreteRho`));
+
+  let installation: Installation = "duct-bank";
+  if (raw.installation == null) installation = "duct-bank";
+  else if (raw.installation === "duct-bank" || raw.installation === "direct-buried-conduit" || raw.installation === "direct-buried-cable") installation = raw.installation;
+  else errors.push({ code: "INSTALLATION", message: "installation is not recognised.", path: `${path}.installation` });
+
+  let envelope: NormalizedBank["envelope"] = null;
+  if (isRecord(raw.envelope)) {
+    const width = requiredLength(raw.envelope.width, `${path}.envelope.width`, units, LENGTH_SECTION, errors);
+    const height = requiredLength(raw.envelope.height, `${path}.envelope.height`, units, LENGTH_SECTION, errors);
+    const topDepth = requiredLength(raw.envelope.topDepth, `${path}.envelope.topDepth`, units, LENGTH_SECTION, errors);
+    if (width != null && height != null && topDepth != null) envelope = { widthM: width, heightM: height, topDepthM: topDepth };
+  } else if (installation === "duct-bank") {
+    errors.push({ code: "ENVELOPE", message: "A duct bank needs an envelope (width, height, topDepth).", path: `${path}.envelope` });
+  }
+
+  const diffRaw = isRecord(raw.diffusivity) ? raw.diffusivity : null;
+  let diffMode: "constant" | "from-rho" = "constant";
+  let alpha: number | null = null;
+  if (diffRaw) {
+    if (diffRaw.mode === "from-rho") diffMode = "from-rho";
+    else if (diffRaw.mode === "constant" || diffRaw.mode == null) diffMode = "constant";
+    else errors.push({ code: "DIFFUSIVITY", message: "diffusivity.mode must be 'constant' or 'from-rho'.", path: `${path}.diffusivity.mode` });
+    if (diffRaw.alphaIn2PerHour != null) alpha = numberAt(diffRaw.alphaIn2PerHour, `${path}.diffusivity.alphaIn2PerHour`, errors);
+  }
+
+  const conduits: NormalizedConduit[] = [];
+  const conduitRaw = Array.isArray(raw.conduits) ? raw.conduits : [];
+  if (conduitRaw.length === 0) errors.push({ code: "CONDUITS", message: "A bank needs at least one conduit.", path: `${path}.conduits` });
+  conduitRaw.forEach((item, i) => {
+    const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, errors, warnings);
+    if (parsed) conduits.push(parsed);
+  });
+
+  const circuits: NormalizedCircuit[] = [];
+  const conductors: NormalizedConductor[] = [];
+  const circuitRaw = Array.isArray(raw.circuits) ? raw.circuits : [];
+  if (circuitRaw.length === 0) errors.push({ code: "CIRCUITS", message: "A bank needs at least one circuit.", path: `${path}.circuits` });
+  circuitRaw.forEach((item, i) => {
+    parseCircuit(item, `${path}.circuits[${i}]`, units, conduits, errors, warnings, assumptions, circuits, conductors);
+  });
+
+  if (ambient == null || earthRho == null || concreteRho == null || frequency == null) return null;
+  return {
+    id,
+    name: name || id,
+    method,
+    solveMode,
+    frequencyHz: frequency,
+    ambientEarthC: ambient,
+    earthRhoKmPerW: earthRho,
+    concreteRhoKmPerW: concreteRho,
+    diffusivity: { mode: diffMode, alphaIn2PerHour: alpha },
+    envelope,
+    installation,
+    conduits,
+    circuits,
+    conductors,
+  };
+}
+
+function parseConduit(
+  raw: unknown,
+  path: string,
+  units: UnitSystem,
+  installation: Installation,
+  errors: Issue[],
+  warnings: Issue[],
+): NormalizedConduit | null {
+  if (!isRecord(raw)) {
+    errors.push({ code: "CONDUIT", message: "Conduit must be an object.", path });
+    return null;
+  }
+  const id = typeof raw.id === "string" ? raw.id : "";
+  if (!id) errors.push({ code: "CONDUIT_ID", message: "Conduit id is required.", path: `${path}.id` });
+  const x = requiredLength(raw.x, `${path}.x`, units, LENGTH_SECTION, errors);
+  const y = requiredLength(raw.y ?? 0, `${path}.y`, units, LENGTH_SECTION, errors);
+  const depth = raw.depth == null ? null : requiredLength(raw.depth, `${path}.depth`, units, LENGTH_SECTION, errors);
+  const inner = requiredLength(raw.innerDiameter ?? raw.idIn, `${path}.innerDiameter`, units, LENGTH_SECTION, errors);
+  const wall = raw.wallThickness == null ? null : requiredLength(raw.wallThickness, `${path}.wallThickness`, units, LENGTH_SECTION, errors);
+  const outerExplicit = raw.outerDiameter == null ? null : requiredLength(raw.outerDiameter, `${path}.outerDiameter`, units, LENGTH_SECTION, errors);
+  const outer = outerExplicit ?? (inner != null && wall != null ? inner + 2 * wall : null);
+  if (outer == null) errors.push({ code: "CONDUIT_OD", message: "Conduit needs outerDiameter or wallThickness.", path });
+  const wallRho = requiredQuantity(raw.wallRho ?? raw.wallThermalResistivity, `${path}.wallRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.wallRho`));
+  // A missing metallic flag is treated as metallic [N29].
+  const metallic = raw.metallic == null ? true : Boolean(raw.metallic);
+  const magnetic = raw.magnetic == null ? metallic : Boolean(raw.magnetic);
+  if (raw.metallic == null && installation !== "direct-buried-cable") {
+    warnings.push({
+      code: "METALLIC_DEFAULTED",
+      message: `Conduit ${id || path} has no metallic flag. It is treated as metallic [N29].`,
+      path,
+    });
+  }
+  let ductMedium: DuctMedium = "nonmetallic-in-concrete";
+  if (raw.ductMedium === "metallic" || raw.ductMedium === "nonmetallic-in-air" || raw.ductMedium === "nonmetallic-in-concrete") {
+    ductMedium = raw.ductMedium;
+  } else if (magnetic || metallic) ductMedium = "metallic";
+  else if (installation === "direct-buried-conduit") ductMedium = "nonmetallic-in-concrete";
+  const pipe = raw.pipeLossFactor == null ? null : numberAt(raw.pipeLossFactor, `${path}.pipeLossFactor`, errors);
+  if (x == null || y == null || inner == null || outer == null || wallRho == null) return null;
+  return {
+    id: id || path,
+    xM: x,
+    yM: y,
+    depthM: depth,
+    innerDiameterM: inner,
+    outerDiameterM: outer,
+    wallRhoKmPerW: wallRho,
+    metallic,
+    magnetic,
+    pipeLossFactor: pipe,
+    ductMedium,
+  };
+}
+
+function parseCircuit(
+  raw: unknown,
+  path: string,
+  units: UnitSystem,
+  conduits: NormalizedConduit[],
+  errors: Issue[],
+  warnings: Issue[],
+  assumptions: string[],
+  circuits: NormalizedCircuit[],
+  conductors: NormalizedConductor[],
+): void {
+  if (!isRecord(raw)) {
+    errors.push({ code: "CIRCUIT", message: "Circuit must be an object.", path });
+    return;
+  }
+  const id = typeof raw.id === "string" ? raw.id : "";
+  if (!id) errors.push({ code: "CIRCUIT_ID", message: "Circuit id is required.", path: `${path}.id` });
+  const role = parseRole(raw.role, path, errors);
+  const current = raw.currentA == null && raw.current == null ? null : numberAt(raw.currentA ?? raw.current, `${path}.currentA`, errors);
+  const temperature = raw.temperatureC == null ? null : numberAt(raw.temperatureC, `${path}.temperatureC`, errors);
+  let loadFactor = 1;
+  if (raw.loadFactor == null) assumptions.push(`Circuit ${id || path}: load factor omitted; 1.0 (steady peak) is used.`);
+  else loadFactor = parseLoadFactor(raw.loadFactor, `${path}.loadFactor`, errors) ?? 1;
+  const lossFactor = raw.lossFactor == null ? null : numberAt(raw.lossFactor, `${path}.lossFactor`, errors);
+  const share = raw.share == null ? 1 : numberAt(raw.share, `${path}.share`, errors) ?? 1;
+  const bonding = parseBonding(raw.bonding, path, errors);
+  const runLength = raw.runLength == null ? null : requiredLength(raw.runLength, `${path}.runLength`, units, LENGTH_RUN, errors);
+  const imbalance = raw.minorSectionImbalance == null ? null : numberAt(raw.minorSectionImbalance, `${path}.minorSectionImbalance`, errors);
+  const arrangement = parseArrangement(raw.arrangement, path, errors);
+  const phaseSpacing = raw.phaseSpacing == null ? null : requiredLength(raw.phaseSpacing, `${path}.phaseSpacing`, units, LENGTH_SECTION, errors);
+  const construction: Construction = raw.construction === "3/C" ? "3/C" : "1/C";
+  const overall = raw.overallDiameter == null ? null : requiredLength(raw.overallDiameter, `${path}.overallDiameter`, units, LENGTH_SECTION, errors);
+  const home = typeof raw.conduitId === "string" ? raw.conduitId : conduits[0]?.id ?? "";
+  if (!home) errors.push({ code: "CONDUIT_REF", message: `Circuit ${id} needs a conduitId.`, path });
+
+  const cable = isRecord(raw.cable) ? raw.cable : null;
+  if (!cable) {
+    errors.push({ code: "CABLE", message: `Circuit ${id} needs a cable object.`, path: `${path}.cable` });
+    return;
+  }
+  const material: Metal = cable.material === "Al" ? "Al" : cable.material === "Cu" ? "Cu" : "Cu";
+  if (cable.material !== "Cu" && cable.material !== "Al") {
+    errors.push({ code: "MATERIAL", message: "cable.material must be Cu or Al.", path: `${path}.cable.material` });
+  }
+  const sizeKcmil = cable.sizeKcmil == null ? null : numberAt(cable.sizeKcmil, `${path}.cable.sizeKcmil`, errors);
+  const layFactor = cable.layFactor == null ? 1 : numberAt(cable.layFactor, `${path}.cable.layFactor`, errors) ?? 1;
+  const ks = cable.ks == null ? 1 : numberAt(cable.ks, `${path}.cable.ks`, errors) ?? 1;
+  const kp = cable.kp == null ? 1 : numberAt(cable.kp, `${path}.cable.kp`, errors) ?? 1;
+  const alpha = cable.alphaPerC == null ? defaultAlpha(material) : numberAt(cable.alphaPerC, `${path}.cable.alphaPerC`, errors) ?? defaultAlpha(material);
+  const rdc20 = cable.rdc20 == null ? null : parseResistancePerM(cable.rdc20, `${path}.cable.rdc20`, units, errors);
+  const conductorDiameter = requiredLength(cable.conductorDiameter, `${path}.cable.conductorDiameter`, units, LENGTH_SECTION, errors);
+  const insulationOuter = cable.insulationOuterDiameter != null
+    ? requiredLength(cable.insulationOuterDiameter, `${path}.cable.insulationOuterDiameter`, units, LENGTH_SECTION, errors)
+    : conductorDiameter != null && cable.insulationThickness != null
+      ? conductorDiameter + 2 * (requiredLength(cable.insulationThickness, `${path}.cable.insulationThickness`, units, LENGTH_SECTION, errors) ?? 0)
+      : null;
+  if (insulationOuter == null) errors.push({ code: "INSULATION", message: "Cable needs insulationOuterDiameter or insulationThickness.", path });
+  const jacketThickness = cable.jacketThickness == null ? 0 : requiredLength(cable.jacketThickness, `${path}.cable.jacketThickness`, units, LENGTH_SECTION, errors) ?? 0;
+  const jacketOuter = cable.jacketOuterDiameter != null
+    ? requiredLength(cable.jacketOuterDiameter, `${path}.cable.jacketOuterDiameter`, units, LENGTH_SECTION, errors)
+    : insulationOuter != null ? insulationOuter + 2 * jacketThickness : null;
+  const insRho = requiredQuantity(cable.insulationRho, `${path}.cable.insulationRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.cable.insulationRho`));
+  const jacketRho = cable.jacketRho == null
+    ? insRho
+    : requiredQuantity(cable.jacketRho, `${path}.cable.jacketRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.cable.jacketRho`));
+  const tempNormal = numberAt(cable.tempNormalC, `${path}.cable.tempNormalC`, errors);
+  const tempEmerg = cable.tempEmergC == null ? null : numberAt(cable.tempEmergC, `${path}.cable.tempEmergC`, errors);
+  const emergSource: NormalizedConductor["tempEmergSource"] =
+    cable.tempEmergSource === "datasheet" || cable.tempEmergSource === "default-standard" || cable.tempEmergSource === "user"
+      ? cable.tempEmergSource
+      : tempEmerg == null ? null : "user";
+  let shield: NormalizedConductor["shield"] = null;
+  if (isRecord(cable.shield)) {
+    const mean = requiredLength(cable.shield.meanDiameter, `${path}.cable.shield.meanDiameter`, units, LENGTH_SECTION, errors);
+    const sRdc = parseResistancePerM(cable.shield.rdc20, `${path}.cable.shield.rdc20`, units, errors);
+    const sAlpha = cable.shield.alphaPerC == null ? 0.00393 : numberAt(cable.shield.alphaPerC, `${path}.cable.shield.alphaPerC`, errors) ?? 0.00393;
+    if (mean != null && sRdc != null) shield = { meanDiameterM: mean, rdc20OhmPerM: sRdc, alphaPerC: sAlpha };
+  }
+  if (conductorDiameter == null || insulationOuter == null || jacketOuter == null || insRho == null || jacketRho == null || tempNormal == null) return;
+
+  const phaseCount = raw.phases == null ? 3 : Math.round(numberAt(raw.phases, `${path}.phases`, errors) ?? 3);
+  const placements = Array.isArray(raw.placements) ? raw.placements : null;
+  const conductorIds: string[] = [];
+  const baseCable = {
+    circuitId: id || path,
+    material,
+    sizeKcmil,
+    layFactor,
+    ks,
+    kp,
+    alphaPerC: alpha,
+    rdc20OhmPerM: rdc20,
+    conductorDiameterM: conductorDiameter,
+    insulationOuterDiameterM: insulationOuter,
+    jacketOuterDiameterM: jacketOuter,
+    insulationRhoKmPerW: insRho,
+    jacketRhoKmPerW: jacketRho,
+    tempNormalC: tempNormal,
+    tempEmergC: tempEmerg,
+    tempEmergSource: emergSource,
+    shield,
+  };
+  if (placements) {
+    placements.forEach((place, pIndex) => {
+      if (!isRecord(place)) return;
+      const kind = place.kind === "neutral" || place.kind === "ground" ? place.kind : "phase";
+      const conduitId = typeof place.conduitId === "string" ? place.conduitId : home;
+      const cid = `${id}.${kind}.${pIndex + 1}`;
+      conductors.push({ ...baseCable, id: cid, conduitId, kind, shield: kind === "phase" ? shield : null });
+      conductorIds.push(cid);
+    });
+  } else {
+    for (let p = 0; p < phaseCount; p++) {
+      const cid = `${id}.phase.${p + 1}`;
+      conductors.push({ ...baseCable, id: cid, conduitId: home, kind: "phase" });
+      conductorIds.push(cid);
+    }
+  }
+  if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
+    const neutralCurrent = raw.neutral.currentA == null ? current : numberAt(raw.neutral.currentA, `${path}.neutral.currentA`, errors);
+    const cid = `${id}.neutral`;
+    const conduitId = typeof raw.neutral.conduitId === "string" ? raw.neutral.conduitId : home;
+    conductors.push({ ...baseCable, id: cid, conduitId, kind: "neutral", shield: null });
+    conductorIds.push(cid);
+    if (neutralCurrent != null && current != null && neutralCurrent !== current) {
+      warnings.push({ code: "NEUTRAL_CURRENT", message: `Circuit ${id}: neutral current differs from the phase current. This build assigns the circuit current to every conductor in the circuit.`, path });
+    }
+  }
+  void warnings;
+  circuits.push({
+    id: id || path,
+    role,
+    currentA: current,
+    temperatureC: temperature,
+    loadFactor,
+    lossFactor,
+    share,
+    bonding,
+    runLengthM: runLength,
+    minorSectionImbalance: imbalance,
+    arrangement,
+    phaseSpacingM: phaseSpacing,
+    construction,
+    overallDiameterM: overall,
+    conductorIds,
+  });
+}
+
+function parseRole(value: unknown, path: string, errors: Issue[]): CircuitRole {
+  if (value == null || value === "solve-for") return "solve-for";
+  if (value === "fixed-current" || value === "fixed-temperature") return value;
+  errors.push({ code: "ROLE", message: "role must be solve-for, fixed-current or fixed-temperature.", path: `${path}.role` });
+  return "solve-for";
+}
+
+function parseBonding(value: unknown, path: string, errors: Issue[]): BondingMode {
+  if (value == null || value === "none") return "none";
+  if (value === "both-ends" || value === "single-point" || value === "cross-bonded") return value;
+  errors.push({ code: "BONDING", message: "bonding must be none, both-ends, single-point or cross-bonded.", path: `${path}.bonding` });
+  return "none";
+}
+
+function parseArrangement(value: unknown, path: string, errors: Issue[]): Arrangement {
+  if (value == null || value === "equilateral") return "equilateral";
+  if (value === "flat" || value === "cradled") return value;
+  errors.push({ code: "ARRANGEMENT", message: "arrangement must be equilateral, flat or cradled.", path: `${path}.arrangement` });
+  return "equilateral";
+}
+
+function parseLoadFactor(value: unknown, path: string, errors: Issue[]): number | null {
+  if (typeof value === "string" && value.trim().endsWith("%")) {
+    const n = Number(value.trim().slice(0, -1));
+    if (!Number.isFinite(n)) {
+      errors.push({ code: "LOAD_FACTOR", message: "Load factor percent is not a number.", path });
+      return null;
+    }
+    return n / 100;
+  }
+  const n = numberAt(value, path, errors);
+  if (n == null) return null;
+  if (n < 0 || n > 1) {
+    errors.push({ code: "LOAD_FACTOR", message: "Load factor must be a fraction from 0 to 1, or a percent string such as '75%'.", path });
+    return null;
+  }
+  return n;
+}
+
+function parseTemperature(value: number, unit: string | null, errors: Issue[], path: string): number | null {
+  if (unit == null || unit === "C" || unit === "°C" || unit === "degC") return value;
+  if (unit === "F" || unit === "°F") return fToC(value);
+  errors.push({ code: "UNIT", message: `Temperature unit '${unit}' is not supported.`, path });
+  return null;
+}
+
+function parseRho(value: number, unit: string | null, units: UnitSystem, errors: Issue[], path: string): number | null {
+  const u = (unit ?? (units === "us" ? "ccm/w" : "k·m/w")).toLowerCase().replace(/[·.\s]/g, "");
+  if (u === "ccm/w" || u === "c-cm/w" || u === "c·cm/w" || u === "degccm/w") return value * 0.01;
+  if (u === "km/w" || u === "k·m/w" || u === "km/w") return value;
+  errors.push({ code: "UNIT", message: `Thermal resistivity unit '${unit ?? "(bare)"}' is not supported. Use Ccm/W or K·m/W.`, path });
+  return null;
+}
+
+function parseResistancePerM(value: unknown, path: string, units: UnitSystem, errors: Issue[]): number | null {
+  const parsed = splitUnit(value);
+  if (parsed == null) {
+    if (value == null) {
+      errors.push({ code: "REQUIRED", message: "Missing resistance.", path });
+      return null;
+    }
+    errors.push({ code: "NUMBER", message: "Resistance must be a number or a string with a unit.", path });
+    return null;
+  }
+  const unit = (parsed.unit ?? (units === "us" ? "uohm/ft" : "ohm/m")).toLowerCase().replace(/\s/g, "");
+  if (unit === "ohm/m" || unit === "ω/m") return parsed.value;
+  if (unit === "uohm/ft" || unit === "µohm/ft" || unit === "microohm/ft") return (parsed.value * 1e-6) / 0.3048;
+  if (unit === "ohm/kft" || unit === "ohm/1000ft") return (parsed.value / 1000) / 0.3048;
+  errors.push({ code: "UNIT", message: `Resistance unit '${parsed.unit}' is not supported.`, path });
+  return null;
+}
+
+function requiredLength(value: unknown, path: string, units: UnitSystem, kind: "section" | "run", errors: Issue[]): number | null {
+  if (value == null) {
+    errors.push({ code: "REQUIRED", message: "Missing length.", path });
+    return null;
+  }
+  const parsed = splitUnit(value);
+  if (!parsed) {
+    errors.push({ code: "NUMBER", message: "Length must be a number or a string with a unit.", path });
+    return null;
+  }
+  const unit = parsed.unit ?? (units === "us" ? (kind === "section" ? "in" : "ft") : kind === "section" ? "mm" : "m");
+  return lengthToM(parsed.value, unit, path, errors);
+}
+
+function lengthToM(value: number, unit: string, path: string, errors: Issue[]): number | null {
+  const u = unit.toLowerCase();
+  if (u === "m") return value;
+  if (u === "mm") return value / 1000;
+  if (u === "in" || u === "inch" || u === "inches") return value * 0.0254;
+  if (u === "ft" || u === "foot" || u === "feet") return value * 0.3048;
+  errors.push({ code: "UNIT", message: `Length unit '${unit}' is not supported.`, path });
+  return null;
+}
+
+function requiredQuantity<T>(value: unknown, path: string, errors: Issue[], convert: (n: number, unit: string | null) => T | null): T | null {
+  if (value == null) {
+    errors.push({ code: "REQUIRED", message: "Missing value.", path });
+    return null;
+  }
+  const parsed = splitUnit(value);
+  if (!parsed) {
+    errors.push({ code: "NUMBER", message: "Expected a number or a string with a unit.", path });
+    return null;
+  }
+  return convert(parsed.value, parsed.unit);
+}
+
+function numberAt(value: unknown, path: string, errors: Issue[]): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) {
+    errors.push({ code: "NUMBER", message: "Expected a finite number.", path });
+    return null;
+  }
+  return n;
+}
+
+function splitUnit(value: unknown): { value: number; unit: string | null } | null {
+  if (typeof value === "number" && Number.isFinite(value)) return { value, unit: null };
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(.*)$/i.exec(text);
+  if (!match) return null;
+  const n = Number(match[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = match[2]?.trim() ?? "";
+  return { value: n, unit: unit.length ? unit : null };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fail(errors: Issue[], warnings: Issue[], assumptions: string[], extra: Issue[]): ParseResult {
+  return { ok: false, errors: [...errors, ...extra], warnings, assumptions, banks: [], project: null };
+}

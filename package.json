@@ -1,0 +1,26 @@
+{
+  "name": "duc-tool",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "description": "DUC Tool (Ductbank Underground Cable Tool). Steady-state Neher-McGrath engine and single-file shell.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/rename-html.mjs",
+    "build:cli": "esbuild tools/run-bank.ts --bundle --platform=node --format=esm --outfile=dist-cli/run-bank.js --banner:js=\"#!/usr/bin/env node\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:offline": "node scripts/check-offline.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "@types/node": "22.15.21",
+    "esbuild": "0.25.5",
+    "svelte": "5.33.0",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vite-plugin-singlefile": "2.2.0",
+    "vitest": "3.1.4"
+  }
+}
