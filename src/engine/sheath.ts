@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Sheath circulating currents for shields bonded at both ends.
+ *
+ * Neher and McGrath, AIEE 57-660 (1957), section "Calculation of Losses",
+ * and G. J. Anders, "Rating of Electric Power Cables", sheath-loss chapter.
+ * Cited by name and section only. The equations below are this engine's notation.
+ *
+ * Conductor currents are phasors taken from each cable's phase label
+ * (A at 0°, B at −120°, C at +120°). Every shield bonded at both ends is in
+ * one matrix: the mutual reactance between cable i and cable k is
+ *   X_ik = K · log10(D_ref / d_ik)    i ≠ k
+ *   X_ii = K · log10(D_ref / (Dsm_i / 2))
+ * with K = 52.92 · (f/60) µΩ/ft when distances are in inches. D_ref is a
+ * remote return distance; it cancels for a balanced set. Sheath currents
+ * satisfy (Rs + j X) I_s = −j X I_c.
+ *
+ * For three identical cables in equilateral contact this reduces to
+ *   Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²),  Xm = K · log10(2 S / Dsm).
+ */
+
+import { asMicroOhmPerFt, type MicroOhmPerFt } from "./units.ts";
+import { XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ } from "./shield.ts";
+
+export interface SheathCableInput {
+  id: string;
+  xIn: number;
+  yIn: number;
+  currentA: number;
+  /** Degrees. A = 0, B = −120, C = +120. */
+  phaseDeg: number;
+  shieldResistanceMicroOhmPerFt: number;
+  shieldMeanDiameterIn: number;
+  conductorRdcMicroOhmPerFt: number;
+}
+
+export interface SheathCableResult {
+  id: string;
+  sheathCurrentA: number;
+  /** Circulating loss / (I² Rdc). */
+  ysc: number;
+  lossWPerFt: number;
+}
+
+interface C {
+  re: number;
+  im: number;
+}
+
+const ZERO: C = { re: 0, im: 0 };
+
+function cadd(a: C, b: C): C {
+  return { re: a.re + b.re, im: a.im + b.im };
+}
+function csub(a: C, b: C): C {
+  return { re: a.re - b.re, im: a.im - b.im };
+}
+function cmul(a: C, b: C): C {
+  return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re };
+}
+function cdiv(a: C, b: C): C {
+  const den = b.re * b.re + b.im * b.im;
+  if (!(den > 0)) return ZERO;
+  return { re: (a.re * b.re + a.im * b.im) / den, im: (a.im * b.re - a.re * b.im) / den };
+}
+function cabs(a: C): number {
+  return Math.hypot(a.re, a.im);
+}
+
+/** Phase angle from a placement label. Unknown labels are treated as phase A. */
+export function phaseAngleDeg(label: string | null): number {
+  switch ((label ?? "A").trim().toUpperCase()) {
+    case "B":
+      return -120;
+    case "C":
+      return 120;
+    case "N":
+      return 180;
+    default:
+      return 0;
+  }
+}
+
+function phasor(magnitude: number, deg: number): C {
+  const rad = (deg * Math.PI) / 180;
+  return { re: magnitude * Math.cos(rad), im: magnitude * Math.sin(rad) };
+}
+
+/**
+ * Solve sheath currents for one solidly bonded group.
+ * Cables closer than 0.01 in are treated as 0.01 in apart so the log stays finite.
+ */
+export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: number): SheathCableResult[] {
+  const n = cables.length;
+  if (n === 0) return [];
+  const k = XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ * (frequencyHz / 60);
+  const dRef = 1e6;
+  const xAt = (distanceIn: number): number => k * Math.log10(dRef / Math.max(distanceIn, 0.01));
+  const x: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) x[i]![j] = xAt(cables[i]!.shieldMeanDiameterIn / 2);
+      else {
+        const d = Math.hypot(cables[i]!.xIn - cables[j]!.xIn, cables[i]!.yIn - cables[j]!.yIn);
+        x[i]![j] = xAt(d);
+      }
+    }
+  }
+  const ic = cables.map((c) => phasor(c.currentA, c.phaseDeg));
+  // Right-hand side −j X I_c, and matrix Rs + j X.
+  const rhs: C[] = [];
+  const a: C[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => ({ ...ZERO })));
+  for (let i = 0; i < n; i++) {
+    let drive: C = ZERO;
+    for (let j = 0; j < n; j++) drive = cadd(drive, cmul({ re: 0, im: x[i]![j]! }, ic[j]!));
+    // drive = j X I_c, and the sheath equation wants −j X I_c.
+    rhs.push(cmul({ re: 0, im: -1 }, drive));
+    for (let j = 0; j < n; j++) {
+      const resistance = i === j ? cables[i]!.shieldResistanceMicroOhmPerFt : 0;
+      a[i]![j] = { re: resistance, im: x[i]![j]! };
+    }
+  }
+  const is = solveComplex(a, rhs);
+  return cables.map((c, i) => {
+    const current = cabs(is[i] ?? ZERO);
+    // I² · Rs with Rs in µΩ/ft is watts per foot after × 10⁻⁶.
+    const loss = current * current * c.shieldResistanceMicroOhmPerFt * 1e-6;
+    const denom = c.currentA * c.currentA * c.conductorRdcMicroOhmPerFt * 1e-6;
+    return {
+      id: c.id,
+      sheathCurrentA: current,
+      ysc: denom > 0 ? loss / denom : 0,
+      lossWPerFt: loss,
+    };
+  });
+}
+
+function solveComplex(matrix: C[][], rhs: C[]): C[] {
+  const n = rhs.length;
+  const a = matrix.map((row, i) => [...row.map((v) => ({ ...v })), { ...rhs[i]! }]);
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) {
+      if (cabs(a[r]![col]!) > cabs(a[pivot]![col]!)) pivot = r;
+    }
+    const swap = a[col]!;
+    a[col] = a[pivot]!;
+    a[pivot] = swap;
+    const div = a[col]![col]!;
+    if (cabs(div) < 1e-12) continue;
+    for (let c = col; c <= n; c++) a[col]![c] = cdiv(a[col]![c]!, div);
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = a[r]![col]!;
+      if (cabs(factor) === 0) continue;
+      for (let c = col; c <= n; c++) a[r]![c] = csub(a[r]![c]!, cmul(factor, a[col]![c]!));
+    }
+  }
+  return a.map((row) => row[n] ?? ZERO);
+}
+
+/** Closed-form trefoil circulating factor, for the regression check. */
+export function trefoilYsc(shieldMicroOhmPerFt: MicroOhmPerFt, conductorMicroOhmPerFt: MicroOhmPerFt, spacingIn: number, shieldMeanDiameterIn: number, frequencyHz: number): number {
+  const xm = asMicroOhmPerFt(XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ * (frequencyHz / 60) * Math.log10((2 * spacingIn) / shieldMeanDiameterIn));
+  const rs = shieldMicroOhmPerFt;
+  const rdc = conductorMicroOhmPerFt;
+  const xm2 = xm * xm;
+  return (rs / rdc) * (xm2 / (xm2 + rs * rs));
+}

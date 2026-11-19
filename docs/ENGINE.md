@@ -172,6 +172,10 @@ I2 / I1 = sqrt( (1 + Yc) / (1 + Yc + Ysc) )
 
 `Ysc` is included for both-ends bonding. Single-point bonding uses `Ysc = 0` and factor 1. Cross-bonded uses `Ysc = imbalance · Ysc,solid` in the full method, and factor 1 in the B.8 check. If `imbalance` is omitted it is taken as 0 and a warning is set; that omits circulating loss and is not conservative.
 
+When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
+
+Ducts that are collinear and equally spaced, in any direction, use the flat formula with `S` equal to that pitch. A vertical column is flat. Spacing that is not equal within 5%, or a set that is not within 5% of a straight line, keeps the geometric-mean spacing in the equilateral expression and is flagged approximate.
+
 Standing voltage, when length is entered: `V = I · Xm · length`, with `Xm` in Ω/m. If length is missing the field says `enter run length`.
 
 Eddy loss `Yse` is a separate thin-sheath approximation:
@@ -191,7 +195,15 @@ Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Ca
 
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
-μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. A current-carrying neutral uses `neutral.currentFraction` times the phase current (default 1). `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires`, a thickness or mean diameter, and `rdc20`.
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
+
+A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
+
+`neutral.currentFraction` (default 1 when `currentCarrying` is true) is the neutral current as a fraction of the mean phase current. On a wire shield or concentric neutral that current is shared equally by the wire shields of the circuit. Each shield is heated by `Ishield² · Rs` and that loss is added to the circulating loss; it is not solved as part of the sheath phasor matrix. A tape shield still gets a separate neutral conductor, at the phase-conductor resistance. Either way the printed `Re`, `Rsd`, and `Rd` are the per-total-watt values times the phase count only.
+
+## 11. Shielded three-conductor cable
+
+For `construction: "3/C"` the internal path follows Neher-McGrath, AIEE 57-660, thermal resistance of the insulation, in this engine's notation. Round cores. The core insulation uses the shielded-cable geometric factor `G = log10(Dins / Dcond)`, so `Ri = 0.012 · ρi · G` per conductor. The filler, from the 2.15-times circumscribing circle of the shielded cores to the inside of the overall jacket, is `Rfiller = 0.012 · ρf · log10(Dunder / (2.15 · Dcore))` per total watt. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt. `Dcore` is the mean shield diameter plus the tape thickness or wire diameter. `Doverall` is `overallDiameter`. The jacket thickness is the cable jacket thickness, and `Dunder = Doverall − 2 · tjacket`. Filler resistivity is the jacket resistivity. The reported `rFiller` and `rJacketOverall` are those per-total values times the phase count, the same convention as `Re`. Per-core `Rj` is zero so the overall jacket is not counted twice. The unshielded belted-cable geometric factor is not this model.
 
 ## 7. Solve modes (Core §5)
 

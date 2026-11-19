@@ -207,9 +207,10 @@ describe("schema additions", () => {
     expect(bank.conductors[0]!.jacketInnerDiameterM).toBeGreaterThan(bank.conductors[0]!.insulationOuterDiameterM);
     const normal = solveBank(bank, { b8Comparison: false }).normal!;
     expect(normal.final).toBe(true);
-    const neutral = normal.conductors.find((c) => c.kind === "neutral")!;
+    expect(normal.conductors.some((c) => c.kind === "neutral")).toBe(false);
     const phase = normal.conductors.find((c) => c.phase === "A")!;
-    expect(neutral.currentA).toBeCloseTo(phase.currentA! * 0.5, 2);
+    const rsOverRdc = (400e-6 * (1 + 0.00393 * ((phase.temperatures.shieldC ?? 75) - 20))) / (phase.rdcMicroOhmPerFt * 1e-6);
+    expect(phase.ys - phase.ysc - phase.yse).toBeCloseTo((0.5 / 3) ** 2 * rsOverRdc, 3);
     expect(normal.assumptions.some((line) => line.includes("overrides"))).toBe(true);
   });
 });
@@ -284,6 +285,177 @@ describe("steel conduit pipe loss", () => {
     const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
     expect(normal.final).toBe(true);
     expect(normal.conductors[0]!.yp).toBeCloseTo(hand, 4);
+  });
+});
+
+describe("phase labels in the sheath matrix", () => {
+  function split(phases: string[]) {
+    return parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "24 in", height: "16 in", topDepth: "30 in" },
+      conduits: [
+        { id: "D1", x: "4 in", y: "8 in", ...duct },
+        { id: "D2", x: "16 in", y: "8 in", ...duct },
+      ],
+      circuits: [{
+        id: "C1",
+        role: "solve-for",
+        currentA: 300,
+        loadFactor: 1,
+        bonding: "both-ends",
+        arrangement: "flat",
+        placements: phases.map((phase, index) => ({ phase, conduitId: index === 0 ? "D1" : "D2" })),
+        cable: cable({
+          shield: { form: "tape", meanDiameter: "1.05 in", rdc20: "200 uOhm/ft", alphaPerC: 0.00393 },
+        }),
+      }],
+    }));
+  }
+
+  it("changes circulating loss when the two cables are the same phase", () => {
+    const opposed = split(["A", "B"]);
+    const same = split(["A", "A"]);
+    expect(opposed.ok, opposed.errors.map((e) => e.message).join(";")).toBe(true);
+    expect(same.ok, same.errors.map((e) => e.message).join(";")).toBe(true);
+    const yOpposed = solveBank(opposed.banks[0]!, { b8Comparison: false }).normal!.conductors.map((c) => c.ysc);
+    const ySame = solveBank(same.banks[0]!, { b8Comparison: false }).normal!.conductors.map((c) => c.ysc);
+    expect(Math.abs(ySame[0]! - yOpposed[0]!)).toBeGreaterThan(0.05);
+    expect(ySame[0]).toBeCloseTo(ySame[1]!, 4);
+  });
+});
+
+describe("collinear ducts", () => {
+  it("uses the flat pitch, including a vertical column", () => {
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "24 in", topDepth: "30 in" },
+      conduits: [
+        { id: "D1", x: "8 in", y: "4 in", ...duct },
+        { id: "D2", x: "8 in", y: "10 in", ...duct },
+        { id: "D3", x: "8 in", y: "16 in", ...duct },
+      ],
+      circuits: [{
+        id: "C1",
+        role: "solve-for",
+        currentA: 250,
+        loadFactor: 1,
+        bonding: "both-ends",
+        arrangement: "equilateral",
+        placements: [
+          { phase: "A", conduitId: "D1" },
+          { phase: "B", conduitId: "D2" },
+          { phase: "C", conduitId: "D3" },
+        ],
+        cable: cable({
+          shield: { form: "tape", meanDiameter: "1.05 in", rdc20: "300 uOhm/ft" },
+        }),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const row = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!.conductors[0]!;
+    const flat = 52.92 * Math.log10((2 * 6) / 1.05);
+    const gmd = 52.92 * Math.log10((2 * (6 * 6 * 12) ** (1 / 3)) / 1.05);
+    expect(row.b8!.geometry).toBe("flat");
+    expect(row.b8!.xmMicroOhmPerFt).toBeCloseTo(flat, 4);
+    expect(Math.abs(row.b8!.xmMicroOhmPerFt - gmd)).toBeGreaterThan(1);
+    expect(row.b8!.note).toContain("Collinear");
+  });
+});
+
+describe("concentric neutral", () => {
+  function bank(fraction: number | null, wire: boolean) {
+    return parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        currentA: 200,
+        loadFactor: 1,
+        phases: 3,
+        arrangement: "equilateral",
+        bonding: "none",
+        ...(fraction == null ? {} : { neutral: { currentCarrying: true, currentFraction: fraction } }),
+        cable: cable({
+          shield: wire
+            ? { form: "wires", meanDiameter: "1.30 in", wireSize: "0.10 in", rdc20: "500 uOhm/ft", alphaPerC: 0.00393 }
+            : { form: "tape", meanDiameter: "1.30 in", thickness: "0.01 in", rdc20: "500 uOhm/ft" },
+          jacketThickness: "0.08 in",
+        }),
+      }],
+    }));
+  }
+
+  it("puts the neutral current in the wires and does not add a cable to Re", () => {
+    const withNeutral = bank(0.5, true);
+    const plain = bank(null, true);
+    expect(withNeutral.ok, withNeutral.errors.map((e) => e.message).join(";")).toBe(true);
+    const core = withNeutral.banks[0]!.conductors[0]!;
+    expect(core.jacketInnerDiameterM).toBeCloseTo(1.4 * 0.0254, 5);
+    expect(core.jacketOuterDiameterM).toBeCloseTo(1.56 * 0.0254, 5);
+    expect(withNeutral.banks[0]!.conductors.some((c) => c.kind === "neutral")).toBe(false);
+    const loaded = solveBank(withNeutral.banks[0]!, { b8Comparison: false }).normal!;
+    const bare = solveBank(plain.banks[0]!, { b8Comparison: false }).normal!;
+    const phase = loaded.conductors.find((c) => c.phase === "A")!;
+    const rs = 500e-6 * (1 + 0.00393 * ((phase.temperatures.shieldC ?? 75) - 20));
+    const inShield = 0.5 * 200 / 3;
+    expect(phase.losses.shieldWPerFt).toBeCloseTo(inShield * inShield * rs, 4);
+    expect(phase.thermal.re.thermalOhmFoot).toBeCloseTo(bare.conductors[0]!.thermal.re.thermalOhmFoot, 4);
+    expect(loaded.conductors.filter((c) => c.kind === "phase")).toHaveLength(3);
+  });
+});
+
+describe("shielded three-conductor thermal path", () => {
+  it("reports core geometric factor, filler, and overall jacket", () => {
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        currentA: 100,
+        loadFactor: 1,
+        phases: 3,
+        construction: "3/C",
+        overallDiameter: "2.5 in",
+        bonding: "none",
+        cable: cable({
+          conductorDiameter: "0.5 in",
+          insulationThickness: "0.15 in",
+          insulationRho: "500 Ccm/W",
+          jacketRho: "600 Ccm/W",
+          jacketThickness: "0.12 in",
+          shield: { form: "tape", thickness: "0.005 in", rdc20: "1000 uOhm/ft" },
+        }),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const phase = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!.conductors[0]!;
+    const g = Math.log10(0.8 / 0.5);
+    const dCore = 0.81;
+    const dGroup = 2.15 * dCore;
+    const dUnder = 2.5 - 2 * 0.12;
+    expect(phase.thermal.geometricFactorG).toBeCloseTo(g, 5);
+    expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(0.012 * 500 * g, 4);
+    expect(phase.thermal.rj.thermalOhmFoot).toBe(0);
+    expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(dUnder / dGroup), 4);
+    expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(2.5 / dUnder), 4);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   skinFactor,
 } from "./electrical.ts";
 import { steelConduitLossFactor } from "./pipe.ts";
+import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
 import {
   b8Factor,
   circulatingLossFraction,
@@ -131,6 +132,12 @@ export interface ConductorReport {
     rsd: ThermalQuantity;
     rd: ThermalQuantity;
     re: ThermalQuantity;
+    /** Geometric factor of the core insulation, G = log10(D_over_insulation / d_conductor), so Ri = 0.012·ρ·G. */
+    geometricFactorG: number;
+    /** Filler between shielded cores and the overall jacket. Zero for a 1/C cable. */
+    rFiller: ThermalQuantity;
+    /** Overall jacket of a 3/C cable, per conductor loss. Zero when the jacket is per core. */
+    rJacketOverall: ThermalQuantity;
     /** Resistances that multiply the conduit's total watts. */
     rgapTotal: ThermalQuantity;
     rductTotal: ThermalQuantity;
@@ -261,8 +268,12 @@ interface WorkConduit {
   gapCableCount: number;
   gapCableOdIn: number;
   directBuried: boolean;
+  /** Phase cables only. Printed Re, Rsd and Rd use this count, not a neutral conductor. */
+  phaseCount: number;
   /** Set for a direct-buried position. Null for a real duct, which uses its outside diameter. */
   effectiveDiameterIn: number | null;
+  rFillerPerTotal: number;
+  rJacketPerTotal: number;
   sharedJacket: boolean;
   sharedJacketOuterIn: number;
   sharedJacketInnerIn: number;
@@ -651,25 +662,29 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     let sharedOuter = 0;
     let sharedInner = 0;
     let sharedRho = 0;
+    let rFillerPerTotal = 0;
+    let rJacketPerTotal = 0;
+    const phaseMembers = members.filter((c) => c.kind === "phase");
     if (threeC) {
       const circuit = circuitOf(members[0]?.circuitId ?? "");
-      const overall = circuit?.overallDiameterM;
-      const core = members.find((c) => c.kind === "phase");
+      const core = phaseMembers[0];
       gapCableCount = 1;
-      gapCableOdIn = (overall ?? core?.jacketOuterDiameterM ?? 0.0254) * IN_PER_M;
-      if (overall && core) {
-        const bundle = 2.15 * core.insulationOuterDiameterM;
-        if (overall > bundle) {
-          sharedJacket = true;
-          sharedOuter = overall * IN_PER_M;
-          sharedInner = bundle * IN_PER_M;
-          sharedRho = core.jacketRhoKmPerW / 0.01;
-        }
+      const overallM = circuit?.overallDiameterM ?? core?.jacketOuterDiameterM ?? 0.0254;
+      gapCableOdIn = overallM * IN_PER_M;
+      if (core) {
+        const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
+        const dCoreIn = (core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM) * IN_PER_M;
+        const dOverallIn = overallM * IN_PER_M;
+        const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
+        const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
+        const dGroupIn = 2.15 * dCoreIn;
+        const fillerRho = core.jacketRhoKmPerW / 0.01;
+        rFillerPerTotal = dUnderIn > dGroupIn ? cylindricalResistance(fillerRho, dUnderIn, dGroupIn) : 0;
+        rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
       }
     } else {
-      const cables = members.filter((c) => c.kind === "phase" || c.kind === "neutral");
-      gapCableCount = Math.max(1, cables.length);
-      gapCableOdIn = Math.max(...cables.map((c) => c.jacketOuterDiameterM * IN_PER_M), 0);
+      gapCableCount = Math.max(1, phaseMembers.length);
+      gapCableOdIn = Math.max(...phaseMembers.map((c) => c.jacketOuterDiameterM * IN_PER_M), 0);
     }
     const mus = members.map((c) => circuits.get(c.circuitId)?.mu ?? 1);
     const mu = mus.length ? Math.max(...mus) : 1;
@@ -688,6 +703,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       gapCableCount,
       gapCableOdIn,
       directBuried: conduit.directBuried,
+      phaseCount: Math.max(1, phaseMembers.length),
       effectiveDiameterIn: conduit.directBuried
         ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
         : null,
@@ -695,6 +711,8 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       sharedJacketOuterIn: sharedOuter,
       sharedJacketInnerIn: sharedInner,
       sharedJacketRho: sharedRho,
+      rFillerPerTotal,
+      rJacketPerTotal,
       tmC: 60,
     });
   }
@@ -702,6 +720,25 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
     assumptions.push(
       "Magnetic steel conduit uses the Neher-McGrath steel-pipe loss factor (AIEE 57-660, Calculation of Losses). Set pipeLossFactor to override it.",
+    );
+  }
+  const bothEndsShields = bank.conductors.filter((conductor) => {
+    if (conductor.kind !== "phase" || !conductor.shield) return false;
+    return bank.circuits.find((circuit) => circuit.id === conductor.circuitId)?.bonding === "both-ends";
+  });
+  if (bothEndsShields.length >= 2) {
+    assumptions.push(
+      "Shield circulating loss for two or more both-ends cables uses each cable's phase label and the mutual-reactance matrix between every conductor and shield (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, Rating of Electric Power Cables, sheath-loss chapter). All both-ends shields in the bank are one bond group. A single both-ends cable keeps the closed-form geometry formula.",
+    );
+  }
+  if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
+    assumptions.push(
+      "A 3/C cable uses the shielded-core insulation geometric factor G = log10(Dins/dcond), a filler from 2.15 times the core diameter to the inside of the overall jacket, and the overall jacket as its own layer (Neher-McGrath, AIEE 57-660, thermal resistance of the insulation). Filler resistivity is the jacket resistivity. Round cores.",
+    );
+  }
+  if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
+    assumptions.push(
+      "The neutral current (currentFraction times the mean phase current) is shared equally by the wire shields of that circuit and heats each shield as Ishield²·Rs. It is added to the circulating loss, it is not a separate conductor, and it is not counted in Re, Rsd, or Rd.",
     );
   }
   const mode = effectiveMode(bank.solveMode);
@@ -810,6 +847,9 @@ interface Snapshot {
   ycp: number;
   yc: number;
   ysc: number;
+  /** Closed-form geometry factor used by the B.8 check. The heat equation uses ysc. */
+  yscClosed: number;
+  b8Geometry: string;
   yse: number;
   ys: number;
   yp: number;
@@ -855,8 +895,137 @@ function syncNeutralCurrents(prep: Prepared): void {
   }
 }
 
+function collinearPitchIn(points: { x: number; y: number }[]): number | null {
+  if (points.length < 2) return null;
+  let mx = 0;
+  let my = 0;
+  for (const point of points) {
+    mx += point.x;
+    my += point.y;
+  }
+  mx /= points.length;
+  my /= points.length;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const point of points) {
+    const dx = point.x - mx;
+    const dy = point.y - my;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const cosine = Math.cos(theta);
+  const sine = Math.sin(theta);
+  const along: number[] = [];
+  let maxPerp = 0;
+  for (const point of points) {
+    const dx = point.x - mx;
+    const dy = point.y - my;
+    along.push(dx * cosine + dy * sine);
+    maxPerp = Math.max(maxPerp, Math.abs(-dx * sine + dy * cosine));
+  }
+  along.sort((a, b) => a - b);
+  const span = along[along.length - 1]! - along[0]!;
+  if (!(span > 0) || maxPerp > 0.05 * span) return null;
+  const steps: number[] = [];
+  for (let i = 1; i < along.length; i++) steps.push(along[i]! - along[i - 1]!);
+  const pitch = steps[0]!;
+  if (!(pitch > 0) || !steps.every((step) => Math.abs(step - pitch) <= 0.05 * pitch)) return null;
+  return pitch;
+}
+
+function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
+  const conduit = prep.conduits.get(work.src.conduitId)!;
+  const circuit = prep.circuits.get(work.src.circuitId)!;
+  const mates = circuit.phaseIds
+    .map((id) => prep.conductors.get(id))
+    .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.conduitId === work.src.conduitId);
+  if (mates.length <= 1) return { xIn: conduit.xIn, yIn: conduit.depthIn };
+  const index = Math.max(0, mates.findIndex((other) => other.src.id === work.src.id));
+  const spacing = circuit.spacingIn;
+  if (circuit.src.arrangement === "flat") {
+    return { xIn: conduit.xIn + (index - (mates.length - 1) / 2) * spacing, yIn: conduit.depthIn };
+  }
+  const radius = mates.length === 3 ? spacing / Math.sqrt(3) : spacing / (2 * Math.sin(Math.PI / mates.length));
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / mates.length;
+  return { xIn: conduit.xIn + radius * Math.cos(angle), yIn: conduit.depthIn + radius * Math.sin(angle) };
+}
+
+function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | null {
+  const shield = work.src.shield;
+  if (!shield || work.src.kind !== "phase") return null;
+  const circuit = prep.circuits.get(work.src.circuitId)!;
+  if (circuit.src.bonding !== "both-ends" && circuit.src.bonding !== "cross-bonded") return null;
+  const rdc = scaleResistance(work.rdc20OhmPerFt, work.alpha, 20, work.tempC);
+  const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
+  const ycs = skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
+  const spacing = proximitySpacing(prep, work, circuit);
+  const ycp = spacing.spacingIn > 0
+    ? proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+    : 0;
+  const rac = rdc * (1 + ycs + ycp);
+  const shieldC = work.tempC - work.currentA * work.currentA * rac * ri;
+  const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
+  const place = laidCentre(prep, work);
+  return {
+    id: work.src.id,
+    xIn: place.xIn,
+    yIn: place.yIn,
+    currentA: work.currentA,
+    phaseDeg: phaseAngleDeg(work.src.phase),
+    shieldResistanceMicroOhmPerFt: rs * 1e6,
+    shieldMeanDiameterIn: shield.meanDiameterM * IN_PER_M,
+    conductorRdcMicroOhmPerFt: rdc * 1e6,
+  };
+}
+
+function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<string, number> {
+  const out = new Map<string, number>();
+  if (ignoreShield) return out;
+  const both: SheathCableInput[] = [];
+  const cross = new Map<string, SheathCableInput[]>();
+  for (const id of prep.order) {
+    const work = prep.conductors.get(id)!;
+    const input = sheathInput(prep, work);
+    if (!input) continue;
+    const bonding = prep.circuits.get(work.src.circuitId)!.src.bonding;
+    if (bonding === "both-ends") both.push(input);
+    else if (bonding === "cross-bonded") {
+      const list = cross.get(work.src.circuitId) ?? [];
+      list.push(input);
+      cross.set(work.src.circuitId, list);
+    }
+  }
+  if (both.length >= 2) {
+    for (const row of solveSheathCurrents(both, prep.frequency)) out.set(row.id, row.ysc);
+  }
+  for (const [circuitId, group] of cross) {
+    const imbalance = prep.circuits.get(circuitId)?.src.minorSectionImbalance ?? 0;
+    if (group.length >= 2 && imbalance > 0) {
+      for (const row of solveSheathCurrents(group, prep.frequency)) out.set(row.id, imbalance * row.ysc);
+    }
+  }
+  return out;
+}
+
+function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, shieldC: number, rdc: number): number {
+  const shield = work.src.shield;
+  if (shield?.form !== "wires" || !(circuit.neutralFraction > 0) || !(rdc > 0) || !(work.currentA > 0)) return 0;
+  const phases = circuit.phaseIds
+    .map((id) => prep.conductors.get(id))
+    .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.shield?.form === "wires");
+  if (phases.length === 0) return 0;
+  const mean = phases.reduce((sum, other) => sum + other.currentA, 0) / phases.length;
+  const inThisShield = (circuit.neutralFraction * mean) / phases.length;
+  const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
+  return (inThisShield * inThisShield * rs) / (work.currentA * work.currentA * rdc);
+}
+
 function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> {
   syncNeutralCurrents(prep);
+  const matrixYsc = circulatingFromMatrix(prep, ignoreShield);
   const out = new Map<string, Snapshot>();
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
@@ -872,10 +1041,13 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
     const yc = ycs + ycp;
     const rac = rdc * (1 + yc);
     const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
-    const rj = cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
+    const threeC = circuit.src.construction === "3/C";
+    const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
     const wCond = work.currentA * work.currentA * rac;
     const shieldC = work.tempC - wCond * ri;
     let ysc = 0;
+    let yscClosed = 0;
+    let b8Geometry = circuit.src.arrangement;
     let yse = 0;
     let xm: ReturnType<typeof shieldMutualReactance> | null = null;
     let geometryApproximate = spacing.approximate;
@@ -893,10 +1065,14 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
         frequencyHz: prep.frequency,
       });
       geometryApproximate = geometryApproximate || xmGeom.approximate || xm.fellBack;
+      b8Geometry = xmGeom.geometry;
       geometryNote = [geometryNote, xmGeom.note, xm.note].filter(Boolean).join(" ") || null;
       const yscSolid = circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
-      if (bonding === "both-ends") ysc = yscSolid;
-      else if (bonding === "cross-bonded") ysc = (circuit.src.minorSectionImbalance ?? 0) * yscSolid;
+      yscClosed = bonding === "cross-bonded" ? (circuit.src.minorSectionImbalance ?? 0) * yscSolid : bonding === "both-ends" ? yscSolid : 0;
+      if (matrixYsc.has(id)) {
+        ysc = matrixYsc.get(id)!;
+        geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
+      } else ysc = yscClosed;
       yse = eddyLossFractionExample({
         shieldResistanceOhmPerM: rs / M_PER_FT,
         conductorRdcOhmPerM: rdcM,
@@ -905,7 +1081,8 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
         frequencyHz: prep.frequency,
       });
     }
-    const ys = ysc + yse;
+    const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
+    const ys = ysc + yse + yNeutral;
     const yp = pipeLossYp(prep, conduit);
     const wShield = work.currentA * work.currentA * rdc * ys;
     const wPipe = work.currentA * work.currentA * rdc * yp;
@@ -917,6 +1094,8 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       ycp,
       yc,
       ysc,
+      yscClosed,
+      b8Geometry,
       yse,
       ys,
       yp,
@@ -994,21 +1173,18 @@ function xmGeometry(
         : "equilateral";
     return { geometry, spacingIn: circuit.spacingIn, approximate: false, note: null };
   }
-  const xs = conduitIds.map((id) => prep.conduits.get(id)!.xIn);
-  const ys = conduitIds.map((id) => prep.conduits.get(id)!.depthIn);
-  const spanX = Math.max(...xs) - Math.min(...xs);
-  const spanY = Math.max(...ys) - Math.min(...ys);
-  const row = spanY < 0.05 * Math.max(spanX, 1);
-  if (row && conduitIds.length >= 2) {
-    const sorted = [...conduitIds].sort((a, b) => prep.conduits.get(a)!.xIn - prep.conduits.get(b)!.xIn);
-    const steps: number[] = [];
-    for (let i = 1; i < sorted.length; i++) {
-      steps.push(prep.conduits.get(sorted[i]!)!.xIn - prep.conduits.get(sorted[i - 1]!)!.xIn);
-    }
-    const equal = steps.every((s) => Math.abs(s - steps[0]!) <= 0.05 * steps[0]!);
-    if (equal) {
-      return { geometry: "flat", spacingIn: steps[0]!, approximate: false, note: null };
-    }
+  const points = conduitIds.map((id) => {
+    const conduit = prep.conduits.get(id)!;
+    return { x: conduit.xIn, y: conduit.depthIn };
+  });
+  const pitch = collinearPitchIn(points);
+  if (pitch != null) {
+    return {
+      geometry: "flat",
+      spacingIn: pitch,
+      approximate: false,
+      note: "Collinear, equally spaced ducts use the flat shield formula.",
+    };
   }
   const distances: number[] = [];
   for (let i = 0; i < conduitIds.length; i++) {
@@ -1034,6 +1210,9 @@ interface ThermalField {
   gapCapped: boolean;
   qGap: number;
   qEarth: number;
+  /** 3/C filler and overall jacket, per total watt. */
+  rFiller: number;
+  rJacketLayer: number;
 }
 
 function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string, ThermalField> {
@@ -1080,6 +1259,8 @@ function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string, Therm
       gapCapped: gap.capped,
       qGap,
       qEarth: qGap + qPipe,
+      rFiller: conduit.rFillerPerTotal,
+      rJacketLayer: conduit.rJacketPerTotal,
     });
   }
   return fields;
@@ -1135,7 +1316,7 @@ function temperatureFrom(
     + snap.wCond * snap.ri
     + ownElec * snap.rj
     + snap.wDielectric * (0.5 * snap.ri + snap.rj)
-    + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rjShared)
+    + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer)
     + (othersGapW + othersPipeW + ownGap + snap.wPipe) * field.rearth;
 }
 
@@ -1189,7 +1370,7 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     let c = 0;
     if (iId === jId) c += jSnap.racOhmPerFt * jSnap.ri + gapP * jSnap.rj;
     if (iWork.src.conduitId === jWork.src.conduitId) {
-      c += gapP * (field.rgap + field.rduct + field.rjShared);
+      c += gapP * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer);
       c += (gapP + pipeP) * field.rearth;
     } else {
       c += (gapP + pipeP) * mutualOhmFt(prep, jWork.src.conduitId, iWork.src.conduitId);
@@ -1229,7 +1410,7 @@ function dielectricDrop(
   let wdDuct = 0;
   for (const hid of heats) wdDuct += snap.get(hid)?.wDielectric ?? 0;
   let drop = iSnap.wDielectric * (0.5 * iSnap.ri + iSnap.rj);
-  drop += wdDuct * (field.rgap + field.rduct + field.rjShared + field.rearth);
+  drop += wdDuct * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer + field.rearth);
   for (const otherId of prep.conduitOrder) {
     if (otherId === iWork.src.conduitId) continue;
     let wd = 0;
@@ -1594,7 +1775,7 @@ function finish(
     const mutual = relaxed.mutuals.get(work.src.conduitId);
     const circuit = prep.circuits.get(work.src.circuitId)!;
     if (!snap || !field) continue;
-    const nHeat = Math.max(1, prep.conduits.get(work.src.conduitId)!.heatIds.length);
+    const nHeat = Math.max(1, prep.conduits.get(work.src.conduitId)!.phaseCount);
     const qs = (1 + snap.yc + snap.ys) / (1 + snap.yc);
     const qe = (1 + snap.yc + snap.ys + snap.yp) / (1 + snap.yc);
     if (snap.yse > 1e-6) {
@@ -1613,11 +1794,11 @@ function finish(
       const corrected = bare == null ? null : bare * factor;
       b8 = {
         applies,
-        geometry: circuit.src.arrangement,
+        geometry: snap.b8Geometry,
         approximate: snap.geometryApproximate,
         xmMicroOhmPerFt: snap.xm.microOhmPerFt,
         xmOhmPerM: snap.xm.ohmPerM,
-        ysc: applies ? snap.ysc : 0,
+        ysc: applies ? snap.yscClosed : 0,
         factor,
         correctedCurrentA: corrected,
         fullLessConservativeThanB8: corrected != null && work.currentA > corrected * 1.02,
@@ -1673,6 +1854,9 @@ function finish(
         rsd: thermalQuantity(field.rgap * nHeat),
         rd: thermalQuantity(field.rduct * nHeat),
         re: thermalQuantity(field.rearth * nHeat),
+        geometricFactorG: work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0,
+        rFiller: thermalQuantity(field.rFiller * nHeat),
+        rJacketOverall: thermalQuantity(field.rJacketLayer * nHeat),
         rgapTotal: thermalQuantity(field.rgap),
         rductTotal: thermalQuantity(field.rduct),
         rearthTotal: thermalQuantity(field.rearth),

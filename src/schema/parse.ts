@@ -397,8 +397,12 @@ function parseCircuit(
   if (layerRaw) {
     const form = layerRaw.form === "wires" || layerRaw.form === "concentric-neutral" ? "wires" : "tape";
     const thickness = layerRaw.thickness == null ? null : requiredLength(layerRaw.thickness, `${path}.cable.shield.thickness`, units, LENGTH_SECTION, errors);
+    const wireSize = layerRaw.wireSize == null && layerRaw.wireDiameter == null
+      ? null
+      : requiredLength(layerRaw.wireSize ?? layerRaw.wireDiameter, `${path}.cable.shield.wireSize`, units, LENGTH_SECTION, errors);
+    const build = wireSize ?? thickness;
     const meanExplicit = layerRaw.meanDiameter == null ? null : requiredLength(layerRaw.meanDiameter, `${path}.cable.shield.meanDiameter`, units, LENGTH_SECTION, errors);
-    const mean = meanExplicit ?? (insulationOuter != null && thickness != null ? insulationOuter + thickness : null);
+    const mean = meanExplicit ?? (insulationOuter != null && build != null ? insulationOuter + build : null);
     if (mean == null) {
       errors.push({ code: "SHIELD", message: "A metallic shield or neutral layer needs meanDiameter or thickness.", path: `${path}.cable.shield` });
     }
@@ -408,11 +412,16 @@ function parseCircuit(
     }
     const sAlpha = layerRaw.alphaPerC == null ? 0.00393 : numberAt(layerRaw.alphaPerC, `${path}.cable.shield.alphaPerC`, errors) ?? 0.00393;
     if (mean != null && sRdc != null) {
-      shield = { form, meanDiameterM: mean, thicknessM: thickness, rdc20OhmPerM: sRdc, alphaPerC: sAlpha };
-      shieldThicknessM = thickness ?? 0;
+      shield = { form, meanDiameterM: mean, thicknessM: thickness, wireDiameterM: wireSize, rdc20OhmPerM: sRdc, alphaPerC: sAlpha };
+      shieldThicknessM = build ?? 0;
     }
   }
-  const jacketInner = insulationOuter == null ? null : insulationOuter + 2 * shieldThicknessM;
+  const metallicOuter = shield == null ? null : shield.meanDiameterM + shieldThicknessM;
+  const jacketInner = insulationOuter == null
+    ? metallicOuter
+    : metallicOuter == null
+      ? insulationOuter
+      : Math.max(insulationOuter, metallicOuter);
   const jacketOuterResolved = cable.jacketOuterDiameter != null
     ? jacketOuter
     : jacketInner == null ? null : jacketInner + 2 * jacketThickness;
@@ -488,7 +497,8 @@ function parseCircuit(
   } else {
     for (let p = 0; p < phaseCount; p++) pushConductor("phase", phaseLetter(p), home, p, shield);
   }
-  if (neutralFraction > 0) {
+  const neutralInWires = shield?.form === "wires" && neutralFraction > 0;
+  if (neutralFraction > 0 && !neutralInWires) {
     const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
       : conductors.find((c) => c.circuitId === (id || path) && c.kind === "phase")?.conduitId ?? home;

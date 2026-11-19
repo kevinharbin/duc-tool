@@ -22,8 +22,10 @@ export interface ShieldInput {
   /** Tape or wire/concentric layer between insulation and jacket. */
   form: ShieldForm;
   meanDiameterM: number;
-  /** Radial build of the layer. Null when only a mean diameter was supplied. */
+  /** Tape thickness, or null when the build is given as a wire diameter. */
   thicknessM: number | null;
+  /** Diameter of one concentric or shield wire. Null for a tape. */
+  wireDiameterM: number | null;
   /** DC resistance of the shield or concentric neutral at 20 °C, Ω/m. */
   rdc20OhmPerM: number;
   alphaPerC: number;
