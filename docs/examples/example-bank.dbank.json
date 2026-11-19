@@ -35,9 +35,11 @@
       "earthRho": "100 Ccm/W",
       "concreteRho": "80 Ccm/W",
       "installation": "duct-bank",
-      // "constant" uses alphaIn2PerHour, or 2.75 in²/h when that is omitted.
+      // "constant" with alphaIn2PerHour omitted uses 2.79 in²/h (5e-7 m²/s),
+      // labelled "standard value when site data is unavailable".
       // "from-rho" uses 104 / ρ^0.8. At load factor 1 the two agree.
-      "diffusivity": { "mode": "constant", "alphaIn2PerHour": 2.75 },
+      // lossFactor or mu on a circuit overrides μ = 0.3·LF + 0.7·LF².
+      "diffusivity": { "mode": "constant" },
       "envelope": {
         "width": "20 in",
         "height": "16 in",

@@ -15,6 +15,7 @@ import {
   scaleResistance,
   skinFactor,
 } from "./electrical.ts";
+import { steelConduitLossFactor } from "./pipe.ts";
 import {
   b8Factor,
   circulatingLossFraction,
@@ -29,6 +30,7 @@ import {
   GAP_NONMETALLIC_SOLID,
   cylindricalResistance,
   diffusivityFromRho,
+  directBuriedEffectiveDiameterIn,
   ductWallPerTotalWatt,
   earthResistancePerTotalWatt,
   equivalentRadiusIn,
@@ -39,7 +41,7 @@ import {
   mutualResistancePerTotalWatt,
   type GapCoefficients,
 } from "./thermal.ts";
-import { thermalQuantity, type ThermalQuantity } from "./units.ts";
+import { ohmPerFtToMicroOhmPerFt, thermalQuantity, type ThermalQuantity } from "./units.ts";
 import type {
   BondingMode,
   NormalizedBank,
@@ -59,7 +61,8 @@ const TEMP_TOL_C = 0.001;
 const AMP_TOL_A = 0.001;
 const DAMP = 0.45;
 
-const DIFFUSIVITY_CONSTANT_IN2_PER_H = 2.75;
+/** 5e-7 m²/s, converted with 1550 in²/m². Standard value when site data is unavailable. */
+const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
 
 export interface QuantityFlags {
   quantity: string;
@@ -94,6 +97,7 @@ export interface ConductorReport {
   circuitId: string;
   conduitId: string;
   kind: string;
+  phase: string | null;
   currentA: number | null;
   temperatureC: number | null;
   limitC: number | null;
@@ -164,6 +168,9 @@ export interface CircuitReport {
 export interface ConduitReport {
   id: string;
   depthM: number;
+  directBuried: boolean;
+  /** Outside diameter used for the earth path, metres. Duct OD, or the direct-buried effective diameter. */
+  effectiveDiameterM: number;
   gapMeanC: number;
   totalLossWPerFt: number;
   totalLossWPerM: number;
@@ -224,6 +231,7 @@ interface WorkConductor {
   alpha: number;
   diameterIn: number;
   insOuterIn: number;
+  jacketInnerIn: number;
   jacketOuterIn: number;
   insRho: number;
   jacketRho: number;
@@ -246,11 +254,15 @@ interface WorkConduit {
   wallRho: number;
   gap: GapCoefficients;
   mu: number;
-  yp: number;
+  /** Null means: compute the steel-pipe factor when the conduit is magnetic. */
+  pipeLossOverride: number | null;
   /** Loss-producing conductors. */
   heatIds: string[];
   gapCableCount: number;
   gapCableOdIn: number;
+  directBuried: boolean;
+  /** Set for a direct-buried position. Null for a real duct, which uses its outside diameter. */
+  effectiveDiameterIn: number | null;
   sharedJacket: boolean;
   sharedJacketOuterIn: number;
   sharedJacketInnerIn: number;
@@ -263,6 +275,8 @@ interface WorkCircuit {
   mu: number;
   spacingIn: number;
   phaseIds: string[];
+  neutralFraction: number;
+  dielectricWPerFt: number;
 }
 
 interface Prepared {
@@ -547,15 +561,6 @@ function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warnings: Is
       });
     }
   }
-  for (const conduit of bank.conduits) {
-    if (conduit.magnetic && conduit.pipeLossFactor == null) {
-      warnings.push({
-        code: "YP_OMITTED",
-        message: `Conduit ${conduit.id} is magnetic and no pipe loss factor was supplied. Yp = 0, which is not conservative. Core does not give a pipe-loss formula; supply pipeLossFactor to include it.`,
-        path: conduit.id,
-      });
-    }
-  }
   const rhoEarthCcm = bank.earthRhoKmPerW / 0.01;
   const rhoConcCcm = bank.concreteRhoKmPerW / 0.01;
   if (rhoEarthCcm < 30 || rhoEarthCcm > 300) {
@@ -579,10 +584,15 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     alpha = diffusivityFromRho(rhoEarth);
     assumptions.push(`Soil diffusivity derived from earth resistivity: ${alpha.toFixed(4)} in²/h (104 / ρ^0.8).`);
   } else {
-    alpha = bank.diffusivity.alphaIn2PerHour ?? DIFFUSIVITY_CONSTANT_IN2_PER_H;
-    assumptions.push(
-      `Soil diffusivity constant ${alpha} in²/h. Core specifies a constant default but not its number; 2.75 in²/h is the value used unless the bank overrides it. This is an assumption, not a measured diffusivity.`,
-    );
+    if (bank.diffusivity.alphaIn2PerHour == null) {
+      alpha = DIFFUSIVITY_CONSTANT_IN2_PER_H;
+      assumptions.push(
+        `Soil diffusivity ${alpha} in²/h (5e-7 m²/s), standard value when site data is unavailable.`,
+      );
+    } else {
+      alpha = bank.diffusivity.alphaIn2PerHour;
+      assumptions.push(`Soil diffusivity ${alpha} in²/h, entered for this bank.`);
+    }
   }
   const dxIn = fictitiousDiameterIn(alpha);
 
@@ -607,6 +617,9 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   const circuits = new Map<string, WorkCircuit>();
   for (const circuit of bank.circuits) {
     const mu = circuit.lossFactor ?? lossFactorFromLoadFactor(circuit.loadFactor);
+    if (circuit.lossFactor != null) {
+      assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
+    }
     const phases = bank.conductors.filter((c) => c.circuitId === circuit.id && c.kind === "phase");
     const od = phases[0] ? phases[0].jacketOuterDiameterM * IN_PER_M : 0;
     circuits.set(circuit.id, {
@@ -614,6 +627,8 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       mu,
       spacingIn: 0,
       phaseIds: phases.map((p) => p.id),
+      neutralFraction: circuit.neutralFraction,
+      dielectricWPerFt: circuit.dielectricWPerM * M_PER_FT,
     });
     const spacing = circuit.phaseSpacingM != null ? circuit.phaseSpacingM * IN_PER_M : od;
     const work = circuits.get(circuit.id)!;
@@ -668,10 +683,14 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       wallRho: conduit.wallRhoKmPerW / 0.01,
       gap,
       mu,
-      yp: conduit.pipeLossFactor ?? 0,
+      pipeLossOverride: conduit.pipeLossFactor,
       heatIds,
       gapCableCount,
       gapCableOdIn,
+      directBuried: conduit.directBuried,
+      effectiveDiameterIn: conduit.directBuried
+        ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
+        : null,
       sharedJacket,
       sharedJacketOuterIn: sharedOuter,
       sharedJacketInnerIn: sharedInner,
@@ -680,6 +699,11 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
+  if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
+    assumptions.push(
+      "Magnetic steel conduit uses the Neher-McGrath steel-pipe loss factor (AIEE 57-660, Calculation of Losses). Set pipeLossFactor to override it.",
+    );
+  }
   const mode = effectiveMode(bank.solveMode);
   const conductors = new Map<string, WorkConductor>();
   const order: string[] = [];
@@ -697,7 +721,11 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     let currentUnknown = false;
     let tempUnknown = false;
     let share = circuit.src.share;
-    if (emergencyNa) {
+    if (src.kind === "neutral") {
+      // Neutral current tracks the phase current times the neutral fraction.
+      currentUnknown = false;
+      tempUnknown = true;
+    } else if (emergencyNa) {
       currentUnknown = false;
       tempUnknown = true;
     } else if (role === "fixed-current" || (role === "solve-for" && mode === "C")) {
@@ -721,6 +749,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       alpha: src.alphaPerC || defaultAlpha(src.material),
       diameterIn: src.conductorDiameterM * IN_PER_M,
       insOuterIn: src.insulationOuterDiameterM * IN_PER_M,
+      jacketInnerIn: src.jacketInnerDiameterM * IN_PER_M,
       jacketOuterIn: src.jacketOuterDiameterM * IN_PER_M,
       insRho: src.insulationRhoKmPerW / 0.01,
       jacketRho: src.jacketRhoKmPerW / 0.01,
@@ -789,6 +818,7 @@ interface Snapshot {
   wCond: number;
   wShield: number;
   wPipe: number;
+  wDielectric: number;
   shieldC: number;
   surfaceC: number;
   proximityApproximate: boolean;
@@ -798,7 +828,35 @@ interface Snapshot {
   geometryApproximate: boolean;
 }
 
+function pipeLossYp(prep: Prepared, conduit: WorkConduit): number {
+  if (conduit.pipeLossOverride != null) return conduit.pipeLossOverride;
+  if (!conduit.src.magnetic || !(conduit.wallIn > 0) || !(conduit.idIn > 0)) return 0;
+  return steelConduitLossFactor({
+    insideDiameterIn: conduit.idIn,
+    wallThicknessIn: conduit.wallIn,
+    frequencyHz: prep.frequency,
+  }).yp;
+}
+
+function syncNeutralCurrents(prep: Prepared): void {
+  for (const circuit of prep.circuits.values()) {
+    if (!(circuit.neutralFraction > 0)) continue;
+    const phases = circuit.phaseIds
+      .map((id) => prep.conductors.get(id))
+      .filter((work): work is WorkConductor => work != null && work.src.kind === "phase");
+    if (phases.length === 0) continue;
+    const phaseCurrent = phases.reduce((sum, work) => sum + work.currentA, 0) / phases.length;
+    for (const id of prep.order) {
+      const work = prep.conductors.get(id)!;
+      if (work.src.circuitId === circuit.src.id && work.src.kind === "neutral") {
+        work.currentA = phaseCurrent * circuit.neutralFraction;
+      }
+    }
+  }
+}
+
 function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> {
+  syncNeutralCurrents(prep);
   const out = new Map<string, Snapshot>();
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
@@ -814,7 +872,7 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
     const yc = ycs + ycp;
     const rac = rdc * (1 + yc);
     const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
-    const rj = cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.insOuterIn);
+    const rj = cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
     const wCond = work.currentA * work.currentA * rac;
     const shieldC = work.tempC - wCond * ri;
     let ysc = 0;
@@ -836,7 +894,7 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       });
       geometryApproximate = geometryApproximate || xmGeom.approximate || xm.fellBack;
       geometryNote = [geometryNote, xmGeom.note, xm.note].filter(Boolean).join(" ") || null;
-      const yscSolid = circulatingLossFraction(rs, rdc, xm.microOhmPerFt);
+      const yscSolid = circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
       if (bonding === "both-ends") ysc = yscSolid;
       else if (bonding === "cross-bonded") ysc = (circuit.src.minorSectionImbalance ?? 0) * yscSolid;
       yse = eddyLossFractionExample({
@@ -848,9 +906,10 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       });
     }
     const ys = ysc + yse;
-    const yp = conduit.yp;
+    const yp = pipeLossYp(prep, conduit);
     const wShield = work.currentA * work.currentA * rdc * ys;
     const wPipe = work.currentA * work.currentA * rdc * yp;
+    const wDielectric = circuit.dielectricWPerFt;
     out.set(id, {
       rdcOhmPerFt: rdc,
       racOhmPerFt: rac,
@@ -866,6 +925,7 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       wCond,
       wShield,
       wPipe,
+      wDielectric,
       shieldC,
       surfaceC: work.tempC - wCond * ri - (wCond + wShield) * rj,
       proximityApproximate: spacing.approximate,
@@ -988,11 +1048,17 @@ function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string, Therm
       qGap += s.wCond + s.wShield;
       qPipe += s.wPipe;
     }
-    const gap = conduit.odIn > 0
-      ? gapResistancePerTotalWatt(conduit.gap, conduit.tmC, conduit.gapCableOdIn, conduit.gapCableCount)
-      : { resistance: 0, circumscribingIn: 0, capped: false };
-    const rduct = conduit.wallIn > 0 ? ductWallPerTotalWatt(conduit.wallRho, conduit.wallIn, conduit.odIn) : 0;
-    const de = conduit.odIn > 0 ? conduit.odIn : gap.circumscribingIn;
+    const bare = conduit.directBuried || !(conduit.odIn > 0);
+    const gap = bare
+      ? { resistance: 0, circumscribingIn: 0, capped: false }
+      : gapResistancePerTotalWatt(conduit.gap, conduit.tmC, conduit.gapCableOdIn, conduit.gapCableCount);
+    const rduct = bare || !(conduit.wallIn > 0) ? 0 : ductWallPerTotalWatt(conduit.wallRho, conduit.wallIn, conduit.odIn);
+    let qDielectric = 0;
+    for (const hid of heats) qDielectric += snap.get(hid)?.wDielectric ?? 0;
+    qGap += qDielectric;
+    const de = conduit.effectiveDiameterIn != null && conduit.effectiveDiameterIn > 0
+      ? conduit.effectiveDiameterIn
+      : conduit.odIn;
     const rearth = earthResistancePerTotalWatt({
       rhoConcreteCcmPerW: prep.rhoConcrete,
       rhoEarthCcmPerW: prep.rhoEarth,
@@ -1062,11 +1128,13 @@ function temperatureFrom(
   othersGapW: number,
   othersPipeW: number,
 ): number {
-  const ownGap = snap.wCond + snap.wShield;
+  const ownElec = snap.wCond + snap.wShield;
+  const ownGap = ownElec + snap.wDielectric;
   return ambient
     + mutual
     + snap.wCond * snap.ri
-    + ownGap * snap.rj
+    + ownElec * snap.rj
+    + snap.wDielectric * (0.5 * snap.ri + snap.rj)
     + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rjShared)
     + (othersGapW + othersPipeW + ownGap + snap.wPipe) * field.rearth;
 }
@@ -1133,7 +1201,7 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
   for (let i = 0; i < n; i++) {
     const iId = ids[i]!;
     const work = prep.conductors.get(iId)!;
-    let b = work.tempC - prep.ambient;
+    let b = work.tempC - prep.ambient - dielectricDrop(prep, snap, fields, iId);
     for (const jId of prep.order) {
       const c = coef(iId, jId);
       const column = index.get(jId);
@@ -1145,6 +1213,31 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
   const solved = linearSolve(matrix, rhs);
   for (let i = 0; i < n; i++) out.set(ids[i]!, Math.max(0, solved[i] ?? 0));
   return out;
+}
+
+/** Temperature already used by dielectric loss, which does not scale with I². */
+function dielectricDrop(
+  prep: Prepared,
+  snap: Map<string, Snapshot>,
+  fields: Map<string, ThermalField>,
+  iId: string,
+): number {
+  const iWork = prep.conductors.get(iId)!;
+  const iSnap = snap.get(iId)!;
+  const field = fields.get(iWork.src.conduitId)!;
+  const heats = prep.conduits.get(iWork.src.conduitId)!.heatIds;
+  let wdDuct = 0;
+  for (const hid of heats) wdDuct += snap.get(hid)?.wDielectric ?? 0;
+  let drop = iSnap.wDielectric * (0.5 * iSnap.ri + iSnap.rj);
+  drop += wdDuct * (field.rgap + field.rduct + field.rjShared + field.rearth);
+  for (const otherId of prep.conduitOrder) {
+    if (otherId === iWork.src.conduitId) continue;
+    let wd = 0;
+    for (const hid of prep.conduits.get(otherId)!.heatIds) wd += snap.get(hid)?.wDielectric ?? 0;
+    if (wd === 0) continue;
+    drop += wd * mutualOhmFt(prep, otherId, iWork.src.conduitId);
+  }
+  return drop;
 }
 
 function linearSolve(matrix: number[][], rhs: number[]): number[] {
@@ -1179,7 +1272,8 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
   let residualC = Infinity;
   let residualA = Infinity;
   let converged = false;
-  while (iterations < MAX_ITERATIONS && Date.now() < deadlineMs) {
+  let runaway = false;
+  while (iterations < MAX_ITERATIONS && Date.now() < deadlineMs && !runaway) {
     iterations += 1;
     snap = evaluate(prep, false);
     fields = fieldOf(prep, snap);
@@ -1201,7 +1295,8 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
     for (const id of prep.order) {
       const work = prep.conductors.get(id)!;
       if (!work.tempUnknown) continue;
-      const s = snap.get(id)!;
+      const s = snap.get(id);
+      if (!s) continue;
       const field = fields.get(work.src.conduitId)!;
       const mutual = mutuals.get(work.src.conduitId)?.total ?? 0;
       let othersGap = 0;
@@ -1210,13 +1305,20 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
         if (hid === id) continue;
         const o = snap.get(hid);
         if (!o) continue;
-        othersGap += o.wCond + o.wShield;
+        othersGap += o.wCond + o.wShield + o.wDielectric;
         othersPipe += o.wPipe;
       }
       const tNew = temperatureFrom(s, field, mutual, prep.ambient, othersGap, othersPipe);
+      if (!Number.isFinite(tNew) || tNew > 1000) {
+        residualC = Number.POSITIVE_INFINITY;
+        work.tempC = Math.min(Number.isFinite(work.tempC) ? work.tempC : prep.ambient, 1000);
+        runaway = true;
+        break;
+      }
       residualC = Math.max(residualC, Math.abs(tNew - work.tempC));
       work.tempC = work.tempC + DAMP * (tNew - work.tempC);
     }
+    if (runaway) break;
     for (const [cid, conduit] of prep.conduits) {
       const heats = conduit.heatIds.filter((id) => prep.conductors.has(id));
       let surfaceSum = 0;
@@ -1244,6 +1346,32 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
   return { iterations, residualC, residualA, converged, snap, fields, mutuals };
 }
 
+function safeRelax(prep: Prepared, deadlineMs: number): RelaxResult {
+  try {
+    const result = relax(prep, deadlineMs);
+    for (const work of prep.conductors.values()) {
+      if (!Number.isFinite(work.tempC) || !Number.isFinite(work.currentA)) {
+        return { ...result, converged: false, residualC: Number.POSITIVE_INFINITY };
+      }
+    }
+    return result;
+  } catch {
+    return {
+      iterations: 0,
+      residualC: Number.POSITIVE_INFINITY,
+      residualA: Number.POSITIVE_INFINITY,
+      converged: false,
+      snap: new Map(),
+      fields: new Map(),
+      mutuals: new Map(),
+    };
+  }
+}
+
+function nonConvergence(prep: Prepared, bank: NormalizedBank, rating: RatingKind, relaxed: RelaxResult): RatingReport {
+  return finish(prep, bank, rating, null, relaxed, null);
+}
+
 function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind, b8Comparison: boolean): RatingReport {
   if (prep.errors.length > 0) {
     return finish(prep, bank, rating, null, {
@@ -1258,15 +1386,18 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   }
   const deadline = Date.now() + 60_000;
   if (!prep.scaled) {
-    const relaxed = relax(prep, deadline);
+    const relaxed = safeRelax(prep, deadline);
+    if (!relaxed.converged) return nonConvergence(prep, bank, rating, relaxed);
     const noshield = b8Comparison ? solveIgnoringShield(prep, bank, rating, deadline) : null;
     return finish(prep, bank, rating, null, relaxed, noshield);
   }
-  // Mode A: largest scale whose temperatures stay within limits.
+  // Mode A: bracket the uniform scale on temperature margin, starting low.
+  // Doubling from a large seed (the old 100 A start) runs small conductors
+  // past the point where no steady temperature exists.
   const scaledIds = prep.order.filter((id) => {
     const work = prep.conductors.get(id)!;
     const role = prep.circuits.get(work.src.circuitId)!.src.role;
-    return role === "solve-for" && work.tempUnknown && !work.emergencyNa;
+    return role === "solve-for" && work.src.kind === "phase" && work.tempUnknown && !work.emergencyNa;
   });
   const applyScale = (scale: number) => {
     for (const id of scaledIds) {
@@ -1299,7 +1430,8 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   };
 
   applyScale(0);
-  let relaxed = relax(prep, deadline);
+  let relaxed = safeRelax(prep, deadline);
+  if (!relaxed.converged) return nonConvergence(prep, bank, rating, relaxed);
   const atZero = overLimit();
   if (atZero.fixedCurrent.length > 0) {
     prep.errors.push({
@@ -1309,44 +1441,45 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
     return finish(prep, bank, rating, null, relaxed, null);
   }
 
-  let lo = 0;
-  let hi = 100;
-  let hiState: RelaxResult | null = null;
-  let guard = 0;
-  while (guard < 20) {
-    guard += 1;
-    applyScale(hi);
-    relaxed = relax(prep, deadline);
+  const acceptable = (): boolean => {
+    if (!relaxed.converged) return false;
     const over = overLimit();
-    if (over.fixedCurrent.length === 0 && over.scaled.length === 0 && over.fixedTemp.length === 0) {
-      lo = hi;
-      hi *= 2;
-      if (hi > 100_000) break;
-      continue;
-    }
-    hiState = relaxed;
-    break;
+    return over.fixedCurrent.length === 0 && over.scaled.length === 0 && over.fixedTemp.length === 0;
+  };
+  // Physical ceiling. A trial past the steady-state limit does not converge;
+  // that trial becomes the upper bracket instead of being doubled further.
+  const SCALE_CAP_A = 20000;
+  let lo = 0;
+  let hi = 1;
+  applyScale(hi);
+  relaxed = safeRelax(prep, deadline);
+  let guard = 0;
+  while (acceptable() && hi < SCALE_CAP_A && guard < 24) {
+    lo = hi;
+    hi = Math.min(SCALE_CAP_A, hi * 2);
+    guard += 1;
+    if (hi === lo) break;
+    applyScale(hi);
+    relaxed = safeRelax(prep, deadline);
   }
-  let best = relaxed;
-  for (let i = 0; i < 40 && hi - lo > AMP_TOL_A / 2; i++) {
+  if (acceptable() && hi >= SCALE_CAP_A) {
+    prep.errors.push({
+      code: "NON_CONVERGENCE",
+      message: "Uniform ampacity stayed under the temperature limit up to 20000 A. Not a final result.",
+    });
+    return finish(prep, bank, rating, null, relaxed, null);
+  }
+  for (let i = 0; i < 60 && hi - lo > AMP_TOL_A / 2; i++) {
     const mid = 0.5 * (lo + hi);
     applyScale(mid);
-    relaxed = relax(prep, deadline);
-    const over = overLimit();
-    if (over.fixedCurrent.length === 0 && over.scaled.length === 0 && over.fixedTemp.length === 0) {
-      lo = mid;
-      best = relaxed;
-    } else {
-      hi = mid;
-      hiState = relaxed;
-    }
+    relaxed = safeRelax(prep, deadline);
+    if (acceptable()) lo = mid;
+    else hi = mid;
   }
   applyScale(lo);
-  best = relax(prep, deadline);
-  void hiState;
-  // Restore the feasible point for reporting.
-  applyScale(lo);
-  best = relax(prep, deadline);
+  const best = safeRelax(prep, deadline);
+  if (!best.converged) return nonConvergence(prep, bank, rating, best);
+  relaxed = best;
   const limitingNow = conductorsAtLimit(prep, best);
   for (const id of limitingNow.fixedCurrent) {
     const work = prep.conductors.get(id)!;
@@ -1405,10 +1538,10 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
   if (copy.scaled) {
     const scaledIds = copy.order.filter((id) => {
       const work = copy.conductors.get(id)!;
-      return copy.circuits.get(work.src.circuitId)!.src.role === "solve-for" && work.tempUnknown;
+      return copy.circuits.get(work.src.circuitId)!.src.role === "solve-for" && work.src.kind === "phase" && work.tempUnknown;
     });
     let lo = 0;
-    let hi = 100;
+    let hi = 1;
     const apply = (scale: number) => {
       for (const id of scaledIds) copy.conductors.get(id)!.currentA = scale * copy.conductors.get(id)!.share;
     };
@@ -1417,27 +1550,27 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
       return work.limitC != null && work.tempC > work.limitC + 0.02;
     });
     apply(0);
-    relax(copy, deadline);
+    safeRelax(copy, deadline);
     let guard = 0;
-    while (guard < 20 && !hits()) {
+    while (guard < 24 && hi < 20000 && !hits()) {
       lo = hi;
-      hi *= 2;
+      hi = Math.min(20000, hi * 2);
       guard += 1;
+      if (hi === lo) break;
       apply(hi);
-      relax(copy, deadline);
-      if (hi > 100_000) break;
+      safeRelax(copy, deadline);
     }
     for (let i = 0; i < 30 && hi - lo > 0.01; i++) {
       const mid = 0.5 * (lo + hi);
       apply(mid);
-      relax(copy, deadline);
+      safeRelax(copy, deadline);
       if (hits()) hi = mid;
       else lo = mid;
     }
     apply(lo);
-    relax(copy, deadline);
+    safeRelax(copy, deadline);
   } else {
-    relax(copy, deadline);
+    safeRelax(copy, deadline);
   }
   const currents = new Map<string, number>();
   for (const id of copy.order) currents.set(id, copy.conductors.get(id)!.currentA);
@@ -1508,7 +1641,8 @@ function finish(
       circuitId: work.src.circuitId,
       conduitId: work.src.conduitId,
       kind: work.src.kind,
-      currentA: relaxed.converged || prep.scaled ? work.currentA : work.currentA,
+      phase: work.src.phase,
+      currentA: work.currentA,
       temperatureC: work.tempC,
       limitC: limit,
       overLimit: limit != null && work.tempC > limit + 0.05,
@@ -1593,9 +1727,12 @@ function finish(
   const conduitReports: ConduitReport[] = prep.conduitOrder.map((id) => {
     const conduit = prep.conduits.get(id)!;
     const field = relaxed.fields.get(id);
+    const deIn = conduit.effectiveDiameterIn != null && conduit.effectiveDiameterIn > 0 ? conduit.effectiveDiameterIn : conduit.odIn;
     return {
       id,
       depthM: conduit.depthIn * M_PER_IN,
+      directBuried: conduit.directBuried,
+      effectiveDiameterM: deIn * M_PER_IN,
       gapMeanC: conduit.tmC,
       totalLossWPerFt: field?.qEarth ?? 0,
       totalLossWPerM: (field?.qEarth ?? 0) / M_PER_FT,
@@ -1605,10 +1742,12 @@ function finish(
   });
 
   const final = relaxed.converged && prep.errors.length === 0;
-  if (!relaxed.converged) {
+  if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
+    const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";
+    const residualA = Number.isFinite(relaxed.residualA) ? relaxed.residualA.toFixed(4) : "not finite";
     prep.errors.push({
       code: "NON_CONVERGENCE",
-      message: `Stopped after ${relaxed.iterations} iterations (residual ${relaxed.residualC.toFixed(4)} °C, ${relaxed.residualA.toFixed(4)} A). Not a final result.`,
+      message: `Stopped after ${relaxed.iterations} iterations (residual ${residualC} °C, ${residualA} A). Not a final result.`,
     });
   }
   if (prep.gb == null && prep.hasConcrete) {

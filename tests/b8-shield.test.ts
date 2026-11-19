@@ -12,6 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { b8Factor, circulatingLossFraction, shieldMutualReactance } from "../src/engine/shield.ts";
+import { asMicroOhmPerFt } from "../src/engine/units.ts";
 
 describe("B.8 hand calculation", () => {
   it("flat geometry", () => {
@@ -23,7 +24,7 @@ describe("B.8 hand calculation", () => {
       frequencyHz: 60,
     });
     expect(xm.microOhmPerFt).toBeCloseTo(31.861015, 4);
-    const ysc = circulatingLossFraction(200, 50, xm.microOhmPerFt);
+    const ysc = circulatingLossFraction(asMicroOhmPerFt(200), asMicroOhmPerFt(50), xm.microOhmPerFt);
     expect(ysc).toBeCloseTo(0.099, 4);
     const factor = b8Factor(0.05, ysc, "both-ends");
     expect(factor).toBeCloseTo(0.955949, 5);
@@ -32,19 +33,25 @@ describe("B.8 hand calculation", () => {
     expect(pct).toBeLessThan(0.1);
   });
 
-  it("equilateral geometry", () => {
+  it("equilateral and triplex use 2S/Dsm", () => {
+    const spacingIn = 1.5;
+    const dsmIn = 1.1;
     const xm = shieldMutualReactance({
       geometry: "equilateral",
-      spacingIn: 1.5,
-      shieldMeanDiameterIn: 1.1,
+      spacingIn,
+      shieldMeanDiameterIn: dsmIn,
       conduitInsideDiameterIn: null,
       frequencyHz: 60,
     });
-    // 52.92 * log10(1.5/1.1) = 7.128249
-    expect(xm.microOhmPerFt).toBeCloseTo(7.128249, 4);
-    const ysc = circulatingLossFraction(150, 40, xm.microOhmPerFt);
-    expect(ysc).toBeCloseTo(0.00845, 4);
-    expect(b8Factor(0.04, ysc, "both-ends")).toBeCloseTo(0.995962, 4);
+    const expected = 52.92 * Math.log10((2 * spacingIn) / dsmIn);
+    const transcribed = 52.92 * Math.log10(spacingIn / dsmIn);
+    expect(xm.microOhmPerFt).toBeCloseTo(expected, 6);
+    expect(Math.abs(xm.microOhmPerFt - transcribed)).toBeGreaterThan(10);
+    const ysc = circulatingLossFraction(asMicroOhmPerFt(150), asMicroOhmPerFt(40), xm.microOhmPerFt);
+    const xm2 = expected * expected;
+    const hand = (150 / 40) * (xm2 / (xm2 + 150 * 150));
+    expect(ysc).toBeCloseTo(hand, 6);
+    expect(b8Factor(0.04, ysc, "both-ends")).toBeCloseTo(Math.sqrt(1.04 / (1.04 + hand)), 6);
   });
 
   it("cradled geometry uses the spec expression", () => {
@@ -58,7 +65,7 @@ describe("B.8 hand calculation", () => {
     // 52.92 * log10( (2.52*1.2/1)^6 * sqrt(1 - (1.2/3.8)^2) ) = 151.387122
     expect(xm.fellBack).toBe(false);
     expect(xm.microOhmPerFt).toBeCloseTo(151.387122, 3);
-    const ysc = circulatingLossFraction(180, 60, xm.microOhmPerFt);
+    const ysc = circulatingLossFraction(asMicroOhmPerFt(180), asMicroOhmPerFt(60), xm.microOhmPerFt);
     expect(b8Factor(0.03, ysc, "both-ends")).toBeCloseTo(0.673177, 4);
   });
 

@@ -77,8 +77,8 @@ export function gapResistancePerTotalWatt(
   const { factor, capped } = circumscribingFactor(cableCount);
   const circumscribingIn = factor * cableOutsideDiameterIn;
   const denom = 1 + (gap.B + gap.C * meanGapC) * circumscribingIn;
-  if (!(denom > 0)) {
-    throw new Error("Duct air-gap denominator is not positive. Check cable diameter and gap temperature.");
+  if (!Number.isFinite(meanGapC) || !Number.isFinite(denom) || !(denom > 0)) {
+    throw new Error("Duct air-gap temperature is not finite.");
   }
   return { resistance: gap.A / denom, circumscribingIn, capped };
 }
@@ -190,7 +190,37 @@ export function mutualResistancePerTotalWatt(input: {
   return 0.012 * input.rhoEarthCcmPerW * (near + input.mu * far);
 }
 
-/** μ from load factor. Core spec section 3: 0.3 LF + 0.7 LF², LF as a fraction. */
+/**
+ * Diameter at the start of the earth path for three single-conductor cables
+ * in contact (a triplex), as a multiple of one cable's outside diameter.
+ *
+ * Neher and McGrath, AIEE 57-660 (1957), separate this earth-portion diameter
+ * from the circumscribing circle used inside a duct. The circumscribing factor
+ * for three touching cables is 2.15 (Newton 2000, used here for the duct air
+ * gap). The direct-buried triplex factor is 1.594. Public restatement of that
+ * Neher-McGrath group diameter: three single conductors in contact, direct
+ * buried, De = 1.594 × one-cable outside diameter.
+ */
+export const TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR = 1.594;
+
+/**
+ * Effective outside diameter for a direct-buried cable group, inches.
+ * One cable, or a 3/C cable passed as a single overall diameter: that diameter.
+ * Three or more single conductors in one triplex assembly: 1.594 × one-cable OD.
+ */
+export function directBuriedEffectiveDiameterIn(oneCableOdIn: number, singleConductorCount: number, triplex: boolean): number {
+  if (!(oneCableOdIn > 0)) {
+    throw new Error("Direct-buried cable outside diameter must be positive.");
+  }
+  if (triplex && singleConductorCount >= 3) return TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR * oneCableOdIn;
+  return oneCableOdIn;
+}
+
+/**
+ * μ from load factor when the circuit does not set an explicit loss factor.
+ * Core spec section 3: 0.3 LF + 0.7 LF², LF as a fraction.
+ * An explicit `lossFactor` or `mu` on the circuit replaces this formula.
+ */
 export function lossFactorFromLoadFactor(loadFactor: number): number {
   return 0.3 * loadFactor + 0.7 * loadFactor * loadFactor;
 }

@@ -16,9 +16,15 @@ export type Installation = "duct-bank" | "direct-buried-conduit" | "direct-burie
 export type DuctMedium = "nonmetallic-in-concrete" | "nonmetallic-in-air" | "metallic";
 export type Construction = "1/C" | "3/C";
 
+export type ShieldForm = "tape" | "wires";
+
 export interface ShieldInput {
+  /** Tape or wire/concentric layer between insulation and jacket. */
+  form: ShieldForm;
   meanDiameterM: number;
-  /** DC resistance of the shield at 20 °C, Ω/m. */
+  /** Radial build of the layer. Null when only a mean diameter was supplied. */
+  thicknessM: number | null;
+  /** DC resistance of the shield or concentric neutral at 20 °C, Ω/m. */
   rdc20OhmPerM: number;
   alphaPerC: number;
 }
@@ -28,6 +34,8 @@ export interface NormalizedConductor {
   circuitId: string;
   conduitId: string;
   kind: ConductorKind;
+  /** Phase sequence label: A, B, C, or N. Null for an unlabelled ground. */
+  phase: string | null;
   material: Metal;
   /** Null when rdc20OhmPerM is supplied directly. */
   sizeKcmil: number | null;
@@ -39,6 +47,8 @@ export interface NormalizedConductor {
   rdc20OhmPerM: number | null;
   conductorDiameterM: number;
   insulationOuterDiameterM: number;
+  /** Diameter under the jacket, outside any metallic shield or concentric layer. */
+  jacketInnerDiameterM: number;
   jacketOuterDiameterM: number;
   insulationRhoKmPerW: number;
   jacketRhoKmPerW: number;
@@ -57,8 +67,15 @@ export interface NormalizedCircuit {
   temperatureC: number | null;
   /** Fraction 0–1. */
   loadFactor: number;
-  /** When null, μ = 0.3·LF + 0.7·LF². */
+  /**
+   * Explicit loss factor μ. When null, μ = 0.3·LF + 0.7·LF².
+   * `lossFactor` and `mu` in the file are the same override.
+   */
   lossFactor: number | null;
+  /** Neutral current as a fraction of the phase current. 0 when the neutral is not a heat source. */
+  neutralFraction: number;
+  /** Dielectric loss per conductor. Default 0. W/m. */
+  dielectricWPerM: number;
   /** Mode A proportion. Solved current = scale × share. */
   share: number;
   bonding: BondingMode;
@@ -90,6 +107,8 @@ export interface NormalizedConduit {
   /** User-supplied conduit loss factor Yp. Null if not supplied. */
   pipeLossFactor: number | null;
   ductMedium: DuctMedium;
+  /** True for a direct-buried cable position. There is no duct wall and no air gap. */
+  directBuried: boolean;
 }
 
 export interface NormalizedBank {

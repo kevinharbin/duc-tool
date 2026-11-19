@@ -14,27 +14,42 @@ import { stripJsonComments } from "../src/schema/parse.ts";
 const file = process.argv[2];
 if (!file || file === "--help" || file === "-h") {
   process.stderr.write("Usage: node dist-cli/run-bank.js <bank.json>\n");
-  process.exit(file ? 0 : 1);
+  process.exitCode = file ? 0 : 1;
+} else {
+  let project: unknown;
+  try {
+    project = JSON.parse(stripJsonComments(readFileSync(resolve(file), "utf8"))) as unknown;
+  } catch (err) {
+    writeStdout(`${JSON.stringify({ ok: false, errors: [{ code: "JSON", message: err instanceof Error ? err.message : String(err) }] }, null, 2)}\n`, 1);
+    project = null;
+  }
+  if (project != null) {
+    const session = createSession();
+    const opened = executeCommand(session, { command: "project.open", project });
+    if (!opened.ok || !opened.banks?.length) {
+      writeStdout(`${JSON.stringify(opened, null, 2)}\n`, 1);
+    } else {
+      const results = opened.banks.map((bank) => executeCommand(session, { command: "calc.run", bankId: bank.id }));
+      const payload = results.length === 1
+        ? results[0]
+        : { ok: results.every((r) => r.ok), units: "si", results };
+      const code = results.every((r) => r.ok && r.result?.final) ? 0 : 1;
+      writeStdout(`${JSON.stringify(payload, null, 2)}\n`, code);
+    }
+  }
 }
 
-let project: unknown;
-try {
-  project = JSON.parse(stripJsonComments(readFileSync(resolve(file), "utf8"))) as unknown;
-} catch (err) {
-  process.stdout.write(`${JSON.stringify({ ok: false, errors: [{ code: "JSON", message: err instanceof Error ? err.message : String(err) }] }, null, 2)}\n`);
-  process.exit(1);
+/**
+ * Set the exit code and write stdout. Do not call process.exit() here: a pipe
+ * that is not reading yet would truncate the buffer. If the write does not
+ * fit, wait for drain; the process then ends on its own with exitCode.
+ */
+function writeStdout(text: string, code: number): void {
+  process.exitCode = code;
+  const flushed = process.stdout.write(text);
+  if (!flushed) {
+    process.stdout.once("drain", () => {
+      // exitCode is already set. Nothing else is keeping the process alive.
+    });
+  }
 }
-
-const session = createSession();
-const opened = executeCommand(session, { command: "project.open", project });
-if (!opened.ok || !opened.banks?.length) {
-  process.stdout.write(`${JSON.stringify(opened, null, 2)}\n`);
-  process.exit(1);
-}
-
-const results = opened.banks.map((bank) => executeCommand(session, { command: "calc.run", bankId: bank.id }));
-const payload = results.length === 1
-  ? results[0]
-  : { ok: results.every((r) => r.ok), units: "si", results };
-process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-process.exit(results.every((r) => r.ok && r.result?.final) ? 0 : 1);

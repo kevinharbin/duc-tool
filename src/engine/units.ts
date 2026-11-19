@@ -33,7 +33,23 @@ export function ohmPerMToOhmPerFt(ohmPerM: number): number {
   return ohmPerM * M_PER_FT;
 }
 
-export function microOhmPerFtToOhmPerM(microOhmPerFt: number): number {
+/**
+ * Micro-ohm per foot. A branded number so a plain ohm/ft value cannot be
+ * passed where a shield-loss formula expects micro-ohm/ft.
+ */
+declare const microOhmPerFtBrand: unique symbol;
+export type MicroOhmPerFt = number & { readonly [microOhmPerFtBrand]: never };
+
+export function asMicroOhmPerFt(value: number): MicroOhmPerFt {
+  return value as MicroOhmPerFt;
+}
+
+/** Ohm/ft → µΩ/ft. Use this at the boundary; do not multiply ad hoc at the call. */
+export function ohmPerFtToMicroOhmPerFt(ohmPerFt: number): MicroOhmPerFt {
+  return asMicroOhmPerFt(ohmPerFt * 1e6);
+}
+
+export function microOhmPerFtToOhmPerM(microOhmPerFt: MicroOhmPerFt | number): number {
   return (microOhmPerFt * 1e-6) / M_PER_FT;
 }
 

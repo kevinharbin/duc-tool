@@ -115,7 +115,7 @@ Fictitious diameter, inches, `α` in in²/h:
 Dx = 1.02 · sqrt(α · 24)
 ```
 
-`α = 104 / ρe^0.8` when the bank asks for diffusivity from earth resistivity (Linenbrink 2014). The default mode is the constant. Core does not state the number. This build uses **2.75 in²/h** unless the file sets `alphaIn2PerHour`. That choice is named in every result.
+`α = 104 / ρe^0.8` when the bank asks for diffusivity from earth resistivity (Linenbrink 2014). The default is the constant 5×10⁻⁷ m²/s, which is 2.79 in²/h. The result labels that default "standard value when site data is unavailable". Set `alphaIn2PerHour` to use a site value instead.
 
 External resistance per total watt, `De` the duct outside diameter, `L` the conduit-centre depth, `μ` the loss factor:
 
@@ -159,7 +159,7 @@ unless the circuit supplies `lossFactor`. `LF` is a fraction. `LF = 1` is steady
 
 ```
 flat, equally spaced     Xm = 52.92 · (f/60) · log10(2 S / DSM)
-equilateral              Xm = 52.92 · (f/60) · log10(S / DSM)
+equilateral / triplex    Xm = 52.92 · (f/60) · log10(2 S / DSM)
 cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM)^6 · sqrt(1 − (S / (DP − S))²) )
 ```
 
@@ -183,7 +183,15 @@ Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
 
 Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
-A magnetic conduit does not get a pipe-loss formula from Core. `Yp` stays 0 unless the file sets `pipeLossFactor`, and the result warns that this is not conservative.
+Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. ρ is 1.7×10⁻⁷ Ω·m. No published numeric case was available; the test checks this arithmetic.
+
+## 9. Direct-buried cable
+
+`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of 1.594 times one cable's outside diameter (Neher-McGrath, AIEE 57-660, the diameter where the earth path begins; not the 2.15 duct circumscribing factor). One cable uses its own outside diameter. There is no air gap and no duct wall.
+
+## 10. Loss factor, neutral fraction, dielectric loss, phase labels
+
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. A current-carrying neutral uses `neutral.currentFraction` times the phase current (default 1). `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires`, a thickness or mean diameter, and `rdc20`.
 
 ## 7. Solve modes (Core §5)
 

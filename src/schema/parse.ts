@@ -189,13 +189,16 @@ function parseBank(
   const frequency = raw.frequencyHz == null ? 60 : numberAt(raw.frequencyHz, `${path}.frequencyHz`, errors);
   if (raw.frequencyHz == null) assumptions.push(`Bank ${name || id}: frequency omitted; 60 Hz is used.`);
   const ambient = requiredQuantity(raw.ambientEarthC ?? raw.ambientC, `${path}.ambientEarthC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${path}.ambientEarthC`));
-  const earthRho = requiredQuantity(raw.earthRho ?? raw.earthRhoKmPerW, `${path}.earthRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.earthRho`));
-  const concreteRho = requiredQuantity(raw.concreteRho ?? raw.concreteRhoKmPerW, `${path}.concreteRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.concreteRho`));
-
   let installation: Installation = "duct-bank";
   if (raw.installation == null) installation = "duct-bank";
   else if (raw.installation === "duct-bank" || raw.installation === "direct-buried-conduit" || raw.installation === "direct-buried-cable") installation = raw.installation;
   else errors.push({ code: "INSTALLATION", message: "installation is not recognised.", path: `${path}.installation` });
+
+  const earthRho = requiredQuantity(raw.earthRho ?? raw.earthRhoKmPerW, `${path}.earthRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.earthRho`));
+  const concreteGiven = raw.concreteRho ?? raw.concreteRhoKmPerW;
+  const concreteRho = installation === "duct-bank" || concreteGiven != null
+    ? requiredQuantity(concreteGiven, `${path}.concreteRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.concreteRho`))
+    : earthRho;
 
   let envelope: NormalizedBank["envelope"] = null;
   if (isRecord(raw.envelope)) {
@@ -219,7 +222,9 @@ function parseBank(
 
   const conduits: NormalizedConduit[] = [];
   const conduitRaw = Array.isArray(raw.conduits) ? raw.conduits : [];
-  if (conduitRaw.length === 0) errors.push({ code: "CONDUITS", message: "A bank needs at least one conduit.", path: `${path}.conduits` });
+  if (conduitRaw.length === 0 && installation !== "direct-buried-cable") {
+    errors.push({ code: "CONDUITS", message: "A bank needs at least one conduit.", path: `${path}.conduits` });
+  }
   conduitRaw.forEach((item, i) => {
     const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, errors, warnings);
     if (parsed) conduits.push(parsed);
@@ -230,7 +235,7 @@ function parseBank(
   const circuitRaw = Array.isArray(raw.circuits) ? raw.circuits : [];
   if (circuitRaw.length === 0) errors.push({ code: "CIRCUITS", message: "A bank needs at least one circuit.", path: `${path}.circuits` });
   circuitRaw.forEach((item, i) => {
-    parseCircuit(item, `${path}.circuits[${i}]`, units, conduits, errors, warnings, assumptions, circuits, conductors);
+    parseCircuit(item, `${path}.circuits[${i}]`, units, installation, conduits, errors, assumptions, circuits, conductors);
   });
 
   if (ambient == null || earthRho == null || concreteRho == null || frequency == null) return null;
@@ -304,6 +309,7 @@ function parseConduit(
     magnetic,
     pipeLossFactor: pipe,
     ductMedium,
+    directBuried: false,
   };
 }
 
@@ -311,9 +317,9 @@ function parseCircuit(
   raw: unknown,
   path: string,
   units: UnitSystem,
+  installation: Installation,
   conduits: NormalizedConduit[],
   errors: Issue[],
-  warnings: Issue[],
   assumptions: string[],
   circuits: NormalizedCircuit[],
   conductors: NormalizedConductor[],
@@ -330,7 +336,12 @@ function parseCircuit(
   let loadFactor = 1;
   if (raw.loadFactor == null) assumptions.push(`Circuit ${id || path}: load factor omitted; 1.0 (steady peak) is used.`);
   else loadFactor = parseLoadFactor(raw.loadFactor, `${path}.loadFactor`, errors) ?? 1;
-  const lossFactor = raw.lossFactor == null ? null : numberAt(raw.lossFactor, `${path}.lossFactor`, errors);
+  if (raw.lossFactor != null && raw.mu != null && Number(raw.lossFactor) !== Number(raw.mu)) {
+    errors.push({ code: "LOSS_FACTOR", message: "lossFactor and mu are both set and they differ. Use one explicit loss factor.", path: `${path}.lossFactor` });
+  }
+  const lossFactor = raw.lossFactor == null && raw.mu == null
+    ? null
+    : numberAt(raw.lossFactor ?? raw.mu, `${path}.lossFactor`, errors);
   const share = raw.share == null ? 1 : numberAt(raw.share, `${path}.share`, errors) ?? 1;
   const bonding = parseBonding(raw.bonding, path, errors);
   const runLength = raw.runLength == null ? null : requiredLength(raw.runLength, `${path}.runLength`, units, LENGTH_RUN, errors);
@@ -339,8 +350,10 @@ function parseCircuit(
   const phaseSpacing = raw.phaseSpacing == null ? null : requiredLength(raw.phaseSpacing, `${path}.phaseSpacing`, units, LENGTH_SECTION, errors);
   const construction: Construction = raw.construction === "3/C" ? "3/C" : "1/C";
   const overall = raw.overallDiameter == null ? null : requiredLength(raw.overallDiameter, `${path}.overallDiameter`, units, LENGTH_SECTION, errors);
-  const home = typeof raw.conduitId === "string" ? raw.conduitId : conduits[0]?.id ?? "";
-  if (!home) errors.push({ code: "CONDUIT_REF", message: `Circuit ${id} needs a conduitId.`, path });
+  const home = typeof raw.conduitId === "string" ? raw.conduitId : installation === "direct-buried-cable" ? "" : conduits[0]?.id ?? "";
+  if (!home && installation !== "direct-buried-cable") {
+    errors.push({ code: "CONDUIT_REF", message: `Circuit ${id} needs a conduitId.`, path });
+  }
 
   const cable = isRecord(raw.cable) ? raw.cable : null;
   if (!cable) {
@@ -378,17 +391,44 @@ function parseCircuit(
     cable.tempEmergSource === "datasheet" || cable.tempEmergSource === "default-standard" || cable.tempEmergSource === "user"
       ? cable.tempEmergSource
       : tempEmerg == null ? null : "user";
+  const layerRaw = isRecord(cable.metallicLayer) ? cable.metallicLayer : isRecord(cable.shield) ? cable.shield : null;
   let shield: NormalizedConductor["shield"] = null;
-  if (isRecord(cable.shield)) {
-    const mean = requiredLength(cable.shield.meanDiameter, `${path}.cable.shield.meanDiameter`, units, LENGTH_SECTION, errors);
-    const sRdc = parseResistancePerM(cable.shield.rdc20, `${path}.cable.shield.rdc20`, units, errors);
-    const sAlpha = cable.shield.alphaPerC == null ? 0.00393 : numberAt(cable.shield.alphaPerC, `${path}.cable.shield.alphaPerC`, errors) ?? 0.00393;
-    if (mean != null && sRdc != null) shield = { meanDiameterM: mean, rdc20OhmPerM: sRdc, alphaPerC: sAlpha };
+  let shieldThicknessM = 0;
+  if (layerRaw) {
+    const form = layerRaw.form === "wires" || layerRaw.form === "concentric-neutral" ? "wires" : "tape";
+    const thickness = layerRaw.thickness == null ? null : requiredLength(layerRaw.thickness, `${path}.cable.shield.thickness`, units, LENGTH_SECTION, errors);
+    const meanExplicit = layerRaw.meanDiameter == null ? null : requiredLength(layerRaw.meanDiameter, `${path}.cable.shield.meanDiameter`, units, LENGTH_SECTION, errors);
+    const mean = meanExplicit ?? (insulationOuter != null && thickness != null ? insulationOuter + thickness : null);
+    if (mean == null) {
+      errors.push({ code: "SHIELD", message: "A metallic shield or neutral layer needs meanDiameter or thickness.", path: `${path}.cable.shield` });
+    }
+    const sRdc = layerRaw.rdc20 == null ? null : parseResistancePerM(layerRaw.rdc20, `${path}.cable.shield.rdc20`, units, errors);
+    if (sRdc == null) {
+      errors.push({ code: "SHIELD", message: "A metallic shield or neutral layer needs rdc20.", path: `${path}.cable.shield.rdc20` });
+    }
+    const sAlpha = layerRaw.alphaPerC == null ? 0.00393 : numberAt(layerRaw.alphaPerC, `${path}.cable.shield.alphaPerC`, errors) ?? 0.00393;
+    if (mean != null && sRdc != null) {
+      shield = { form, meanDiameterM: mean, thicknessM: thickness, rdc20OhmPerM: sRdc, alphaPerC: sAlpha };
+      shieldThicknessM = thickness ?? 0;
+    }
   }
-  if (conductorDiameter == null || insulationOuter == null || jacketOuter == null || insRho == null || jacketRho == null || tempNormal == null) return;
+  const jacketInner = insulationOuter == null ? null : insulationOuter + 2 * shieldThicknessM;
+  const jacketOuterResolved = cable.jacketOuterDiameter != null
+    ? jacketOuter
+    : jacketInner == null ? null : jacketInner + 2 * jacketThickness;
+  if (conductorDiameter == null || insulationOuter == null || jacketInner == null || jacketOuterResolved == null || insRho == null || jacketRho == null || tempNormal == null) return;
 
   const phaseCount = raw.phases == null ? 3 : Math.round(numberAt(raw.phases, `${path}.phases`, errors) ?? 3);
   const placements = Array.isArray(raw.placements) ? raw.placements : null;
+  const dielectricWPerM = parseWattsPerMetre(raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
+  let neutralFraction = 0;
+  if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
+    neutralFraction = raw.neutral.currentFraction == null ? 1 : numberAt(raw.neutral.currentFraction, `${path}.neutral.currentFraction`, errors) ?? 1;
+    if (!(neutralFraction >= 0)) {
+      errors.push({ code: "NEUTRAL_FRACTION", message: "Neutral current fraction must be zero or positive.", path: `${path}.neutral.currentFraction` });
+      neutralFraction = 0;
+    }
+  }
   const conductorIds: string[] = [];
   const baseCable = {
     circuitId: id || path,
@@ -401,7 +441,8 @@ function parseCircuit(
     rdc20OhmPerM: rdc20,
     conductorDiameterM: conductorDiameter,
     insulationOuterDiameterM: insulationOuter,
-    jacketOuterDiameterM: jacketOuter,
+    jacketInnerDiameterM: jacketInner,
+    jacketOuterDiameterM: jacketOuterResolved,
     insulationRhoKmPerW: insRho,
     jacketRhoKmPerW: jacketRho,
     tempNormalC: tempNormal,
@@ -409,33 +450,50 @@ function parseCircuit(
     tempEmergSource: emergSource,
     shield,
   };
+  const circuitBurial = isRecord(raw.burial) ? raw.burial : null;
+  const defaultDepth = installation === "direct-buried-cable"
+    ? requiredLength(circuitBurial?.depth ?? raw.depth, `${path}.burial.depth`, units, LENGTH_SECTION, errors)
+    : null;
+  const defaultX = installation === "direct-buried-cable"
+    ? requiredLength(circuitBurial?.x ?? raw.x ?? 0, `${path}.burial.x`, units, LENGTH_SECTION, errors)
+    : 0;
+  const defaultY = installation === "direct-buried-cable"
+    ? requiredLength(circuitBurial?.y ?? raw.y ?? 0, `${path}.burial.y`, units, LENGTH_SECTION, errors)
+    : 0;
+  if (installation === "direct-buried-cable" && defaultDepth == null) return;
+
+  const pushConductor = (kind: "phase" | "neutral" | "ground", phase: string | null, conduitId: string, index: number, ownShield: NormalizedConductor["shield"]) => {
+    const cid = `${id}.${kind}.${index + 1}`;
+    conductors.push({ ...baseCable, id: cid, conduitId, kind, phase, shield: ownShield });
+    conductorIds.push(cid);
+  };
   if (placements) {
     placements.forEach((place, pIndex) => {
       if (!isRecord(place)) return;
       const kind = place.kind === "neutral" || place.kind === "ground" ? place.kind : "phase";
-      const conduitId = typeof place.conduitId === "string" ? place.conduitId : home;
-      const cid = `${id}.${kind}.${pIndex + 1}`;
-      conductors.push({ ...baseCable, id: cid, conduitId, kind, shield: kind === "phase" ? shield : null });
-      conductorIds.push(cid);
+      const phase = typeof place.phase === "string" ? place.phase : kind === "neutral" ? "N" : phaseLetter(pIndex);
+      let conduitId = typeof place.conduitId === "string" ? place.conduitId : home;
+      if (installation === "direct-buried-cable") {
+        const depth = place.depth == null ? defaultDepth : requiredLength(place.depth, `${path}.placements[${pIndex}].depth`, units, LENGTH_SECTION, errors);
+        const x = place.x == null ? defaultX : requiredLength(place.x, `${path}.placements[${pIndex}].x`, units, LENGTH_SECTION, errors);
+        const y = place.y == null ? defaultY : requiredLength(place.y, `${path}.placements[${pIndex}].y`, units, LENGTH_SECTION, errors);
+        if (depth == null || x == null || y == null) return;
+        conduitId = directBuriedConduitId(conduits, id || path, x, y, depth);
+      }
+      pushConductor(kind, phase, conduitId, pIndex, kind === "ground" ? null : shield);
     });
+  } else if (installation === "direct-buried-cable" && defaultDepth != null && defaultX != null && defaultY != null) {
+    const conduitId = directBuriedConduitId(conduits, id || path, defaultX, defaultY, defaultDepth);
+    for (let p = 0; p < phaseCount; p++) pushConductor("phase", phaseLetter(p), conduitId, p, shield);
   } else {
-    for (let p = 0; p < phaseCount; p++) {
-      const cid = `${id}.phase.${p + 1}`;
-      conductors.push({ ...baseCable, id: cid, conduitId: home, kind: "phase" });
-      conductorIds.push(cid);
-    }
+    for (let p = 0; p < phaseCount; p++) pushConductor("phase", phaseLetter(p), home, p, shield);
   }
-  if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
-    const neutralCurrent = raw.neutral.currentA == null ? current : numberAt(raw.neutral.currentA, `${path}.neutral.currentA`, errors);
-    const cid = `${id}.neutral`;
-    const conduitId = typeof raw.neutral.conduitId === "string" ? raw.neutral.conduitId : home;
-    conductors.push({ ...baseCable, id: cid, conduitId, kind: "neutral", shield: null });
-    conductorIds.push(cid);
-    if (neutralCurrent != null && current != null && neutralCurrent !== current) {
-      warnings.push({ code: "NEUTRAL_CURRENT", message: `Circuit ${id}: neutral current differs from the phase current. This build assigns the circuit current to every conductor in the circuit.`, path });
-    }
+  if (neutralFraction > 0) {
+    const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
+      ? raw.neutral.conduitId
+      : conductors.find((c) => c.circuitId === (id || path) && c.kind === "phase")?.conduitId ?? home;
+    pushConductor("neutral", "N", conduitId, 0, shield?.form === "wires" ? shield : null);
   }
-  void warnings;
   circuits.push({
     id: id || path,
     role,
@@ -443,6 +501,8 @@ function parseCircuit(
     temperatureC: temperature,
     loadFactor,
     lossFactor,
+    neutralFraction,
+    dielectricWPerM,
     share,
     bonding,
     runLengthM: runLength,
@@ -453,6 +513,46 @@ function parseCircuit(
     overallDiameterM: overall,
     conductorIds,
   });
+}
+
+function phaseLetter(index: number): string {
+  return ["A", "B", "C"][index] ?? `P${index + 1}`;
+}
+
+function directBuriedConduitId(conduits: NormalizedConduit[], circuitId: string, xM: number, yM: number, depthM: number): string {
+  const key = `${circuitId}|${xM.toFixed(5)}|${yM.toFixed(5)}|${depthM.toFixed(5)}`;
+  const existing = conduits.find((c) => c.directBuried && c.id === `db:${key}`);
+  if (existing) return existing.id;
+  const id = `db:${key}`;
+  conduits.push({
+    id,
+    xM,
+    yM: 0,
+    depthM,
+    innerDiameterM: 0,
+    outerDiameterM: 0,
+    wallRhoKmPerW: 0,
+    metallic: false,
+    magnetic: false,
+    pipeLossFactor: null,
+    ductMedium: "nonmetallic-in-concrete",
+    directBuried: true,
+  });
+  return id;
+}
+
+function parseWattsPerMetre(value: unknown, path: string, errors: Issue[]): number | null {
+  if (value == null) return 0;
+  const parsed = splitUnit(value);
+  if (!parsed) {
+    errors.push({ code: "NUMBER", message: "Dielectric loss must be a number or a string with a unit.", path });
+    return null;
+  }
+  const unit = (parsed.unit ?? "W/m").toLowerCase().replace(/\s/g, "");
+  if (unit === "w/m") return parsed.value;
+  if (unit === "w/ft") return parsed.value / 0.3048;
+  errors.push({ code: "UNIT", message: `Dielectric-loss unit '${parsed.unit}' is not supported. Use W/m or W/ft.`, path });
+  return null;
 }
 
 function parseRole(value: unknown, path: string, errors: Issue[]): CircuitRole {

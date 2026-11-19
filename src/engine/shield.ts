@@ -11,13 +11,15 @@
  * EXAMPLE DATA wherever a non-zero value is reported. It is not part of B.8.
  */
 
+import { asMicroOhmPerFt, microOhmPerFtToOhmPerM, type MicroOhmPerFt } from "./units.ts";
+
 export type ShieldGeometry = "flat" | "equilateral" | "cradled";
 
 /** µΩ/ft per decade of distance ratio, at 60 Hz. */
 export const XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ = 52.92;
 
 export interface XmResult {
-  microOhmPerFt: number;
+  microOhmPerFt: MicroOhmPerFt;
   ohmPerM: number;
   /** True when the cradled expression was not real and the flat expression was used. */
   fellBack: boolean;
@@ -42,19 +44,21 @@ export function shieldMutualReactance(input: {
     throw new Error("Shield spacing and mean diameter must be positive.");
   }
   if (input.geometry === "flat") {
-    const xm = scale * Math.log10((2 * s) / dsm);
-    return { microOhmPerFt: xm, ohmPerM: microOhmFtToOhmPerM(xm), fellBack: false, note: null };
+    const xm = asMicroOhmPerFt(scale * Math.log10((2 * s) / dsm));
+    return { microOhmPerFt: xm, ohmPerM: microOhmPerFtToOhmPerM(xm), fellBack: false, note: null };
   }
   if (input.geometry === "equilateral") {
-    const xm = scale * Math.log10(s / dsm);
-    return { microOhmPerFt: xm, ohmPerM: microOhmFtToOhmPerM(xm), fellBack: false, note: null };
+    // Triplex / trefoil. Kevin Harbin, 19 Nov 2026: the spec's S/DSM was a
+    // transcription error. The factor is 2S/Dsm, the same distance ratio as flat.
+    const xm = asMicroOhmPerFt(scale * Math.log10((2 * s) / dsm));
+    return { microOhmPerFt: xm, ohmPerM: microOhmPerFtToOhmPerM(xm), fellBack: false, note: null };
   }
   const dp = input.conduitInsideDiameterIn;
   if (dp == null || !(dp > s)) {
-    const xm = scale * Math.log10((2 * s) / dsm);
+    const xm = asMicroOhmPerFt(scale * Math.log10((2 * s) / dsm));
     return {
       microOhmPerFt: xm,
-      ohmPerM: microOhmFtToOhmPerM(xm),
+      ohmPerM: microOhmPerFtToOhmPerM(xm),
       fellBack: true,
       note: "Cradled Xm needs a conduit inside diameter larger than the phase spacing. The flat expression was used.",
     };
@@ -62,10 +66,10 @@ export function shieldMutualReactance(input: {
   const radial = s / (dp - s);
   const under = 1 - radial * radial;
   if (!(under > 0)) {
-    const xm = scale * Math.log10((2 * s) / dsm);
+    const xm = asMicroOhmPerFt(scale * Math.log10((2 * s) / dsm));
     return {
       microOhmPerFt: xm,
-      ohmPerM: microOhmFtToOhmPerM(xm),
+      ohmPerM: microOhmPerFtToOhmPerM(xm),
       fellBack: true,
       note: "Cradled Xm expression is not real for this spacing and conduit diameter. The flat expression was used.",
     };
@@ -74,20 +78,15 @@ export function shieldMutualReactance(input: {
   if (!(arg > 0)) {
     throw new Error("Cradled Xm argument is not positive.");
   }
-  const xm = scale * Math.log10(arg);
-  return { microOhmPerFt: xm, ohmPerM: microOhmFtToOhmPerM(xm), fellBack: false, note: null };
-}
-
-function microOhmFtToOhmPerM(microOhmPerFt: number): number {
-  return (microOhmPerFt * 1e-6) / 0.3048;
+  const xm = asMicroOhmPerFt(scale * Math.log10(arg));
+  return { microOhmPerFt: xm, ohmPerM: microOhmPerFtToOhmPerM(xm), fellBack: false, note: null };
 }
 
 /**
  * Circulating-loss fraction Ysc = shield loss / (I² Rdc).
- * Resistances and Xm must share a unit (µΩ/ft or Ω/m).
- * Core spec equation (5).
+ * Every argument is micro-ohm per foot. Core spec equation (5).
  */
-export function circulatingLossFraction(shieldResistance: number, conductorRdc: number, xm: number): number {
+export function circulatingLossFraction(shieldResistance: MicroOhmPerFt, conductorRdc: MicroOhmPerFt, xm: MicroOhmPerFt): number {
   if (!(conductorRdc > 0)) return 0;
   const xm2 = xm * xm;
   const rs2 = shieldResistance * shieldResistance;
