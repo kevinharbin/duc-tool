@@ -57,6 +57,51 @@ export function circumscribingFactor(cableCount: number): { factor: number; capp
   return { factor: 2.5, capped: cableCount > 4 };
 }
 
+/**
+ * Belted geometric factor for three round cores, as a natural logarithm.
+ *
+ * Simons' 1923 expression for that factor, which Anders discusses in the
+ * thermal-resistance chapter and which Neher-McGrath 1957 uses in place of
+ * the single-core logarithm. `tBetweenIn` is the insulation between conductor
+ * metals. `tToSheathIn` is the insulation from a conductor to the sheath.
+ */
+export function beltedThreeCoreGeometricFactor(conductorDiameterIn: number, tBetweenIn: number, tToSheathIn: number): number {
+  if (!(conductorDiameterIn > 0) || !(tBetweenIn > 0) || !(tToSheathIn > 0)) return 0;
+  const ratio = (2 * tToSheathIn) / tBetweenIn;
+  const lead = 0.85 + 0.2 * (ratio - 1);
+  const argument = (8.3 - 2.2 * (ratio - 1)) * (tToSheathIn / conductorDiameterIn) + 1;
+  if (!(lead > 0) || !(argument > 1)) return 0;
+  return lead * Math.log(argument);
+}
+
+/**
+ * Shielded three-core insulation.
+ *
+ * The cores are treated as a belted cable with belt ratio 1/2, then multiplied
+ * by a screening factor (Anders, thermal-resistance chapter; Neher-McGrath
+ * 1957, thermal resistance of the insulation). At that ratio the belted factor
+ * is 0.85·ln(1 + 8.3·t/d). The screening factor replaces that logarithm with
+ * the core logarithm ln(Dins/d), so the product is 0.85·ln(Dins/d). `gLog10`
+ * is the factor in Ri = 0.012·ρ·G.
+ */
+export function shieldedThreeCoreInsulation(conductorDiameterIn: number, insulationOuterIn: number): {
+  gBeltLn: number;
+  screeningFactor: number;
+  gLog10: number;
+} {
+  const empty = { gBeltLn: 0, screeningFactor: 1, gLog10: 0 };
+  if (!(conductorDiameterIn > 0) || !(insulationOuterIn > conductorDiameterIn)) return empty;
+  const tCore = (insulationOuterIn - conductorDiameterIn) / 2;
+  const tBetween = 2 * tCore;
+  const tToSheath = 0.5 * tBetween;
+  const gBeltLn = beltedThreeCoreGeometricFactor(conductorDiameterIn, tBetween, tToSheath);
+  const beltLog = Math.log(1 + (8.3 * tToSheath) / conductorDiameterIn);
+  const coreLn = Math.log(insulationOuterIn / conductorDiameterIn);
+  const screeningFactor = beltLog > 0 ? coreLn / beltLog : 1;
+  const gLog10 = (screeningFactor * gBeltLn) / Math.LN10;
+  return { gBeltLn, screeningFactor, gLog10 };
+}
+
 /** Insulation or jacket, per one conductor's own loss. Thermal ohm-foot. */
 export function cylindricalResistance(rhoCcmPerW: number, outerIn: number, innerIn: number): number {
   if (!(outerIn > innerIn) || !(innerIn > 0)) return 0;

@@ -30,6 +30,7 @@ import {
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
   cylindricalResistance,
+  shieldedThreeCoreInsulation,
   diffusivityFromRho,
   directBuriedEffectiveDiameterIn,
   ductWallPerTotalWatt,
@@ -132,8 +133,14 @@ export interface ConductorReport {
     rsd: ThermalQuantity;
     rd: ThermalQuantity;
     re: ThermalQuantity;
-    /** Geometric factor of the core insulation, G = log10(D_over_insulation / d_conductor), so Ri = 0.012·ρ·G. */
+    /**
+     * Geometric factor of the core insulation in Ri = 0.012·ρ·G.
+     * For a 1/C cable this is log10(Dins/d). For a shielded 3/C cable it is
+     * the belted factor times the screening factor, in the same units.
+     */
     geometricFactorG: number;
+    /** Screening factor of a shielded 3/C cable. Null for a 1/C cable. */
+    screeningFactor: number | null;
     /** Filler between shielded cores and the overall jacket. Zero for a 1/C cable. */
     rFiller: ThermalQuantity;
     /** Overall jacket of a 3/C cable, per conductor loss. Zero when the jacket is per core. */
@@ -733,7 +740,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
     assumptions.push(
-      "A 3/C cable uses the shielded-core insulation geometric factor G = log10(Dins/dcond), a filler from 2.15 times the core diameter to the inside of the overall jacket, and the overall jacket as its own layer (Neher-McGrath, AIEE 57-660, thermal resistance of the insulation). Filler resistivity is the jacket resistivity. Round cores.",
+      "A shielded 3/C cable uses the belted three-core geometric factor at a belt ratio of 1/2, times a screening factor (Anders, Rating of Electric Power Cables, thermal-resistance chapter; Neher-McGrath, AIEE 57-660, thermal resistance of the insulation). Filler and overall jacket stay separate layers. Filler resistivity is the jacket resistivity. Round cores.",
     );
   }
   if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
@@ -850,6 +857,8 @@ interface Snapshot {
   /** Closed-form geometry factor used by the B.8 check. The heat equation uses ysc. */
   yscClosed: number;
   b8Geometry: string;
+  geometricFactorG: number;
+  screeningFactor: number | null;
   yse: number;
   ys: number;
   yp: number;
@@ -1040,8 +1049,12 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       : 0;
     const yc = ycs + ycp;
     const rac = rdc * (1 + yc);
-    const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
     const threeC = circuit.src.construction === "3/C";
+    const screened = threeC ? shieldedThreeCoreInsulation(work.diameterIn, work.insOuterIn) : null;
+    const geometricFactorG = screened
+      ? screened.gLog10
+      : work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
+    const ri = 0.012 * work.insRho * geometricFactorG;
     const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
     const wCond = work.currentA * work.currentA * rac;
     const shieldC = work.tempC - wCond * ri;
@@ -1112,9 +1125,37 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       bonding,
       geometryNote,
       geometryApproximate,
+      geometricFactorG,
+      screeningFactor: screened?.screeningFactor ?? null,
     });
   }
+  applyOuterCableSurface(prep, out);
   return out;
+}
+
+/**
+ * The per-core jacket is not the outside of a 3/C cable. The air-gap mean
+ * uses the overall surface: core surface minus the cable's total loss times
+ * the filler and overall-jacket resistances.
+ */
+function applyOuterCableSurface(prep: Prepared, snap: Map<string, Snapshot>): void {
+  for (const conduit of prep.conduits.values()) {
+    const beyond = conduit.rFillerPerTotal + conduit.rJacketPerTotal;
+    if (!(beyond > 0)) continue;
+    let totalWPerFt = 0;
+    const ids: string[] = [];
+    for (const id of conduit.heatIds) {
+      const row = snap.get(id);
+      if (!row) continue;
+      totalWPerFt += row.wCond + row.wShield + row.wDielectric;
+      ids.push(id);
+    }
+    const drop = totalWPerFt * beyond;
+    for (const id of ids) {
+      const row = snap.get(id)!;
+      row.surfaceC -= drop;
+    }
+  }
 }
 
 function proximitySpacing(
@@ -1208,6 +1249,8 @@ interface ThermalField {
   rearth: number;
   rjShared: number;
   gapCapped: boolean;
+  /** Circumscribing diameter used in the air-gap formula, inches. */
+  equivalentDiameterIn: number;
   qGap: number;
   qEarth: number;
   /** 3/C filler and overall jacket, per total watt. */
@@ -1257,6 +1300,7 @@ function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string, Therm
       rearth,
       rjShared,
       gapCapped: gap.capped,
+      equivalentDiameterIn: gap.circumscribingIn,
       qGap,
       qEarth: qGap + qPipe,
       rFiller: conduit.rFillerPerTotal,
@@ -1546,6 +1590,31 @@ function safeRelax(prep: Prepared, deadlineMs: number): RelaxResult {
       fields: new Map(),
       mutuals: new Map(),
     };
+  }
+}
+
+const GAP_FIT_MIN_DIAMETER_IN = 1;
+const GAP_FIT_DROP_LOW_C = 10;
+const GAP_FIT_DROP_HIGH_C = 40;
+
+function noteAirGapValidity(prep: Prepared, fields: Map<string, ThermalField>): void {
+  for (const [id, conduit] of prep.conduits) {
+    if (conduit.directBuried || !(conduit.odIn > 0)) continue;
+    const field = fields.get(id);
+    if (!field || !(field.rgap > 0)) continue;
+    const diameterLow = field.equivalentDiameterIn > 0 && field.equivalentDiameterIn < GAP_FIT_MIN_DIAMETER_IN;
+    const drop = field.qGap * field.rgap;
+    const dropFar = field.qGap > 1e-6 && (drop < GAP_FIT_DROP_LOW_C || drop > GAP_FIT_DROP_HIGH_C);
+    if (!diameterLow && !dropFar) continue;
+    const where = `Conduit ${id} at x ${conduit.xIn.toFixed(1)} in, depth ${conduit.depthIn.toFixed(1)} in`;
+    const reasons: string[] = [];
+    if (diameterLow) reasons.push(`equivalent diameter ${field.equivalentDiameterIn.toFixed(2)} in is under 1 in`);
+    if (dropFar) reasons.push(`cable-to-duct drop ${drop.toFixed(1)} °C is far from 20 °C`);
+    prep.warnings.push({
+      code: "AIR_GAP_RANGE",
+      path: id,
+      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged.`,
+    });
   }
 }
 
@@ -1854,7 +1923,8 @@ function finish(
         rsd: thermalQuantity(field.rgap * nHeat),
         rd: thermalQuantity(field.rduct * nHeat),
         re: thermalQuantity(field.rearth * nHeat),
-        geometricFactorG: work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0,
+        geometricFactorG: snap.geometricFactorG,
+        screeningFactor: snap.screeningFactor,
         rFiller: thermalQuantity(field.rFiller * nHeat),
         rJacketOverall: thermalQuantity(field.rJacketLayer * nHeat),
         rgapTotal: thermalQuantity(field.rgap),
@@ -1925,6 +1995,7 @@ function finish(
     };
   });
 
+  noteAirGapValidity(prep, relaxed.fields);
   const final = relaxed.converged && prep.errors.length === 0;
   if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
     const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";

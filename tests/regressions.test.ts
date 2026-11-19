@@ -446,16 +446,93 @@ describe("shielded three-conductor thermal path", () => {
       }],
     }));
     expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
-    const phase = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!.conductors[0]!;
-    const g = Math.log10(0.8 / 0.5);
+    const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    const phase = normal.conductors[0]!;
+    const tOverD = 0.15 / 0.5;
+    const gBelt = 0.85 * Math.log(1 + 8.3 * tOverD);
+    const screening = Math.log(0.8 / 0.5) / Math.log(1 + 8.3 * tOverD);
+    const g = (screening * gBelt) / Math.LN10;
     const dCore = 0.81;
     const dGroup = 2.15 * dCore;
     const dUnder = 2.5 - 2 * 0.12;
+    expect(phase.thermal.screeningFactor).toBeCloseTo(screening, 5);
     expect(phase.thermal.geometricFactorG).toBeCloseTo(g, 5);
+    expect(phase.thermal.geometricFactorG).not.toBeCloseTo(Math.log10(0.8 / 0.5), 2);
     expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(0.012 * 500 * g, 4);
     expect(phase.thermal.rj.thermalOhmFoot).toBe(0);
     expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(dUnder / dGroup), 4);
     expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(2.5 / dUnder), 4);
+    const phases = normal.conductors.filter((row) => row.kind === "phase");
+    const perTotal = (phase.thermal.rFiller.thermalOhmFoot + phase.thermal.rJacketOverall.thermalOhmFoot) / phases.length;
+    const totalW = phases.reduce((sum, row) => sum + row.losses.conductorWPerFt + row.losses.shieldWPerFt, 0);
+    const coreSurface = phase.temperatureC! - phase.losses.conductorWPerFt * phase.thermal.ri.thermalOhmFoot;
+    const overall = coreSurface - totalW * perTotal;
+    expect(phase.temperatures.cableSurfaceC).toBeCloseTo(overall, 4);
+    expect(phase.temperatures.cableSurfaceC!).toBeLessThan(coreSurface - 0.01);
+    const rgap = phase.thermal.rsd.thermalOhmFoot / phases.length;
+    const gapDrop = totalW * rgap;
+    const surface = phase.temperatures.cableSurfaceC!;
+    expect(phase.temperatures.gapMeanC).toBeCloseTo(surface - 0.5 * gapDrop, 1);
+  });
+});
+
+describe("air-gap correlation range", () => {
+  it("warns, and names the conduit, when the equivalent diameter is under 1 in", () => {
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        currentA: 10,
+        loadFactor: 1,
+        phases: 1,
+        bonding: "none",
+        cable: cable({ conductorDiameter: "0.10 in", insulationThickness: "0.03 in", sizeKcmil: 6.53 }),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    const warning = normal.warnings.find((item) => item.code === "AIR_GAP_RANGE");
+    expect(warning?.message).toContain("Conduit D1 at x 8.0 in, depth 38.0 in");
+    expect(warning?.message).toContain("under 1 in");
+    expect(normal.conductors[0]!.currentA).toBeCloseTo(10, 4);
+  });
+
+  it("warns when the cable-to-duct drop is far from 20 C and does not change the gap formula", () => {
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "4 in", y: "6 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        currentA: 5,
+        loadFactor: 1,
+        phases: 1,
+        bonding: "none",
+        cable: cable(),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    const warning = normal.warnings.find((item) => item.code === "AIR_GAP_RANGE");
+    expect(warning?.message).toContain("Conduit D1 at x 4.0 in, depth 36.0 in");
+    expect(warning?.message).toContain("far from 20");
+    expect(warning?.message).not.toContain("under 1 in");
+    const tm = normal.conductors[0]!.temperatures.gapMeanC!;
+    const ds = 0.813 + 2 * 0.188;
+    const hand = 17 / (1 + (2.3 + 0.024 * tm) * ds);
+    expect(normal.conductors[0]!.thermal.rsd.thermalOhmFoot).toBeCloseTo(hand, 4);
   });
 });
 
