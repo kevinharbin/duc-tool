@@ -52,11 +52,3 @@ export const NEC: Record<string, NecRef> = {
     item: "Circuit conductors grouped in a metal raceway",
   },
 };
-
-/** Short parameters cited by [N4]. Not a table. */
-export const N4_EARTH_RHO_C_CM_PER_W = 90;
-export const N4_AMBIENT_EARTH_C = 20;
-export const N4_LOAD_FACTOR = 1;
-
-/** Short parameters cited by [N11]. */
-export const N11_FILL_LIMIT = { one: 0.53, two: 0.31, threeOrMore: 0.4 } as const;

@@ -189,7 +189,7 @@ Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
 
 Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
-Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. ρ is 1.7×10⁻⁷ Ω·m. No published numeric case was available; the test checks this arithmetic.
+Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. The default wall resistivity 1.7×10⁻⁷ Ω·m is **EXAMPLE DATA**; no worked case checks that constant. The test checks the arithmetic of the factor.
 
 ## 9. Direct-buried cable
 
@@ -203,17 +203,16 @@ A shield or concentric layer between insulation and jacket is `shield` or `metal
 
 `neutral.currentFraction` (default 1 when `currentCarrying` is true) is the neutral current as a fraction of the mean phase current. On a wire shield or concentric neutral that current is shared equally by the wire shields of the circuit. Each shield is heated by `Ishield² · Rs` and that loss is added to the circulating loss; it is not solved as part of the sheath phasor matrix. A tape shield still gets a separate neutral conductor, at the phase-conductor resistance. Either way the printed `Re`, `Rsd`, and `Rd` are the per-total-watt values times the phase count only.
 
-## 11. Shielded three-conductor cable
+## 11. Three-conductor cable
 
-For `construction: "3/C"` the internal path is the shielded three-core treatment in Anders, *Rating of Electric Power Cables*, thermal-resistance chapter, and in Neher-McGrath, AIEE 57-660, thermal resistance of the insulation. This is part of the Neher-McGrath engine. Round cores. The cores are treated as a belted cable with belt ratio `t1/t = 1/2`, using Simons' geometric factor for three round cores. At that ratio the factor is `0.85 · ln(1 + 8.3 · t / d)`. A screening factor then replaces that logarithm with the core logarithm `ln(Dins / d)`, so
+For `construction: "3/C"` each core uses the same insulation resistance as a single conductor:
 
 ```
-Gbelt = 0.85 · ln(1 + 8.3 · t / d)
-K = ln(Dins / d) / ln(1 + 8.3 · t / d)
-Ri = 0.012 · ρi · (K · Gbelt) / ln(10) = 0.85 · 0.012 · ρi · log10(Dins / d)
+G = log10(Dins / Dcond)
+Ri = 0.012 · ρi · G
 ```
 
-`t` is the core insulation thickness. The reported geometric factor is `K · Gbelt / ln(10)`, and the screening factor is reported beside it. The filler, from the 2.15-times circumscribing circle of the shielded cores to the inside of the overall jacket, is `Rfiller = 0.012 · ρf · log10(Dunder / (2.15 · Dcore))` per total watt. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt. `Dcore` is the mean shield diameter plus the tape thickness or wire diameter. `Doverall` is `overallDiameter`. The jacket thickness is the cable jacket thickness, and `Dunder = Doverall − 2 · tjacket`. Filler resistivity is the jacket resistivity. The reported `rFiller` and `rJacketOverall` are those per-total values times the phase count, the same convention as `Re`. Per-core `Rj` is zero so the overall jacket is not counted twice. The published screening factor is graphical; the expression above is this engine's closed form of that two-step treatment, not a digitised chart.
+No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**. The filler, from the circumscribing circle of the shielded cores (the same 2.15 factor used for three touching cables) to the inside of the overall jacket, is `Rfiller = 0.012 · ρf · log10(Dunder / Dgroup)` per total watt. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt. `Dcore` is the mean shield diameter plus the tape thickness or wire diameter. `Doverall` is `overallDiameter`. The jacket thickness is the cable jacket thickness, and `Dunder = Doverall − 2 · tjacket`. Filler resistivity is the jacket resistivity. The reported `rFiller` and `rJacketOverall` are those per-total values times the phase count, the same convention as `Re`. Per-core `Rj` is zero so the overall jacket is not counted twice. The air-gap mean uses the outside of that jacket.
 
 ## 7. Solve modes (Core §5)
 

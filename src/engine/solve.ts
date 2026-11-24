@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Neher-McGrath steady-state solver. Modes A–D and steady-state emergency.
- * Core spec section 5. Dielectric loss is zero.
+ * Core spec section 5. Dielectric loss defaults to zero.
  *
  * The iteration is a damped fixed-point loop on conductor temperature and
  * current. Mode A wraps that loop in a scale-factor search.
@@ -29,8 +29,8 @@ import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
+  circumscribingFactor,
   cylindricalResistance,
-  shieldedThreeCoreInsulation,
   diffusivityFromRho,
   directBuriedEffectiveDiameterIn,
   ductWallPerTotalWatt,
@@ -133,14 +133,8 @@ export interface ConductorReport {
     rsd: ThermalQuantity;
     rd: ThermalQuantity;
     re: ThermalQuantity;
-    /**
-     * Geometric factor of the core insulation in Ri = 0.012·ρ·G.
-     * For a 1/C cable this is log10(Dins/d). For a shielded 3/C cable it is
-     * the belted factor times the screening factor, in the same units.
-     */
+    /** Geometric factor of the core insulation, G = log10(Dins/d), so Ri = 0.012·ρ·G. Same for 1/C and 3/C. */
     geometricFactorG: number;
-    /** Screening factor of a shielded 3/C cable. Null for a 1/C cable. */
-    screeningFactor: number | null;
     /** Filler between shielded cores and the overall jacket. Zero for a 1/C cable. */
     rFiller: ThermalQuantity;
     /** Overall jacket of a 3/C cable, per conductor loss. Zero when the jacket is per core. */
@@ -149,7 +143,6 @@ export interface ConductorReport {
     rgapTotal: ThermalQuantity;
     rductTotal: ThermalQuantity;
     rearthTotal: ThermalQuantity;
-    rJacketShared: ThermalQuantity;
   };
   temperatures: {
     conductorC: number | null;
@@ -281,10 +274,6 @@ interface WorkConduit {
   effectiveDiameterIn: number | null;
   rFillerPerTotal: number;
   rJacketPerTotal: number;
-  sharedJacket: boolean;
-  sharedJacketOuterIn: number;
-  sharedJacketInnerIn: number;
-  sharedJacketRho: number;
   tmC: number;
 }
 
@@ -665,10 +654,6 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     const gap = gapFor(conduit.ductMedium);
     let gapCableCount = 1;
     let gapCableOdIn = 1;
-    let sharedJacket = false;
-    let sharedOuter = 0;
-    let sharedInner = 0;
-    let sharedRho = 0;
     let rFillerPerTotal = 0;
     let rJacketPerTotal = 0;
     const phaseMembers = members.filter((c) => c.kind === "phase");
@@ -684,7 +669,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
         const dOverallIn = overallM * IN_PER_M;
         const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
-        const dGroupIn = 2.15 * dCoreIn;
+        const dGroupIn = circumscribingFactor(3).factor * dCoreIn;
         const fillerRho = core.jacketRhoKmPerW / 0.01;
         rFillerPerTotal = dUnderIn > dGroupIn ? cylindricalResistance(fillerRho, dUnderIn, dGroupIn) : 0;
         rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
@@ -714,10 +699,6 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       effectiveDiameterIn: conduit.directBuried
         ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
         : null,
-      sharedJacket,
-      sharedJacketOuterIn: sharedOuter,
-      sharedJacketInnerIn: sharedInner,
-      sharedJacketRho: sharedRho,
       rFillerPerTotal,
       rJacketPerTotal,
       tmC: 60,
@@ -726,7 +707,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
 
   if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
     assumptions.push(
-      "Magnetic steel conduit uses the Neher-McGrath steel-pipe loss factor (AIEE 57-660, Calculation of Losses). Set pipeLossFactor to override it.",
+      "Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). The default wall resistivity 1.7×10⁻⁷ Ω·m is EXAMPLE DATA. Set pipeLossFactor to override Yp.",
     );
   }
   const bothEndsShields = bank.conductors.filter((conductor) => {
@@ -740,7 +721,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
     assumptions.push(
-      "A shielded 3/C cable uses the belted three-core geometric factor at a belt ratio of 1/2, times a screening factor (Anders, Rating of Electric Power Cables, thermal-resistance chapter; Neher-McGrath, AIEE 57-660, thermal resistance of the insulation). Filler and overall jacket stay separate layers. Filler resistivity is the jacket resistivity. Round cores.",
+      "A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler resistivity is the jacket resistivity. Round cores.",
     );
   }
   if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
@@ -748,7 +729,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       "The neutral current (currentFraction times the mean phase current) is shared equally by the wire shields of that circuit and heats each shield as Ishield²·Rs. It is added to the circulating loss, it is not a separate conductor, and it is not counted in Re, Rsd, or Rd.",
     );
   }
-  const mode = effectiveMode(bank.solveMode);
+  const mode = bank.solveMode;
   const conductors = new Map<string, WorkConductor>();
   const order: string[] = [];
   for (const src of bank.conductors) {
@@ -837,10 +818,6 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   };
 }
 
-function effectiveMode(mode: SolveMode): SolveMode {
-  return mode;
-}
-
 function gapFor(medium: NormalizedConduit["ductMedium"]): GapCoefficients {
   if (medium === "metallic") return GAP_METALLIC;
   if (medium === "nonmetallic-in-air") return GAP_NONMETALLIC_AIR;
@@ -858,7 +835,6 @@ interface Snapshot {
   yscClosed: number;
   b8Geometry: string;
   geometricFactorG: number;
-  screeningFactor: number | null;
   yse: number;
   ys: number;
   yp: number;
@@ -1050,11 +1026,8 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
     const yc = ycs + ycp;
     const rac = rdc * (1 + yc);
     const threeC = circuit.src.construction === "3/C";
-    const screened = threeC ? shieldedThreeCoreInsulation(work.diameterIn, work.insOuterIn) : null;
-    const geometricFactorG = screened
-      ? screened.gLog10
-      : work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
-    const ri = 0.012 * work.insRho * geometricFactorG;
+    const geometricFactorG = work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
+    const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
     const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
     const wCond = work.currentA * work.currentA * rac;
     const shieldC = work.tempC - wCond * ri;
@@ -1126,7 +1099,6 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
       geometryNote,
       geometryApproximate,
       geometricFactorG,
-      screeningFactor: screened?.screeningFactor ?? null,
     });
   }
   applyOuterCableSurface(prep, out);
@@ -1247,7 +1219,6 @@ interface ThermalField {
   rgap: number;
   rduct: number;
   rearth: number;
-  rjShared: number;
   gapCapped: boolean;
   /** Circumscribing diameter used in the air-gap formula, inches. */
   equivalentDiameterIn: number;
@@ -1291,14 +1262,10 @@ function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string, Therm
       dxIn: prep.dxIn,
       hasConcrete: prep.hasConcrete && prep.gb != null,
     });
-    const rjShared = conduit.sharedJacket
-      ? cylindricalResistance(conduit.sharedJacketRho, conduit.sharedJacketOuterIn, conduit.sharedJacketInnerIn)
-      : 0;
     fields.set(id, {
       rgap: conduit.odIn > 0 ? gap.resistance : 0,
       rduct,
       rearth,
-      rjShared,
       gapCapped: gap.capped,
       equivalentDiameterIn: gap.circumscribingIn,
       qGap,
@@ -1360,7 +1327,7 @@ function temperatureFrom(
     + snap.wCond * snap.ri
     + ownElec * snap.rj
     + snap.wDielectric * (0.5 * snap.ri + snap.rj)
-    + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer)
+    + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer)
     + (othersGapW + othersPipeW + ownGap + snap.wPipe) * field.rearth;
 }
 
@@ -1414,7 +1381,7 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     let c = 0;
     if (iId === jId) c += jSnap.racOhmPerFt * jSnap.ri + gapP * jSnap.rj;
     if (iWork.src.conduitId === jWork.src.conduitId) {
-      c += gapP * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer);
+      c += gapP * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer);
       c += (gapP + pipeP) * field.rearth;
     } else {
       c += (gapP + pipeP) * mutualOhmFt(prep, jWork.src.conduitId, iWork.src.conduitId);
@@ -1454,7 +1421,7 @@ function dielectricDrop(
   let wdDuct = 0;
   for (const hid of heats) wdDuct += snap.get(hid)?.wDielectric ?? 0;
   let drop = iSnap.wDielectric * (0.5 * iSnap.ri + iSnap.rj);
-  drop += wdDuct * (field.rgap + field.rduct + field.rjShared + field.rFiller + field.rJacketLayer + field.rearth);
+  drop += wdDuct * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer + field.rearth);
   for (const otherId of prep.conduitOrder) {
     if (otherId === iWork.src.conduitId) continue;
     let wd = 0;
@@ -1855,6 +1822,15 @@ function finish(
         reason: "Sheath eddy loss is an in-house thin-sheath approximation with no published numeric check in this build.",
       });
     }
+    const pipe = prep.conduits.get(work.src.conduitId)!;
+    if (snap.yp > 0 && pipe.pipeLossOverride == null && pipe.src.magnetic && !exampleData.some((flag) => flag.quantity === "yp" && flag.where === pipe.src.id)) {
+      exampleData.push({
+        quantity: "yp",
+        where: pipe.src.id,
+        label: "EXAMPLE DATA",
+        reason: "Default steel-wall resistivity 1.7×10⁻⁷ Ω·m has no worked case in this build. The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.",
+      });
+    }
     let b8: B8Report | null = null;
     if (work.src.shield && snap.xm) {
       const applies = circuit.src.bonding === "both-ends";
@@ -1924,13 +1900,11 @@ function finish(
         rd: thermalQuantity(field.rduct * nHeat),
         re: thermalQuantity(field.rearth * nHeat),
         geometricFactorG: snap.geometricFactorG,
-        screeningFactor: snap.screeningFactor,
         rFiller: thermalQuantity(field.rFiller * nHeat),
         rJacketOverall: thermalQuantity(field.rJacketLayer * nHeat),
         rgapTotal: thermalQuantity(field.rgap),
         rductTotal: thermalQuantity(field.rduct),
         rearthTotal: thermalQuantity(field.rearth),
-        rJacketShared: thermalQuantity(field.rjShared),
       },
       temperatures: {
         conductorC: work.tempC,

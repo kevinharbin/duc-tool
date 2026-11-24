@@ -13,8 +13,12 @@
  */
 
 import { besselArgument, besselLossFraction } from "./electrical.ts";
+import { M_PER_FT, M_PER_IN } from "./units.ts";
 
-/** Mild-steel electrical resistivity used for the conduit wall, Ω·m. */
+/**
+ * Mild-steel electrical resistivity used for the conduit wall, Ω·m.
+ * EXAMPLE DATA: no worked case in this build checks this constant.
+ */
 export const STEEL_RESISTIVITY_OHM_M = 1.7e-7;
 
 export interface SteelPipeLoss {
@@ -36,8 +40,8 @@ export function steelConduitLossFactor(input: {
   iron?: boolean;
   resistivityOhmM?: number;
 }): SteelPipeLoss {
-  const diameterM = input.insideDiameterIn * 0.0254;
-  const thicknessM = input.wallThicknessIn * 0.0254;
+  const diameterM = input.insideDiameterIn * M_PER_IN;
+  const thicknessM = input.wallThicknessIn * M_PER_IN;
   const meanDiameterM = diameterM + thicknessM;
   const areaM2 = Math.PI * meanDiameterM * thicknessM;
   const rho = input.resistivityOhmM ?? STEEL_RESISTIVITY_OHM_M;
@@ -45,7 +49,7 @@ export function steelConduitLossFactor(input: {
     return { yp: 0, pipeResistanceMicroOhmPerFt: 0, argument: 0 };
   }
   const ohmPerM = rho / areaM2;
-  const microOhmPerFt = ohmPerM * 0.3048 * 1e6;
+  const microOhmPerFt = ohmPerM * M_PER_FT * 1e6;
   const argument = besselArgument(ohmPerM, 1, input.frequencyHz);
   const fraction = besselLossFraction(argument);
   const steel = 1.7 * fraction;
