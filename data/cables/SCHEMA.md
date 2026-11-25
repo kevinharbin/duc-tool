@@ -19,7 +19,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `family` | L1–L6, M1, M2, M5, M6 | Core spec v1.0 section 4 family |
 | `source_kind` | `vendor` | All built-in rows are vendor rows (three-vendor rule, see below) |
 | `flags` | list of strings, optional | Machine-readable flags, e.g. `suspected_vendor_typo:cond_od_in`. The value stays as printed; the engine/UI should warn before using a flagged field |
-| `rdc_source` | object, optional | Present only when Rdc is NOT from the row's own sheet. Two kinds: (1) cross-sheet vendor value (`cross_sheet: true`): vendor, spec, URL, page, table, revision, printed line, basis; (2) engineer value (`kind: engineer_value`, `vendor_data: false`): `source` (who, basis, date), `value_75C_ohm_kft`, `scaling`. Both kinds only by Kevin's decision |
+| `rdc_source` | object, optional | Present only when Rdc is NOT from the row's own sheet. Two kinds: (1) cross-sheet vendor value (`kind: cross_sheet_vendor`, `cross_sheet: true`): vendor, spec, URL, page, table, revision, printed line, basis; (2) engineer value (`kind: engineer_value`, `vendor_data: false`): `source` (who, basis, date), `value_75C_ohm_kft`, `scaling`. Both kinds only by Kevin's decision |
 | `vendor`, `product_line` | string | As printed (product line = sheet title) |
 | `spec_number` | string | Vendor SPEC number (`SPEC 46302`), or null |
 | `catalog_number` | string | Vendor stock/catalog number for the row; null when the sheet lists sizes only |
@@ -45,6 +45,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `ins_shield_od_in` | in | Diameter over the extruded insulation shield (MV) |
 | `shield_type` | string | `none`, `copper tape`, `concentric neutral …`, foil/braid, etc. |
 | `shield_tape_thk_mil`, `shield_tape_overlap_pct` | mil, string | From the construction text |
+| `shield_tape_width_in` | in, nullable | Shield tape width in inches. Null unless a vendor sheet prints it. Sourced only from a vendor sheet. |
 | `cn_wire_count`, `cn_wire_awg` | int, string | Concentric neutral wires (M5) |
 | `shield_od_in` | in | Diameter over the overall shield (VFD) |
 | `drain` | string | Drain wire as printed (`1x16`) |

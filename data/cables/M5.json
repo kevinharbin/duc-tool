@@ -36,6 +36,7 @@
    "shield_type": "concentric neutral (1/3 neutral)",
    "shield_tape_thk_mil": null,
    "shield_tape_overlap_pct": null,
+   "shield_tape_width_in": null,
    "cn_wire_count": 18,
    "cn_wire_awg": "14",
    "shield_od_in": null,
