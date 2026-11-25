@@ -1,0 +1,241 @@
+# DUC Tool engine
+
+Neher-McGrath steady state for cables in a concrete duct bank, as used for the calculation under NEC 310.14(B) [N1]. This note is the engine's own notation. It does not reproduce NEC, IEEE or IEC text or tables.
+
+The IEC-style method in Core section 5 is not in this build. Where the name appears, it is **IEC-style, unverified**.
+
+Code lives in `src/engine/` and has no UI imports. Internal storage and the CLI result are SI. A few thermal expressions are evaluated in inches and thermal ohm-feet, because that is the form checked against the public AmpCalc Ex1a report, then converted.
+
+## 1. Ampacity (Core §5 equation 1)
+
+For one conductor, with dielectric loss Wd = 0:
+
+```
+Tc = Ta + ΔTmutual + I² · Rac · Ri
+   + I² · (Rac + Rdc · Ys) · Rj
+   + Qgap · (Rgap + Rduct + Rjacket,shared)
+   + Qearth · Rearth
+```
+
+- `Tc`, `Ta` conductor and ambient earth temperature, °C
+- `I` phase current, A
+- `Rdc` DC resistance at `Tc`, Ω/ft in the thermal-ohm-foot form, or Ω/m in SI
+- `Rac = Rdc · (1 + Yc)`, `Yc = Ycs + Ycp`
+- `Ys = Ysc + Yse` shield loss as a fraction of `I² Rdc`
+- `Qgap` total conductor and shield loss in the conduit, W/ft
+- `Qearth = Qgap + Qpipe`
+- `ΔTmutual` temperature rise from every other conduit
+
+`Ri` multiplies only that conductor's loss. `Rgap`, `Rduct` and `Rearth` multiply the conduit total. AmpCalc's printed `Rsd`, `Rd` and `Re` are those totals multiplied by the number of loss-producing conductors, so that one conductor's `I² Rac` recovers the same rise when the conductors are equal. The result reports both.
+
+Loss ratios, with `Yp` the user-supplied conduit loss factor (0 if omitted):
+
+```
+qs = (1 + Yc + Ys) / (1 + Yc)
+qe = (1 + Yc + Ys + Yp) / (1 + Yc)
+```
+
+Which is Core's `R′ca = Ri + qs·Rsd + qs·Rd + qe·R′e` when the conductors in the conduit are identical and there is no jacket.
+
+## 2. Resistance (Core §5, Rdc and skin/proximity)
+
+```
+Rdc(T) = Rdc(20 °C) · (1 + α · (T − 20))
+```
+
+If a size is given and `rdc20` is not, at 20 °C:
+
+```
+Rdc(20 °C) = ρ20 · lay / (kcmil · 1000)     Ω/ft
+```
+
+`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminium (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminium unless the cable overrides it.
+
+Skin argument, `Rdc` in Ω/m:
+
+```
+x = sqrt(8 π f k · 1e-7 / Rdc)
+F(x) = x⁴ / (192 + 0.8 x⁴)                 when x ≤ 2.8
+F(x) = −0.136 − 0.0177 x + 0.0563 x²      when x > 2.8
+Ycs = F(x) with k = ks
+```
+
+Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the centre spacing:
+
+```
+Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
+```
+
+`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
+
+Checked against AmpCalc Ex1a (Ycs 0.0164, Ycp 0.0328) and the Linenbrink 2014 worked skin and proximity values.
+
+## 3. Insulation, jacket, gap, duct wall (Core §5)
+
+Thermal ohm-foot, `ρ` in °C·cm/W, diameters in inches. The factor 0.012 is Neher's rounded constant. The exact conversion `ln(10) / (2 π · 30.48)` is 0.012023. Results follow 0.012 so they can be compared with published worked examples.
+
+```
+Ri = 0.012 · ρi · log10(Dins / Dcond)
+Rj = 0.012 · ρj · log10(Djacket / Dins)
+```
+
+Air gap, per total watt in the conduit. `Ds′` is a factor times the cable outside diameter: 1, 1.65, 2.15, 2.50 for 1, 2, 3 and 4 cables (Newton 2000). More than 4 cables keep 2.50 and are flagged; that raises the gap resistance, which is conservative.
+
+```
+Rgap = A / (1 + (B + C · Tm) · Ds′)
+```
+
+`Tm` is the mean of the overall cable-surface temperature and the inner duct-wall temperature, iterated with the solve. The surface used there is outside every layer of that cable. Where the outermost layer is not the per-core jacket, as on a 3/C cable, the core surface is reduced by the cable's total loss times the filler and overall-jacket resistances before `Tm` is formed. For a nonmetallic duct in concrete or soil the engine uses A = 17, B = 2.3, C = 0.024. Metallic conduit uses A = 17, B = 3.6, C = 0.029. A nonmetallic duct in air uses A = 17, B = 2.1, C = 0.016. Those three sets are the Newton 2000 restatement used by this engine, not a copied table.
+
+The air-gap expression was fitted for an equivalent cable or group diameter of about 1–4 in and a cable-to-duct drop near 20 °C. The formula is not changed outside that fit. The result carries a warning, naming the conduit position, when the equivalent diameter is under 1 in, or when the computed drop is outside 10–40 °C.
+
+At `Tm = 60 °C` the nonmetallic-in-concrete set reproduces AmpCalc Ex1a's Rsd of 4.829 thermal ohm-ft. The iterated `Tm` for that bank is about 67–69 °C, so the solved Rsd is a little lower. The ampacity still lands inside 1%.
+
+Duct wall, per total watt, `t` thickness and `Dod` outside diameter, inches:
+
+```
+Rduct = 0.0104 · ρd · t / (Dod − t)
+```
+
+AmpCalc's Rd is `n · Rduct`.
+
+## 4. Concrete envelope and earth (Core §5, geometric factor)
+
+Shorter envelope side `x`, longer side `y`, inches:
+
+```
+rb = (x / 2) · (1 + (y / x)²) ^ (0.5 · (x/y) · (4/π − x/y))
+u  = Lcentre / rb
+Gb = log10( u + sqrt(u² − 1) )
+```
+
+`Lcentre` is the depth of the envelope centre. This Gb is 0.857 for the AmpCalc Ex1a envelope (19 in by 26.5 in, top at 30 in).
+
+Fictitious diameter, inches, `α` in in²/h:
+
+```
+Dx = 1.02 · sqrt(α · 24)
+```
+
+`α = 104 / ρe^0.8` when the bank asks for diffusivity from earth resistivity (Linenbrink 2014). The default is the constant 5×10⁻⁷ m²/s, which is 2.79 in²/h. The result labels that default "standard value when site data is unavailable". Set `alphaIn2PerHour` to use a site value instead.
+
+External resistance per total watt, `De` the duct outside diameter, `L` the conduit-centre depth, `μ` the loss factor:
+
+```
+Rearth = 0.012 · [ ρc · log10(Dx / De)
+                 + μ · ρc · log10(4 L / Dx)
+                 + μ · (ρe − ρc) · Gb ]
+```
+
+At `μ = 1` the `Dx` terms cancel:
+
+```
+Rearth = 0.012 · [ ρc · log10(4 L / De) + (ρe − ρc) · Gb ]
+```
+
+which is the external part of AmpCalc Ex1a's Rcap on each row. With no concrete envelope, `Gb` is omitted and `ρc` is replaced by `ρe`.
+
+`Dx` is raised to `De` if the formula would otherwise put it inside the duct, and the far log is omitted if `4 L` is inside `Dx`.
+
+## 5. Mutual heating (Core §5 equation 3)
+
+Between conduit centres, per total watt of the source conduit, `d` the centre spacing and `d′` the distance to that conduit's image above the ground surface:
+
+```
+Rmutual = 0.012 · ρe · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
+```
+
+`dsplit = max(d, Dx)`. At `μ = 1` this is `0.012 ρe log10(d′ / d)`, which is equation (3) in inch units. `ρ` in equation (3) is taken as the earth resistivity. The concrete correction stays on the self term through `Gb`.
+
+`μ` is the source conduit's loss factor. If several circuits share a conduit, the engine uses the larger `μ` (more of the heat treated as continuous).
+
+```
+μ = 0.3 · LF + 0.7 · LF²
+```
+
+unless the circuit supplies `lossFactor`. `LF` is a fraction. `LF = 1` is steady peak load and is the default when load factor is omitted [N4].
+
+## 6. Shield loss and B.8 (Core §5 equations 4 and 5, [N22] [N24])
+
+`Xm` in µΩ/ft. The constant 52.92 is the 60 Hz value; it is multiplied by `f/60`.
+
+```
+flat, equally spaced     Xm = 52.92 · (f/60) · log10(2 S / DSM)
+equilateral / triplex    Xm = 52.92 · (f/60) · log10(2 S / DSM)
+cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM)^6 · sqrt(1 − (S / (DP − S))²) )
+```
+
+`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. If the cradled expression is not real, the flat expression is used and the result says so.
+
+```
+Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²)
+I2 / I1 = sqrt( (1 + Yc) / (1 + Yc + Ysc) )
+```
+
+`Ysc` is included for both-ends bonding. Single-point bonding uses `Ysc = 0` and factor 1. Cross-bonded uses `Ysc = imbalance · Ysc,solid` in the full method, and factor 1 in the B.8 check. If `imbalance` is omitted it is taken as 0 and a warning is set; that omits circulating loss and is not conservative.
+
+When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
+
+Ducts that are collinear and equally spaced, in any direction, use the flat formula with `S` equal to that pitch. A vertical column is flat. Spacing that is not equal within 5%, or a set that is not within 5% of a straight line, keeps the geometric-mean spacing in the equilateral expression and is flagged approximate.
+
+Standing voltage, when length is entered: `V = I · Xm · length`, with `Xm` in Ω/m. If length is missing the field says `enter run length`.
+
+Eddy loss `Yse` is a separate thin-sheath approximation:
+
+```
+m = ω · (μ0 / 2π) / Rs
+Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
+```
+
+Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
+
+Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. The default wall resistivity 1.7×10⁻⁷ Ω·m is **EXAMPLE DATA**; no worked case checks that constant. The test checks the arithmetic of the factor.
+
+## 9. Direct-buried cable
+
+`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of 1.594 times one cable's outside diameter (Neher-McGrath, AIEE 57-660, the diameter where the earth path begins; not the 2.15 duct circumscribing factor). One cable uses its own outside diameter. There is no air gap and no duct wall.
+
+## 10. Loss factor, neutral fraction, dielectric loss, phase labels
+
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
+
+A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
+
+`neutral.currentFraction` (default 1 when `currentCarrying` is true) is the neutral current as a fraction of the mean phase current. On a wire shield or concentric neutral that current is shared equally by the wire shields of the circuit. Each shield is heated by `Ishield² · Rs` and that loss is added to the circulating loss; it is not solved as part of the sheath phasor matrix. A tape shield still gets a separate neutral conductor, at the phase-conductor resistance. Either way the printed `Re`, `Rsd`, and `Rd` are the per-total-watt values times the phase count only.
+
+## 11. Three-conductor cable
+
+For `construction: "3/C"` each core uses the same insulation resistance as a single conductor:
+
+```
+G = log10(Dins / Dcond)
+Ri = 0.012 · ρi · G
+```
+
+No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**. The filler, from the circumscribing circle of the shielded cores (the same 2.15 factor used for three touching cables) to the inside of the overall jacket, is `Rfiller = 0.012 · ρf · log10(Dunder / Dgroup)` per total watt. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt. `Dcore` is the mean shield diameter plus the tape thickness or wire diameter. `Doverall` is `overallDiameter`. The jacket thickness is the cable jacket thickness, and `Dunder = Doverall − 2 · tjacket`. Filler resistivity is the jacket resistivity. The reported `rFiller` and `rJacketOverall` are those per-total values times the phase count, the same convention as `Re`. Per-core `Rj` is zero so the overall jacket is not counted twice. The air-gap mean uses the outside of that jacket.
+
+## 7. Solve modes (Core §5)
+
+The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
+
+- **A.** One scale on every solve-for circuit (`I = scale · share`, `share` default 1). Fixed-current circuits stay at the entered load. Fixed-temperature circuits are solved so the conductor stays at the entered temperature. The search keeps the largest scale at which every limited conductor is within its limit.
+- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. This is the AmpCalc Ex1a case (a different ampacity on each row).
+- **C.** Currents are fixed, including a solve-for circuit, which must have a load. Temperatures are solved.
+- **D.** Each circuit uses its own role.
+
+A fixed-current circuit that is already over its limit at scale 0 is a blocking error and no uniform ampacity is reported. A fixed-current circuit that reaches its limit first is named, with the warning required by Core.
+
+Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit is held at its normal-run current and reported n/a. Only the steady-state emergency rating is implemented.
+
+## 8. What this build does not do
+
+IEC-style losses and thermal resistances, transient emergency ratings, fill and jam, heat-source sensitivity, the drawing, and the Python reference engine. Those stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
+
+## CLI
+
+```
+npm run build:cli
+node dist-cli/run-bank.js docs/examples/example-bank.dbank.json
+```
+
+The example file is commented and its numbers are **EXAMPLE DATA**. The result is JSON, `units: "si"`, with every thermal resistance in K·m/W and thermal ohm-feet, losses, `Rdc`, `Rac`, the Y factors, temperatures and the mutual contributions.

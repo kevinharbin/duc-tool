@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Public engine surface. No UI imports.
+ * Neher-McGrath steady state, Core spec section 5.
+ */
+
+export { solveBank, inputHash } from "./solve.ts";
+export type {
+  BankSolveReport,
+  RatingReport,
+  ConductorReport,
+  CircuitReport,
+  ConduitReport,
+  B8Report,
+  QuantityFlags,
+} from "./solve.ts";
+
+export {
+  CU_OHM_CMIL_PER_FT_20C,
+  AL_OHM_CMIL_PER_FT_20C,
+  CU_ALPHA_PER_C,
+  AL_ALPHA_PER_C,
+  rdc20OhmPerFt,
+  scaleResistance,
+  skinFactor,
+  proximityFactor,
+  besselArgument,
+  besselLossFraction,
+} from "./electrical.ts";
+
+export {
+  cylindricalResistance,
+  ductWallPerTotalWatt,
+  gapResistancePerTotalWatt,
+  earthResistancePerTotalWatt,
+  mutualResistancePerTotalWatt,
+  equivalentRadiusIn,
+  geometricFactorGb,
+  diffusivityFromRho,
+  fictitiousDiameterIn,
+  lossFactorFromLoadFactor,
+  GAP_NONMETALLIC_SOLID,
+  circumscribingFactor,
+} from "./thermal.ts";
+
+export {
+  shieldMutualReactance,
+  circulatingLossFraction,
+  b8Factor,
+  eddyLossFractionExample,
+  standingVoltageV,
+  XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ,
+} from "./shield.ts";
+
+export type {
+  NormalizedBank,
+  NormalizedCircuit,
+  NormalizedConductor,
+  NormalizedConduit,
+  SolveMode,
+  MethodId,
+  RatingKind,
+} from "./types.ts";
