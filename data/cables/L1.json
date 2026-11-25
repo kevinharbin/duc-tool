@@ -3,7 +3,7 @@
  "title": "LV 600 V THHN/THWN-2",
  "reference_standards": "UL 83; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-24",
+ "generated": "2026-11-25",
  "rows": [
   {
    "id": "ENC-ALTHHN-8",
@@ -2653,7 +2653,7 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 58,
    "cond_stranding_desc": "Class B compact / SIW compact AA-8176 per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
@@ -2690,12 +2690,24 @@
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
-    "Suspected vendor typo in conductor diameter (tracked in #48): 1.117 in is kept as printed. 1.117 + 2 x 0.072 + 2 x 0.010 = 1.281 in exceeds the printed overall OD 1.224 in, and 1.117 in equals the Cu 1000 kcmil value on SPEC 10000; Encore Al THHN 1000 kcmil prints 1.060 in. Kevin (2026-11-25): overall OD 1.224 in is accepted as valid; Kevin is asking Southwire for clarification (inquiry in progress).",
-    "Layer sum check: computed layer sum differs from printed OD by more than 3% (values kept as printed)."
+    "Conductor diameter corrected by the vendor: the sheet prints 1.117 in (the Cu 1000 kcmil value on SPEC 10000); Southwire confirmed in writing to Kevin Harbin on 2026-11-25 that this is a typo and the correct value is 1.060 in (compact Al-8000). Stored 1.060 in; source in cond_od_source. row_text keeps the line as printed. Overall OD 1.224 in kept as printed (#48 item 6).",
+    "Layer sum check: 1.060 + 2 x 0.072 + 2 x 0.010 = 1.224 in equals the printed OD."
    ],
-   "flags": [
-    "suspected_vendor_typo:cond_od_in"
-   ]
+   "cond_od_source": {
+    "kind": "vendor_correction",
+    "vendor_data": true,
+    "cross_sheet": false,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 10012",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Southwire written correction received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote that the printed conductor O.D. is a typo and should read 1.060 in for a compact 1000 kcmil Al-8000 conductor (SPEC 10012 uses compact Al-8000 series conductors); Southwire will update the spec.",
+    "received_by": "Kevin Harbin",
+    "received_date": "2026-11-25",
+    "decided_by": "Kevin Harbin, 2026-11-25",
+    "check": "1.060 + 2 x 0.072 + 2 x 0.010 = 1.224 in, equal to the printed overall OD 1.224 in"
+   }
   },
   {
    "id": "SW-10012-700",

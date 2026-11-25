@@ -11,7 +11,7 @@ Standards are cited by ID only. No standards text or tables (NEC Chapter 9, ICEA
 
 ## Row fields
 
-All values are copied as printed on the cited sheet. Nothing is interpolated, scaled or derived, with one exception: Prysmian, Encore and Stabiloy thicknesses printed in inches are stored in mil (inches × 1000, exact). Rows where this applies say so in `ins_thk_basis` or `notes`. A field the sheet does not print is `null`, and its reason is in `nulls`.
+All values are copied as printed on the cited sheet. Nothing is interpolated, scaled or derived, with one exception: Prysmian, Encore and Stabiloy thicknesses printed in inches are stored in mil (inches × 1000, exact). Rows where this applies say so in `ins_thk_basis` or `notes`. A value differs from the printed one only when the vendor has corrected it in writing, or Kevin has directed that such a correction be applied to the same conductor on another sheet; such rows carry `cond_od_source`. A field the sheet does not print is `null`, and its reason is in `nulls`.
 
 | Field | Type / unit | Meaning |
 |---|---|---|
@@ -20,6 +20,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `source_kind` | `vendor` | All built-in rows are vendor rows (three-vendor rule, see below) |
 | `flags` | list of strings, optional | Machine-readable flags, e.g. `suspected_vendor_typo:cond_od_in`. The value stays as printed; the engine/UI should warn before using a flagged field |
 | `rdc_source` | object, optional | Present only when Rdc is NOT from the row's own sheet. Two kinds: (1) cross-sheet vendor value (`kind: cross_sheet_vendor`, `cross_sheet: true`): vendor, spec, URL, page, table, revision, printed line, basis; (2) engineer value (`kind: engineer_value`, `vendor_data: false`): `source` (who, basis, date), `value_75C_ohm_kft`, `scaling`. Both kinds only by Kevin's decision |
+| `cond_od_source` | object, optional | Present only when `cond_od_in` is NOT the value printed on the row's own sheet because the vendor corrected it in writing. Two kinds: (1) "vendor_correction", the vendor corrected this sheet's value in writing (`vendor_data: true`, `cross_sheet: false`); (2) "engineer_direction", a vendor's written correction for another sheet applied to this row by Kevin's direction (`vendor_data: false`, `cross_sheet: true`, plus `correction_spec_number`, `directed_by`, `directed_date`). Both carry vendor, spec, `printed_value_in` (as printed; `row_text` keeps the printed line), `corrected_value_in`, `source`, basis and layer-sum check. Only by Kevin's decision |
 | `vendor`, `product_line` | string | As printed (product line = sheet title) |
 | `spec_number` | string | Vendor SPEC number (`SPEC 46302`), or null |
 | `catalog_number` | string | Vendor stock/catalog number for the row; null when the sheet lists sizes only |
@@ -27,8 +28,8 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `source_file` | path | PDF under `sheets/` |
 | `source_url` | URL | Where the PDF was downloaded (2026-11-24) |
 | `page` | int | 1-based PDF page of the table row |
-| `revision_date`, `revision_id` | string | As printed (Southwire "UPDATED … REVISION x"; Prysmian month/year) |
-| `row_text` | string | The table line as extracted by pdftotext, whitespace-normalised (audit trail) |
+| `revision_date`, `revision_id` | string | As printed (Southwire "UPDATED … REVISION x"; Prysmian month/year; Encore "Last Edit" date; Okonite sheet code such as R/25080207 in `revision_id`, as Okonite prints no date) |
+| `row_text` | string | The table line as extracted by pdftotext, whitespace-normalised (audit trail). Ampacity columns printed on the line are not stored: the text stops before them, or, where they sit mid-row, they are replaced by ` [ampacity columns omitted] ` and each part is checked on the page separately |
 | `voltage_rating` | string | As printed, e.g. `600/1000 V`, `5 kV 133% / 8 kV 100%` |
 | `insulation_level_pct` | 100 / 133 / "133/100" / null | MV only |
 | `cores` | int | Phase (circuit) conductors: 1, 3 or 4 |
@@ -39,7 +40,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `cond_od_in` | in | Diameter over conductor |
 | `ins_material` | string | e.g. `PVC`, `XLPE (XHHW-2)`, `EPR (NL-EPR)`, `TR-XLPE` |
 | `ins_thk_mil` | mil | Insulation thickness |
-| `ins_thk_basis` | string | `nominal (sheet table)`, `nominal (sheet construction text)`, `minimum average …` |
+| `ins_thk_basis` | string | `nominal (sheet table)`, `nominal (sheet construction text)`, `minimum average …`, `nominal (sheet table section header …)` (Okonite MV tables print the insulation once per section), `nominal (sheet table, value printed once for the … size group)` (the printed group line is quoted in `notes`) |
 | `ins_od_in` | in | Diameter over insulation (nominal) |
 | `ins_od_min_in`, `ins_od_max_in` | in | Prysmian MV sheets give the insulation diameter as a min/max range |
 | `ins_shield_od_in` | in | Diameter over the extruded insulation shield (MV) |
