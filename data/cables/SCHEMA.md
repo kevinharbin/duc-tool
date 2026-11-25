@@ -1,0 +1,67 @@
+# DUC built-in cable library: data schema (draft for PR)
+
+One JSON file per family in `data/` (`L1.json` … `M6.json`):
+
+```json
+{ "family": "M1", "title": "...", "reference_standards": "ICEA S-93-639; UL 1072",
+  "schema": "see SCHEMA.md", "generated": "2026-11-24", "rows": [ ... ] }
+```
+
+Standards are cited by ID only. No standards text or tables (NEC Chapter 9, ICEA, UL, IEEE, IEC) are reproduced. NEC-based ampacity columns printed on the vendor sheets were deliberately **not** captured.
+
+## Row fields
+
+All values are copied as printed on the cited sheet. Nothing is interpolated, scaled or derived, with one exception: Prysmian, Encore and Stabiloy thicknesses printed in inches are stored in mil (inches × 1000, exact). Rows where this applies say so in `ins_thk_basis` or `notes`. A field the sheet does not print is `null`, and its reason is in `nulls`.
+
+| Field | Type / unit | Meaning |
+|---|---|---|
+| `id` | string | Stable id: `SW-<spec>-<size>[-<stock>]`, `PRY-<spec>-<catalog>`, `ENC-…`, `GEN-<fam>-<mat>-<cores>C-<size>` |
+| `family` | L1–L6, M1, M2, M5, M6 | Core spec v1.0 section 4 family |
+| `source_kind` | `vendor` | All built-in rows are vendor rows (three-vendor rule, see below) |
+| `flags` | list of strings, optional | Machine-readable flags, e.g. `suspected_vendor_typo:cond_od_in`. The value stays as printed; the engine/UI should warn before using a flagged field |
+| `rdc_source` | object, optional | Present only when Rdc is NOT from the row's own sheet. Two kinds: (1) cross-sheet vendor value (`cross_sheet: true`): vendor, spec, URL, page, table, revision, printed line, basis; (2) engineer value (`kind: engineer_value`, `vendor_data: false`): `source` (who, basis, date), `value_75C_ohm_kft`, `scaling`. Both kinds only by Kevin's decision |
+| `vendor`, `product_line` | string | As printed (product line = sheet title) |
+| `spec_number` | string | Vendor SPEC number (`SPEC 46302`), or null |
+| `catalog_number` | string | Vendor stock/catalog number for the row; null when the sheet lists sizes only |
+| `catalog_flags` | [string] | Sheet markers on the row (◊ stock item, ** tinned, ! no CSA, * non-stock) |
+| `source_file` | path | PDF under `sheets/` |
+| `source_url` | URL | Where the PDF was downloaded (2026-11-24) |
+| `page` | int | 1-based PDF page of the table row |
+| `revision_date`, `revision_id` | string | As printed (Southwire "UPDATED … REVISION x"; Prysmian month/year) |
+| `row_text` | string | The table line as extracted by pdftotext, whitespace-normalised (audit trail) |
+| `voltage_rating` | string | As printed, e.g. `600/1000 V`, `5 kV 133% / 8 kV 100%` |
+| `insulation_level_pct` | 100 / 133 / "133/100" / null | MV only |
+| `cores` | int | Phase (circuit) conductors: 1, 3 or 4 |
+| `cond_material` | `Cu` / `Al` / `Cu (tinned)` | |
+| `cond_size` | string | `"4/0 AWG"`, `"500 kcmil"` |
+| `cond_strands` | int / `"solid"` / null | Strand count as printed |
+| `cond_stranding_desc` | string | Stranding class/description from the sheet's construction text |
+| `cond_od_in` | in | Diameter over conductor |
+| `ins_material` | string | e.g. `PVC`, `XLPE (XHHW-2)`, `EPR (NL-EPR)`, `TR-XLPE` |
+| `ins_thk_mil` | mil | Insulation thickness |
+| `ins_thk_basis` | string | `nominal (sheet table)`, `nominal (sheet construction text)`, `minimum average …` |
+| `ins_od_in` | in | Diameter over insulation (nominal) |
+| `ins_od_min_in`, `ins_od_max_in` | in | Prysmian MV sheets give the insulation diameter as a min/max range |
+| `ins_shield_od_in` | in | Diameter over the extruded insulation shield (MV) |
+| `shield_type` | string | `none`, `copper tape`, `concentric neutral …`, foil/braid, etc. |
+| `shield_tape_thk_mil`, `shield_tape_overlap_pct` | mil, string | From the construction text |
+| `cn_wire_count`, `cn_wire_awg` | int, string | Concentric neutral wires (M5) |
+| `shield_od_in` | in | Diameter over the overall shield (VFD) |
+| `drain` | string | Drain wire as printed (`1x16`) |
+| `ground_count`, `ground_size`, `ground_insulated` | int, string, bool/null | Grounding conductors as printed (`GG` = green insulated) |
+| `armor_type`, `armor_od_in` | string, in | MC armor (not a shield, per spec) |
+| `jacket_material`, `jacket_thk_mil` | string, mil | `0` for unjacketed singles / bare MC |
+| `overall_od_in` | in | Approximate/nominal cable OD |
+| `weight_lb_kft`, `metal_weight_lb_kft`, `metal_weight_label` | lb/1000 ft | Net weight and conductor-metal weight; label says which metal |
+| `shield_cu_weight_lb_kft` | lb/1000 ft | Copper (tape) weight on Al MV rows, where printed |
+| `rdc_25C_ohm_kft` | Ω/1000 ft at 25 °C | Vendor DC resistance, verified against the PDF Table 2 line. Not converted to 20 °C. |
+| `temp_normal_C`, `temp_emerg_C`, `temp_sc_C` | °C | Only where the sheet states them; `temp_emerg_source` = `datasheet` when set |
+| `nulls` | {field: reason} | Why each missing field is null |
+| `notes` | [string] | Footnotes, anomalies and layer-sum check results |
+
+### No generic rows (three-vendor rule, Kevin 2026-11-25)
+"If those three vendors don't have a cable then for our purposes it doesn't exist. The user can add cables later." Built-in rows come only from Southwire, Prysmian (including Encore Wire and General Cable) or Okonite sheets. A combination none of them publishes is out of scope; users add it by CSV. Per family, the vendor with the most complete data set is the reference, and the others fill cells it does not list (see GAPS.md). A value not printed on the row's own sheet stays null with a reason; it is not taken from a standards table or computed unless Kevin decides otherwise (Kevin 2026-11-25: Al 8 AWG Rdc from Southwire SPEC 10015, recorded in `rdc_source`; Al 3 AWG Rdc is an engineer value set by Kevin, 0.403 ohm/kft at 75 C scaled to 25 C, marked not vendor data, GAPS.md).
+
+## Mapping to the Core spec CSV columns (section 3)
+
+`cond_od_in`→`cond_od_in`; `ins_thk_mil/1000`→`ins_thk_in`; `jacket_thk_mil/1000`→`jacket_thk_in`; `overall_od_in`→`overall_od_in`; `shield_tape_thk_mil/1000`→`shield_thk_in`; `voltage_rating`→`voltage_kV`; `insulation_level_pct`→`insulation_level_pct`; vendor/product/spec/catalog/page/revision → the citation columns. `rdc_20C_ohm_kft` is not stored: sheets give 25 °C, and correcting the temperature is the engine's job, not part of data entry.
