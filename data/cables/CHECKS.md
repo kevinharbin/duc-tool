@@ -2,9 +2,9 @@
 
 Method: for 3 randomly chosen vendor rows per family (seed 20261124; M5 has 1 vendor row), the cited PDF page was re-extracted with `pdftotext -layout`, the table line was located by catalog/stock number or size, and every numeric field in the JSON row was looked up on that line (thickness fields converted from inches are compared at inches). Rdc, MV insulation thickness and tape shield values were checked against the Table 2 line and the construction text. Southwire rows are also compared to the vendor's own Excel export of the same spec (sheets/sw_SPEC*.csv) for information; the PDF stays authoritative.
 
-Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is checked in addition to the random sample.
+Run on 2026-11-29 (America/New_York). Every fill row added on 2026-11-25 is checked in addition to the random sample.
 
-**Result: 74/74 rows pass.**
+**Result: 76/76 rows pass.**
 
 ## L1: LV 600 V THHN/THWN-2
 
@@ -16,7 +16,7 @@ Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is check
 - **PASS** `SW-10012-1000` (Southwire SPEC 10012, sheets/sw_SPEC10012.pdf p2, rev Dec. 31, 2024)
   - PDF line (stored row_text, found on this line): `1000 58 1.117 72 GY 10 1.224 941 1126`
   - fields checked on line: overall_od_in=1.224, weight_lb_kft=1126, metal_weight_lb_kft=941, cond_od_in(as printed)=1.117, ins_thk_mil=72, jacket_thk_mil=10
-  - Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is a vendor written correction of printed 1.117 (Southwire written correction received by Kevin Harbin 2026-11-25); layer sum 1.06 + 2 x 0.072 + 2 x 0.01 = 1.224 vs printed OD 1.224 (gap +0.000): ok
+  - Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is a vendor written correction of printed 1.117 (Southwire written correction received by Kevin Harbin 2026-11-25); OD - (cond + 2 x insulation + 2 x jacket) = +0.000 in; other sizes on this sheet +0.000 to +0.000: ok
   - vendor Excel export cross-check (5 shared fields, first matching export row): all agree
 - **PASS** `ENC-ALTHHN-8` (Encore Wire (a Prysmian company) , sheets/enc_al_thhn.pdf p1, rev Last Edit: 7/27/26)
   - PDF line (stored row_text, found on this line): `8 7 0.134 0.030 0.005 0.204 26`
@@ -47,8 +47,8 @@ Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is check
   - fill row added 2026-11-25 (all fill rows are checked)
 - **PASS** `SW-10014-1000` (Southwire SPEC 10014, sheets/sw_SPEC10014.pdf p2, rev Dec. 31, 2024)
   - PDF line (stored row_text, found on this line): `1000 58 1.117 80 1.277 1.228 942 1092`
-  - fields checked on line: ins_od_in=1.277, overall_od_in=1.228, weight_lb_kft=1092, metal_weight_lb_kft=942, cond_od_in(as printed)=1.117, ins_thk_mil=80
-  - Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is applied by engineer direction (not vendor data for this sheet) of printed 1.117 (Kevin Harbin direction 2026-11-25, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25); layer sum 1.06 + 2 x 0.08 + 2 x 0.0 = 1.22 vs printed OD 1.228 (gap +0.008): ok
+  - fields checked on line: overall_od_in=1.228, weight_lb_kft=1092, metal_weight_lb_kft=942, cond_od_in(as printed)=1.117, ins_od_in(as printed)=1.277, ins_thk_mil=80
+  - Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is applied by engineer direction (not vendor data for this sheet) of printed 1.117 (Kevin Harbin direction 2026-11-25, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25); ins_od_in 1.22 is applied by engineer direction (not vendor data for this sheet) of printed 1.277 (Kevin Harbin direction 2026-11-29, following the 1.060 in conductor diameter from Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25); ins OD - (cond + 2 x insulation) = +0.000 in; other sizes on this sheet +0.000 to +0.000: ok; OD - ins OD = +0.008 in; other sizes on this sheet +0.006 to +0.010: ok
   - vendor Excel export cross-check (4 shared fields, first matching export row): all agree
 
 ## L3: LV RHH/RHW-2/USE-2
@@ -217,6 +217,16 @@ Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is check
   - fields checked on line: ins_od_in=0.67, ins_shield_od_in=0.73, overall_od_in=0.89, weight_lb_kft=680, jacket_thk_mil=60
   - insulation 140 mil in text: found; tape 5 mil: found
   - fill row added 2026-11-25 (all fill rows are checked)
+- **PASS** `SW-46110-1000-560180` (Southwire SPEC 46110, sheets/sw_SPEC46110.pdf p2, rev April 8, 2025)
+  - PDF line (stored row_text, found on this line): `560180 1000 58 1.117 1.358 1.418 80 1.598 119 942 1633 6000 19.2 4`
+  - fields checked on line: ins_od_in=1.358, ins_shield_od_in=1.418, overall_od_in=1.598, weight_lb_kft=1633, metal_weight_lb_kft=942, cond_od_in(as printed)=1.117, jacket_thk_mil=80
+  - insulation 115 mil in text: found; tape 5 mil: found; Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is applied by engineer direction (not vendor data for this sheet) of printed 1.117 (Kevin Harbin direction 2026-11-29, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25); ins OD - (cond + 2 x insulation) = +0.068 in; other sizes on this sheet +0.038 to +0.070: ok
+  - vendor Excel export cross-check (7 shared fields, first matching export row): all agree
+- **PASS** `SW-46311-1000-560124` (Southwire SPEC 46311, sheets/sw_SPEC46311.pdf p2, rev April 22, 2025)
+  - PDF line (stored row_text, found on this line): `560124 1000 61 1.117 1.568 1.628 110 1.868 135 942 2034 6000 22.4 5`
+  - fields checked on line: ins_od_in=1.568, ins_shield_od_in=1.628, overall_od_in=1.868, weight_lb_kft=2034, metal_weight_lb_kft=942, cond_od_in(as printed)=1.117, jacket_thk_mil=110
+  - insulation 220 mil in text: found; tape 5 mil: found; Rdc25 0.017 ohm/kft in Table 2 line for 1000: found; cond_od_in 1.06 is applied by engineer direction (not vendor data for this sheet) of printed 1.117 (Kevin Harbin direction 2026-11-29, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25); ins OD - (cond + 2 x insulation) = +0.068 in; other sizes on this sheet +0.038 to +0.070: ok
+  - vendor Excel export cross-check (7 shared fields, first matching export row): all agree
 - **PASS** `OKO-2-7-115-23-2921` (Okonite Section 2: Sheet 7, sheets/oko_2-7.pdf p2, rev None)
   - PDF line (stored row_text, found on this line): `115-23-2921 2 33.6 0.60 0.66 60 1.52 0.82 20.8 525 565`
   - fields checked on line: ins_od_in=0.6, ins_shield_od_in=0.66, overall_od_in=0.82, weight_lb_kft=525, jacket_thk_mil=60
@@ -408,10 +418,10 @@ Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is check
 
 ## Full automated pass (all vendor rows)
 
-Besides the spot checks above, `tools/fullcheck.py` re-extracted the cited page for every vendor row (686 rows: the 635 merged in PR #95 plus the 51 fill rows added 2026-11-25). For each row it confirmed two things: (a) the stored `row_text` appears verbatim (whitespace-normalised) on that page; where ampacity columns sit mid-row and were left out, each part before and after ` [ampacity columns omitted] ` appears on the page in order with at most 6 tokens between them; and (b) every stored diameter and weight value appears in that text. For the 51 fill rows it also confirmed insulation and jacket thickness (as printed in mil, or inches × 1000), or, where the insulation is printed once per section or size group, the section header or quoted group line on the page. Result: 686/686 rows, 0 mismatches. For SW-10012-1000 and SW-10014-1000, whose conductor diameter carries `cond_od_source`, the check confirms the printed 1.117 in is on the line and the stored value is 1.060 in. On the Prysmian fill rows (SPEC 4550, 6255, 6455) the lb/1000 ft and kg/km weight columns agree on every row (1 lb/1000 ft = 1.48816 kg/km). Rdc values were checked against the PDF Table 2 line when they were built (Southwire: `work/build.py`; SPEC 60322: `work/build_other.py`, parsed from its Table 2).
+Besides the spot checks above, `tools/fullcheck.py` re-extracted the cited page for every vendor row (686 rows: the 635 merged in PR #95 plus the 51 fill rows added 2026-11-25). For each row it confirmed two things: (a) the stored `row_text` appears verbatim (whitespace-normalised) on that page; where ampacity columns sit mid-row and were left out, each part before and after ` [ampacity columns omitted] ` appears on the page in order with at most 6 tokens between them; and (b) every stored diameter and weight value appears in that text. For the 51 fill rows it also confirmed insulation and jacket thickness (as printed in mil, or inches × 1000), or, where the insulation is printed once per section or size group, the section header or quoted group line on the page. Result: 686/686 rows, 0 mismatches. For rows whose conductor diameter or diameter over insulation carries `cond_od_source` / `ins_od_source` (SW-10012-1000, SW-10014-1000, SW-46110-1000-560180, SW-46311-1000-560124), the check confirms the printed value is on the line and the stored value is the corrected one; the spot checks also confirm each corrected row follows the layer pattern of the other sizes on its sheet. On the Prysmian fill rows (SPEC 4550, 6255, 6455) the lb/1000 ft and kg/km weight columns agree on every row (1 lb/1000 ft = 1.48816 kg/km). Rdc values were checked against the PDF Table 2 line when they were built (Southwire: `work/build.py`; SPEC 60322: `work/build_other.py`, parsed from its Table 2).
 
 Known vendor-side inconsistencies. Values are kept exactly as printed and flagged in the row `notes` and in GAPS.md:
-- SW SPEC 10014 1000 kcmil: the sheet prints conductor 1.117 in (the Cu value on SPEC 10006) and diameter over insulation 1.277 in (= 1.117 + 2 × 0.080), larger than the approximate OD 1.228 in. On 2026-11-25 Kevin Harbin directed that Southwire's written SPEC 10012 correction (1.060 in) be applied: `cond_od_in` 1.060 with `cond_od_source` kind engineer_direction (not vendor data for 10014); flag removed. Check: 1.060 + 2 × 0.080 = 1.220 in; OD 1.228 in is 0.008 in larger, within the 0.006–0.010 in the other sizes print. The printed 1.277 in insulation OD is kept and still exceeds the OD. SPEC 10015 1000 kcmil (no library row) prints the same numbers.
+- SW SPEC 10014 1000 kcmil: the sheet prints conductor 1.117 in (the Cu value on SPEC 10006) and diameter over insulation 1.277 in (= 1.117 + 2 × 0.080), larger than the approximate OD 1.228 in. By Kevin Harbin's direction, applying Southwire's written SPEC 10012 correction, the row stores conductor 1.060 in (2026-11-25) and diameter over insulation 1.220 in (2026-11-29), both kind engineer_direction (not vendor data for 10014). Check: 1.060 + 2 × 0.080 = 1.220 in; OD 1.228 − 1.220 = 0.008 in, within the 0.006–0.010 in of the other sizes. SPEC 10015 1000 kcmil (no library row) prints the same numbers.
 - SW SPEC 45451 1 AWG (stock 677367): diameter over shield 1.316 in > approximate OD 1.272 in.
 - SW SPEC 10010 8 AWG: copper weight 95 lb/kft > total weight 69 lb/kft.
 - SW SPEC 10000 8 AWG: the PDF gives conductor OD 0.143 in, but the vendor's own Excel export gives 0.142 in for some stock numbers. PDF kept.
@@ -419,9 +429,8 @@ Known vendor-side inconsistencies. Values are kept exactly as printed and flagge
 - Prysmian SPEC 6360 weights are not monotonic (1 AWG 488 < 2 AWG 518 lb/kft; 3/0 600 < 2/0 649 lb/kft).
 - Okonite Sheet 2-10 (Al 15 kV 100%) 3/0 AWG, catalog 135-23-3019: diameter over screen 0.90 in is only 0.04 in over the 0.86 in diameter over insulation; every other size in that section prints 0.06–0.07 in. Kept as printed; noted in the row.
 - SW SPEC 10012 1000 kcmil: the sheet prints conductor diameter 1.117 in (the Cu value on SPEC 10000). Southwire confirmed in writing to Kevin Harbin on 2026-11-25 that this is a typo; correct value 1.060 in (compact Al-8000). Stored 1.060 in with `cond_od_source`; flag removed. Check: 1.060 + 2 × 0.072 + 2 × 0.010 = 1.224 in = printed OD. The other SPEC 10012 sizes add up exactly to the printed OD.
-- Other rows printing Al 1000 kcmil conductor 1.117 in, unchanged pending Kevin (what 1.060 in would do in brackets):
-  - SW-45008-1000-TBA (1/C, unjacketed): 1.117 + 2 × 0.110 = 1.337 in = printed OD exactly [1.060: 1.280 in, 0.057 in short of the OD].
-  - SW-46110-1000-560180 and SW-46311-1000-560124 (MV 1/C): diameter over insulation − (cond + 2 × insulation) = 0.011 in, against 0.038–0.070 in on the other sizes [1.060: 0.068 in, in line with 500–750 kcmil].
-  - SW-46509-1000-TBA, SW-46510-1000-TBA, SW-46514-1000-TBA (MV 1/C): the same gap is 0.056 in, in line with 750 kcmil (0.056–0.068 in) [1.060: 0.113 in, an outlier].
-  - SW-45264-1000-TBA (3/C TC-ER) and SW-60345-1000-677592 (4/C MC): multi-conductor; no single-layer check is possible.
+- Other rows printing Al 1000 kcmil conductor 1.117 in:
+  - SW-46110-1000-560180 and SW-46311-1000-560124 (MV 1/C): now store 1.060 in by Kevin Harbin's direction of 2026-11-29 (engineer_direction, not vendor data for these sheets). Diameter over insulation − (cond + 2 × insulation): 0.011 in with the printed 1.117 → 0.068 in with 1.060 (46110: 1.358 − 1.290; 46311: 1.568 − 1.500); other sizes on these sheets 0.038–0.070 in.
+  - Kept as printed (Kevin, 2026-11-29): SW-45008-1000-TBA (1.117 + 2 × 0.110 = 1.337 in = printed OD; 1.060 would be 0.057 in short) and SW-46509-1000-TBA, SW-46510-1000-TBA, SW-46514-1000-TBA (gap 0.056 in with 1.117, in line with 750 kcmil; 1.060 would give 0.113 in).
+  - SW-45264-1000-TBA (3/C TC-ER) and SW-60345-1000-677592 (4/C MC): multi-conductor; no single-layer check is possible; not decided, kept as printed.
 - Prysmian fill rows (SPEC 4550, 6255, 6455): lb/1000 ft and kg/km columns agree on every row (1 lb/1000 ft = 1.48816 kg/km).

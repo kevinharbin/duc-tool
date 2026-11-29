@@ -11,13 +11,28 @@ def has(v,ns): return any(abs(v-x)<1e-9 for x in ns)
 out=['# CHECKS.md: spot checks against the PDF text','',
 'Method: for 3 randomly chosen vendor rows per family (seed 20261124; M5 has 1 vendor row), the cited PDF page was re-extracted with `pdftotext -layout`, the table line was located by catalog/stock number or size, and every numeric field in the JSON row was looked up on that line (thickness fields converted from inches are compared at inches). Rdc, MV insulation thickness and tape shield values were checked against the Table 2 line and the construction text. Southwire rows are also compared to the vendor\'s own Excel export of the same spec (sheets/sw_SPEC*.csv) for information; the PDF stays authoritative.','',
 'Run on 2026-11-25 (America/Chicago). Every fill row added on 2026-11-25 is checked in addition to the random sample.','']
+def metrics(r):
+    c,i,j=r.get('cond_od_in'),(r.get('ins_thk_mil') or 0)/1000,(r.get('jacket_thk_mil') or 0)/1000
+    if r['cores']!=1 or c is None or not r.get('ins_thk_mil'): return {}
+    m={}
+    if r.get('ins_od_in'):
+        m['ins OD - (cond + 2 x insulation)']=round(r['ins_od_in']-(c+2*i),3)+0.0
+        if not r.get('ins_shield_od_in') and not j: m['OD - ins OD']=round(r['overall_od_in']-r['ins_od_in'],3)+0.0
+    else: m['OD - (cond + 2 x insulation + 2 x jacket)']=round(r['overall_od_in']-(c+2*i+2*j),3)+0.0
+    return m
+PATTERN={}
+for fp in glob.glob(DATA+'/*.json'):
+    for r in json.load(open(fp))['rows']:
+        if r['source_kind']!='vendor' or r.get('cond_od_source') or r.get('ins_od_source') or r.get('flags'): continue
+        for name,val in metrics(r).items():
+            val=val+0.0; lo,hi=PATTERN.get((r['spec_number'],name),(val,val)); PATTERN[(r['spec_number'],name)]=(min(lo,val),max(hi,val))
 tot=0;fails=0
 for fp in sorted(glob.glob(DATA+'/*.json')):
     d=json.load(open(fp)); fam=d['family']
     vend=[r for r in d['rows'] if r['source_kind']=='vendor']
     pick=random.sample(vend,min(3,len(vend)))
     pick+=[r for r in vend if r.get('rdc_source') and r not in pick]  # always check rows whose Rdc is not from their own sheet
-    pick+=[r for r in vend if (r.get('cond_od_source') or r.get('flags')) and r not in pick]  # always check corrected or flagged rows
+    pick+=[r for r in vend if (any(r.get(s) for s in ('cond_od_source','ins_od_source')) or r.get('flags')) and r not in pick]  # always check corrected or flagged rows
     pick+=[r for r in vend if r['id'] in NEW and r not in pick]  # always check every fill row added on 2026-11-25
     out.append(f'## {fam}: {d["title"]}'); out.append('')
     for r in pick:
@@ -29,7 +44,8 @@ for fp in sorted(glob.glob(DATA+'/*.json')):
         fields={}
         for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
             if r.get(k) is not None: fields[k]=r[k]
-        if r.get('cond_od_source'): fields['cond_od_in(as printed)']=fields.pop('cond_od_in') and r['cond_od_source']['printed_value_in']
+        for kk in ('cond_od_in','ins_od_in'):
+            if r.get(kk[:-3]+'_source') and kk in fields: fields.pop(kk); fields[kk+'(as printed)']=r[kk[:-3]+'_source']['printed_value_in']
         for k in ('ins_thk_mil','jacket_thk_mil'):
             v=r.get(k)
             if v:
@@ -78,14 +94,17 @@ for fp in sorted(glob.glob(DATA+'/*.json')):
             ls=[l for l in t2.split('\n') if re.search(rf'(^|\s){re.escape(sz)}(\s)',l) and has(r['rdc_25C_ohm_kft'],nums(l))]
             extra.append(f"Rdc25 {r['rdc_25C_ohm_kft']} ohm/kft in Table 2 line for {sz}"+(f" (cross-sheet: {rs['source_file']} p{rs['page']})" if rs else '')+f": {'found' if ls else 'NOT FOUND'}")
             if not ls: res='FAIL'
-        if r.get('cond_od_source'):
-            cs=r['cond_od_source']; calc=round(r['cond_od_in']+2*(r.get('ins_thk_mil') or 0)/1000+2*(r.get('jacket_thk_mil') or 0)/1000,3)
-            gap=round(r['overall_od_in']-calc,3)
-            # vendor_correction: layer sum must equal the printed OD; engineer_direction: OD may exceed it by up to 0.010 in (the sheet's own pattern)
-            ok4=abs(cs['corrected_value_in']-r['cond_od_in'])<1e-9 and ((cs.get('kind')=='vendor_correction' and abs(gap)<1e-9) or (cs.get('kind')=='engineer_direction' and -1e-9<=gap<=0.010+1e-9))
-            what='a vendor written correction' if cs.get('kind')=='vendor_correction' else 'applied by engineer direction (not vendor data for this sheet)'
-            extra.append(f"cond_od_in {r['cond_od_in']} is {what} of printed {cs['printed_value_in']} ({cs['source']}); layer sum {r['cond_od_in']} + 2 x {r.get('ins_thk_mil')/1000} + 2 x {(r.get('jacket_thk_mil') or 0)/1000} = {calc} vs printed OD {r['overall_od_in']} (gap {gap:+.3f}): {'ok' if ok4 else 'MISMATCH'}")
-            if not ok4: res='FAIL'
+        srcs=[(kk,r[kk[:-3]+'_source']) for kk in ('cond_od_in','ins_od_in') if r.get(kk[:-3]+'_source')]
+        if srcs:
+            okk=all(abs(cs['corrected_value_in']-r[kk])<1e-9 and cs.get('kind') in ('vendor_correction','engineer_direction') for kk,cs in srcs)
+            for kk,cs in srcs:
+                what='a vendor written correction' if cs['kind']=='vendor_correction' else 'applied by engineer direction (not vendor data for this sheet)'
+                extra.append(f"{kk} {r[kk]} is {what} of printed {cs['printed_value_in']} ({cs['source']})")
+            for name,val in metrics(r).items():   # the corrected row must follow the pattern of the other sizes on its sheet
+                lo,hi=PATTERN.get((r['spec_number'],name),(None,None))
+                ok5=lo is not None and lo-1e-9<=val<=hi+1e-9; okk=okk and ok5
+                extra.append(f"{name} = {val:+.3f} in; other sizes on this sheet {lo if lo is None else f'{lo:+.3f}'} to {hi if hi is None else f'{hi:+.3f}'}: {'ok' if ok5 else 'OUT OF PATTERN'}")
+            if not okk: res='FAIL'
         if r.get('flags'): extra.append('flags: '+', '.join(r['flags'])+' (value kept as printed)')
         if res=='FAIL': fails+=1
         out.append(f"- **{res}** `{r['id']}` ({r['vendor']} {r['spec_number'] or ''}, {r['source_file']} p{r['page']}, rev {r['revision_date']})")
@@ -110,7 +129,7 @@ for fp in sorted(glob.glob(DATA+'/*.json')):
                     try: cv=float(cr[col])
                     except: continue
                     cmp.append(k)
-                    pv=r['cond_od_source']['printed_value_in'] if k=='cond_od_in' and r.get('cond_od_source') else r[k]   # compare as printed
+                    pv=r[k[:-3]+'_source']['printed_value_in'] if k in ('cond_od_in','ins_od_in') and r.get(k[:-3]+'_source') else r[k]   # compare as printed
                     if abs(cv-pv)>1e-9: diff.append(f'{k}: PDF {pv} vs export {cr[col]}')
                 out.append(f"  - vendor Excel export cross-check ({len(cmp)} shared fields, first matching export row): "+('all agree' if not diff else 'DIFFERS: '+'; '.join(diff)+' (PDF value kept)'))
     out.append('')
