@@ -30,9 +30,9 @@ for fp in sorted(glob.glob(DATA+'/*.json')):
         ns=nums(r['row_text'].replace(OMIT,' '))
         for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
             v=r.get(k)
-            cs=r.get('cond_od_source') if k=='cond_od_in' else None
+            cs=r.get(k[:-3]+'_source') if k in ('cond_od_in','ins_od_in') else None   # cond_od_source / ins_od_source
             if cs:   # vendor written correction (or one applied by engineer direction): the printed value must be on the line, the stored value must be the corrected one
-                if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not any(abs(cs['printed_value_in']-x)<1e-9 for x in ns): bad.append((r['id'],k+' (vendor correction)'))
+                if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not any(abs(cs['printed_value_in']-x)<1e-9 for x in ns): bad.append((r['id'],k+' (correction)'))
                 continue
             if v is not None and not any(abs(v-x)<1e-9 for x in ns): bad.append((r['id'],k))
         if ids and r['id'] in ids:   # new rows: thicknesses too (mil or inches x1000), unless basis is header/construction text

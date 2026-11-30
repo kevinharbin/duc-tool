@@ -3,7 +3,7 @@
  "title": "MV-105 EPR 1/C tape shield",
  "reference_standards": "ICEA S-93-639; UL 1072",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-25",
+ "generated": "2026-11-29",
  "rows": [
   {
    "id": "PRY-6355-17031.130205",
@@ -3409,7 +3409,7 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 58,
    "cond_stranding_desc": "per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "EPR (NL-EPR)",
    "ins_thk_mil": 115,
    "ins_thk_basis": "nominal (sheet construction text)",
@@ -3441,7 +3441,25 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {},
-   "notes": []
+   "notes": [
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Southwire's written correction to Kevin Harbin on 2026-11-25 named SPEC 10012 (1000 kcmil compact Al-8000 = 1.060 in); Kevin Harbin directed on 2026-11-29 that 1.060 in be applied to this SPEC 46110 row. This is not a vendor statement about SPEC 46110. Source in cond_od_source; row_text keeps the printed line; other values kept as printed.",
+    "Gap check: 1.358 - (1.117 + 2 x 0.115) = 0.011 in with the printed conductor; 1.358 - (1.060 + 2 x 0.115) = 0.068 in with 1.060 in. Other sizes on this sheet: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.060 in (600), 0.068 in (750)."
+   ],
+   "cond_od_source": {
+    "kind": "engineer_direction",
+    "vendor_data": false,
+    "cross_sheet": true,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 46110",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Kevin Harbin direction 2026-11-29, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote to Kevin Harbin on 2026-11-25 that the SPEC 10012 1000 kcmil conductor O.D. should read 1.060 in for a compact 1000 kcmil Al-8000 conductor. That correction named SPEC 10012 only. Kevin Harbin directed on 2026-11-29 that the value be applied to SPEC 46110 (1000 kcmil compact Al-8000, same printed 1.117 in). Not a vendor statement about SPEC 46110.",
+    "correction_spec_number": "SPEC 10012",
+    "directed_by": "Kevin Harbin",
+    "directed_date": "2026-11-29",
+    "check": "diameter over insulation - (cond + 2 x insulation): printed 1.358 - (1.060 + 2 x 0.115) = 0.068 in (was 0.011 in with 1.117); other sizes on SPEC 46110: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.060 in (600), 0.068 in (750)"
+   }
   },
   {
    "id": "SW-46301-2-672150",
@@ -6056,7 +6074,7 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 61,
    "cond_stranding_desc": "per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "EPR (NL-EPR)",
    "ins_thk_mil": 220,
    "ins_thk_basis": "nominal (sheet construction text)",
@@ -6088,7 +6106,25 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {},
-   "notes": []
+   "notes": [
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Southwire's written correction to Kevin Harbin on 2026-11-25 named SPEC 10012 (1000 kcmil compact Al-8000 = 1.060 in); Kevin Harbin directed on 2026-11-29 that 1.060 in be applied to this SPEC 46311 row. This is not a vendor statement about SPEC 46311. Source in cond_od_source; row_text keeps the printed line; other values kept as printed.",
+    "Gap check: 1.568 - (1.117 + 2 x 0.220) = 0.011 in with the printed conductor; 1.568 - (1.060 + 2 x 0.220) = 0.068 in with 1.060 in. Other sizes on this sheet: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.056 in (600), 0.068 in (750)."
+   ],
+   "cond_od_source": {
+    "kind": "engineer_direction",
+    "vendor_data": false,
+    "cross_sheet": true,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 46311",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Kevin Harbin direction 2026-11-29, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote to Kevin Harbin on 2026-11-25 that the SPEC 10012 1000 kcmil conductor O.D. should read 1.060 in for a compact 1000 kcmil Al-8000 conductor. That correction named SPEC 10012 only. Kevin Harbin directed on 2026-11-29 that the value be applied to SPEC 46311 (1000 kcmil compact Al-8000, same printed 1.117 in). Not a vendor statement about SPEC 46311.",
+    "correction_spec_number": "SPEC 10012",
+    "directed_by": "Kevin Harbin",
+    "directed_date": "2026-11-29",
+    "check": "diameter over insulation - (cond + 2 x insulation): printed 1.568 - (1.060 + 2 x 0.220) = 0.068 in (was 0.011 in with 1.117); other sizes on SPEC 46311: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.056 in (600), 0.068 in (750)"
+   }
   },
   {
    "id": "SW-46501-1_0-554733",

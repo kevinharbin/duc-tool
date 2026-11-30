@@ -12,6 +12,6 @@ Some Rdc values do not come from their own sheet; all were set by Kevin on 2026-
 - Al 8 AWG (ENC-ALTHHN-8, ENC-ALUSE2-8): Southwire SPEC 10015 value, taken from another vendor sheet.
 - Al 3 AWG (ENC-ALTHHN-3, ENC-ALXHHW-3, ENC-ALUSE2-3; multi-conductor ENC-ALTRAY-3-3/-4, ENC-ALMCPVC-3-3/-4): engineer value, **not vendor data** (Kevin Harbin, PE judgment, 0.403 ohm/kft at 75 C, scaled to 25 C).
 
-Two conductor diameters differ from their sheets (`cond_od_source`): SW-10012-1000 stores 1.060 in instead of the printed 1.117 in after Southwire confirmed the typo in writing to Kevin Harbin on 2026-11-25; SW-10014-1000 stores 1.060 in by Kevin Harbin's direction (same date), applying that SPEC 10012 correction (not a vendor statement about SPEC 10014).
+Some diameters differ from their sheets; each such row records why in `cond_od_source` or `ins_od_source`. SW-10012-1000 stores conductor 1.060 in instead of the printed 1.117 in after Southwire confirmed the typo in writing to Kevin Harbin on 2026-11-25. By Kevin Harbin's direction, the same 1.060 in is applied to SW-10014-1000 (2026-11-25) and to SW-46110-1000-560180 and SW-46311-1000-560124 (2026-11-29), and SW-10014-1000's diameter over insulation is set to 1.220 in (2026-11-29). These directed values are not vendor statements about those sheets.
 
 Not yet included: the 8 M2 Cu 3/C 25 kV 100% armored rows from Prysmian SPEC 7350 (held until the weight mismatch in #48 item 7 is resolved).
