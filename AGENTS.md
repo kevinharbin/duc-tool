@@ -4,7 +4,7 @@ Offline single-file HTML calculator for steady-state duct-bank ampacity (GPL-3.0
 
 ## Project rules
 
-- The signed-off Core specification v1.0 in `docs/spec/` is the source of truth. Work reserved to the Extensions specification stays out of scope.
+- The signed-off Core specification v1.0.1 in `docs/spec/` is the source of truth. Work reserved to the Extensions specification stays out of scope.
 - Cite NEC / NFPA 70, IEEE, and IEC sources by article, section, or table number only, and write equations in this project's own notation. Copyrighted text and tables from those standards stay out of code, comments, the UI, tests, docs, issues, pull requests, and commits.
 - IEEE 835 validation data stays private. It never enters the repository, issues, pull request bodies, or CI output. Report pass counts only.
 - Every thermal value is checked against a cited source or a worked case. A value without that check is labeled `EXAMPLE DATA`.
