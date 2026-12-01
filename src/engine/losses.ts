@@ -260,16 +260,59 @@ interface ShieldLoss {
 /**
  * Shield loss for one conductor, plus the conductor loss it is measured against.
  * matrixYsc is the circulating fraction from a bond group when this cable is in one.
+ *
+ * The sheath-matrix helper and the heat equation do not group Rac or the shield
+ * temperature the same way. Both expressions stay in this function so each caller
+ * is bit-compatible with the pre-refactor engine.
  */
 function shieldLoss(
   prep: Prepared,
   work: WorkConductor,
   matrixYsc: number | undefined,
   ignoreShield: boolean,
+  order: "sheath-matrix" | "heat",
 ): ShieldLoss {
   const circuit = prep.circuits.get(work.src.circuitId)!;
   const conduit = prep.conduits.get(work.src.conduitId)!;
   const rdc = scaleResistance(work.rdc20OhmPerFt, work.alpha, 20, work.tempC);
+  if (order === "sheath-matrix") {
+    // Bit-compatibility: (1 + Ycs + Ycp) and I*I*Rac*Ri, as the old sheath helper wrote them.
+    const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
+    const ycs = skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
+    const spacing = proximitySpacing(prep, work, circuit);
+    const ycp = spacing.spacingIn > 0
+      ? proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+      : 0;
+    const rac = rdc * (1 + ycs + ycp);
+    const shieldC = work.tempC - work.currentA * work.currentA * rac * ri;
+    const shield = work.src.shield;
+    const rs = shield == null ? null : scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
+    return {
+      rdcOhmPerFt: rdc,
+      racOhmPerFt: rac,
+      ycs,
+      ycp,
+      yc: ycs + ycp,
+      ysc: 0,
+      yscClosed: 0,
+      b8Geometry: circuit.src.arrangement,
+      geometricFactorG: 0,
+      yse: 0,
+      ys: 0,
+      ri,
+      rj: 0,
+      wCond: 0,
+      wShield: 0,
+      shieldC,
+      proximityApproximate: spacing.approximate,
+      xm: null,
+      bonding: circuit.src.bonding,
+      geometryNote: spacing.note,
+      geometryApproximate: spacing.approximate,
+      shieldResistanceOhmPerFt: rs,
+    };
+  }
+  // Bit-compatibility: Yc = Ycs + Ycp, then (I*I*Rac)*Ri, as the old heat equation wrote them.
   const rdcM = rdc / M_PER_FT;
   const ycs = skinFactor(rdcM, work.src.ks, prep.frequency);
   const spacing = proximitySpacing(prep, work, circuit);
@@ -356,7 +399,7 @@ function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | nu
   if (!shield || work.src.kind !== "phase") return null;
   const circuit = prep.circuits.get(work.src.circuitId)!;
   if (circuit.src.bonding !== "both-ends" && circuit.src.bonding !== "cross-bonded") return null;
-  const loss = shieldLoss(prep, work, undefined, false);
+  const loss = shieldLoss(prep, work, undefined, false, "sheath-matrix");
   const rs = loss.shieldResistanceOhmPerFt;
   if (rs == null) return null;
   const place = laidCentre(prep, work);
@@ -409,7 +452,7 @@ export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Sna
     const work = prep.conductors.get(id)!;
     const circuit = prep.circuits.get(work.src.circuitId)!;
     const conduit = prep.conduits.get(work.src.conduitId)!;
-    const loss = shieldLoss(prep, work, matrixYsc.has(id) ? matrixYsc.get(id) : undefined, ignoreShield);
+    const loss = shieldLoss(prep, work, matrixYsc.has(id) ? matrixYsc.get(id) : undefined, ignoreShield, "heat");
     const yp = pipeLossYp(prep, conduit);
     const wPipe = work.currentA * work.currentA * loss.rdcOhmPerFt * yp;
     const wDielectric = circuit.dielectricWPerFt;

@@ -588,6 +588,8 @@ function finish(
 
   const circuits: CircuitReport[] = bank.circuits.map((circuit) => {
     const members = conductors.filter((c) => c.circuitId === circuit.id);
+    // Same comparison and tie-break as main: strict < keeps the earlier conductor.
+    // members follows prep.order, which is bank conductor order with grounds omitted.
     const hottest = members.reduce<ConductorReport | null>((best, c) => {
       if (c.temperatureC == null) return best;
       if (!best || (best.temperatureC ?? -Infinity) < c.temperatureC) return c;
