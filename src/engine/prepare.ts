@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Bank preparation. Structural checks and the working state the loop mutates.
+ */
+
+import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
+import {
+  GAP_METALLIC,
+  GAP_NONMETALLIC_AIR,
+  GAP_NONMETALLIC_SOLID,
+  circumscribingFactor,
+  cylindricalResistance,
+  diffusivityFromRho,
+  directBuriedEffectiveDiameterIn,
+  equivalentRadiusIn,
+  fictitiousDiameterIn,
+  geometricFactorGb,
+  lossFactorFromLoadFactor,
+  type GapCoefficients,
+} from "./thermal.ts";
+import { IN_PER_M, M_PER_FT } from "./units.ts";
+import type {
+  Issue,
+  NormalizedBank,
+  NormalizedCircuit,
+  NormalizedConduit,
+  NormalizedConductor,
+  RatingKind,
+} from "./types.ts";
+
+/** 5e-7 m²/s, converted with 1550 in²/m². Standard value when site data is unavailable. */
+const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
+
+export interface WorkConductor {
+  src: NormalizedConductor;
+  rdc20OhmPerFt: number;
+  alpha: number;
+  diameterIn: number;
+  insOuterIn: number;
+  jacketInnerIn: number;
+  jacketOuterIn: number;
+  insRho: number;
+  jacketRho: number;
+  limitC: number | null;
+  currentUnknown: boolean;
+  tempUnknown: boolean;
+  share: number;
+  currentA: number;
+  tempC: number;
+  emergencyNa: boolean;
+}
+
+export interface WorkConduit {
+  src: NormalizedConduit;
+  xIn: number;
+  depthIn: number;
+  idIn: number;
+  odIn: number;
+  wallIn: number;
+  wallRho: number;
+  gap: GapCoefficients;
+  mu: number;
+  /** Null means: compute the steel-pipe factor when the conduit is magnetic. */
+  pipeLossOverride: number | null;
+  /** Loss-producing conductors. */
+  heatIds: string[];
+  gapCableCount: number;
+  gapCableOdIn: number;
+  directBuried: boolean;
+  /** Phase cables only. Printed Re, Rsd and Rd use this count, not a neutral conductor. */
+  phaseCount: number;
+  /** Set for a direct-buried position. Null for a real duct, which uses its outside diameter. */
+  effectiveDiameterIn: number | null;
+  rFillerPerTotal: number;
+  rJacketPerTotal: number;
+  tmC: number;
+}
+
+export interface WorkCircuit {
+  src: NormalizedCircuit;
+  mu: number;
+  spacingIn: number;
+  phaseIds: string[];
+  neutralFraction: number;
+  dielectricWPerFt: number;
+}
+
+export interface Prepared {
+  conductors: Map<string, WorkConductor>;
+  conduits: Map<string, WorkConduit>;
+  circuits: Map<string, WorkCircuit>;
+  order: string[];
+  conduitOrder: string[];
+  scaled: boolean;
+  gb: number | null;
+  rbIn: number | null;
+  dxIn: number;
+  alpha: number;
+  alphaMode: "constant" | "from-rho";
+  depthToCenterIn: number | null;
+  hasConcrete: boolean;
+  rhoEarth: number;
+  rhoConcrete: number;
+  ambient: number;
+  frequency: number;
+  assumptions: string[];
+  warnings: Issue[];
+  errors: Issue[];
+}
+
+export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warnings: Issue[] } {
+  const errors: Issue[] = [];
+  const warnings: Issue[] = [];
+  if (bank.conduits.length > 500 || bank.conductors.length > 1500) {
+    errors.push({
+      code: "MODEL_CAP",
+      message: `Bank exceeds the hard cap of 500 conduits or 1,500 cables (${bank.conduits.length} conduits, ${bank.conductors.length} conductors).`,
+    });
+  } else if (bank.conduits.length >= 200 || bank.conductors.length >= 600) {
+    warnings.push({
+      code: "LARGE_MODEL",
+      message: `Large model: ${bank.conduits.length} conduits, ${bank.conductors.length} conductors.`,
+    });
+  }
+  const byCircuit = new Map<string, NormalizedConductor[]>();
+  for (const c of bank.conductors) {
+    const list = byCircuit.get(c.circuitId) ?? [];
+    list.push(c);
+    byCircuit.set(c.circuitId, list);
+  }
+  const conduitById = new Map(bank.conduits.map((c) => [c.id, c]));
+  for (const circuit of bank.circuits) {
+    const members = byCircuit.get(circuit.id) ?? [];
+    const phaseConduits = [...new Set(members.filter((c) => c.kind === "phase").map((c) => c.conduitId))];
+    if (phaseConduits.length > 1) {
+      if (circuit.construction === "3/C") {
+        errors.push({
+          code: "SPLIT_MULTICONDUCTOR",
+          message: `Circuit ${circuit.id} is 3/C and cannot be split across conduits.`,
+          path: circuit.id,
+        });
+      }
+      const metallic = phaseConduits.filter((id) => conduitById.get(id)?.metallic);
+      if (metallic.length > 0) {
+        errors.push({
+          code: "SPLIT_METALLIC",
+          message: `Circuit ${circuit.id} is split across metallic conduit (${metallic.join(", ")}). A circuit's conductors stay together in metallic conduit [N29].`,
+          path: circuit.id,
+        });
+      }
+    }
+    if (bank.solveMode === "C" && circuit.role === "solve-for" && circuit.currentA == null) {
+      errors.push({
+        code: "MODE_C_LOAD",
+        message: `Enter a load for ${circuit.id}.`,
+        path: circuit.id,
+      });
+    }
+    if (circuit.role === "fixed-temperature") {
+      const limit = members.find((c) => c.kind === "phase")?.tempNormalC;
+      if (circuit.temperatureC == null) {
+        errors.push({ code: "FIXED_T", message: `Circuit ${circuit.id} is fixed-temperature but has no temperature.`, path: circuit.id });
+      } else if (limit != null && circuit.temperatureC > limit) {
+        errors.push({
+          code: "FIXED_T_ABOVE_LIMIT",
+          message: `Circuit ${circuit.id} fixed temperature ${circuit.temperatureC} °C is above its insulation limit ${limit} °C.`,
+          path: circuit.id,
+        });
+      }
+    }
+    if (circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null) {
+      warnings.push({
+        code: "CROSS_BOND_IMBALANCE",
+        message: `Circuit ${circuit.id} is cross-bonded with no minor-section imbalance. Circulating loss from imbalance is taken as zero. Enter an imbalance to include it.`,
+        path: circuit.id,
+      });
+    }
+    if (members.some((c) => c.shield) && circuit.bonding === "none") {
+      warnings.push({
+        code: "SHIELD_BONDING_NONE",
+        message: `Circuit ${circuit.id} has a metallic shield and bonding 'none'. Shield loss is omitted.`,
+        path: circuit.id,
+      });
+    }
+  }
+  const rhoEarthCcm = bank.earthRhoKmPerW / 0.01;
+  const rhoConcCcm = bank.concreteRhoKmPerW / 0.01;
+  if (rhoEarthCcm < 30 || rhoEarthCcm > 300) {
+    warnings.push({ code: "RHO_RANGE", message: `Earth resistivity ${rhoEarthCcm} °C·cm/W is outside 30–300.` });
+  }
+  if (bank.installation === "duct-bank" && (rhoConcCcm < 30 || rhoConcCcm > 300)) {
+    warnings.push({ code: "RHO_RANGE", message: `Concrete resistivity ${rhoConcCcm} °C·cm/W is outside 30–300.` });
+  }
+  return { errors, warnings };
+}
+
+export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
+  const errors: Issue[] = [];
+  const warnings: Issue[] = [];
+  const assumptions: string[] = [];
+  const rhoEarth = bank.earthRhoKmPerW / 0.01;
+  const rhoConcrete = bank.concreteRhoKmPerW / 0.01;
+  const hasConcrete = bank.installation === "duct-bank";
+  let alpha: number;
+  if (bank.diffusivity.mode === "from-rho") {
+    alpha = diffusivityFromRho(rhoEarth);
+    assumptions.push(`Soil diffusivity derived from earth resistivity: ${alpha.toFixed(4)} in²/h (104 / ρ^0.8).`);
+  } else {
+    if (bank.diffusivity.alphaIn2PerHour == null) {
+      alpha = DIFFUSIVITY_CONSTANT_IN2_PER_H;
+      assumptions.push(
+        `Soil diffusivity ${alpha} in²/h (5e-7 m²/s), standard value when site data is unavailable.`,
+      );
+    } else {
+      alpha = bank.diffusivity.alphaIn2PerHour;
+      assumptions.push(`Soil diffusivity ${alpha} in²/h, entered for this bank.`);
+    }
+  }
+  const dxIn = fictitiousDiameterIn(alpha);
+
+  let gb: number | null = null;
+  let rbIn: number | null = null;
+  let depthToCenterIn: number | null = null;
+  if (hasConcrete) {
+    if (!bank.envelope) throw new Error("A duct bank needs an envelope.");
+    const widthIn = bank.envelope.widthM * IN_PER_M;
+    const heightIn = bank.envelope.heightM * IN_PER_M;
+    rbIn = equivalentRadiusIn(widthIn, heightIn);
+    depthToCenterIn = (bank.envelope.topDepthM + bank.envelope.heightM / 2) * IN_PER_M;
+    gb = geometricFactorGb(depthToCenterIn, rbIn);
+    if (gb == null) {
+      errors.push({
+        code: "GEOMETRIC_FACTOR",
+        message: "The bank centre is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
+      });
+    }
+  }
+
+  const circuits = new Map<string, WorkCircuit>();
+  for (const circuit of bank.circuits) {
+    const mu = circuit.lossFactor ?? lossFactorFromLoadFactor(circuit.loadFactor);
+    if (circuit.lossFactor != null) {
+      assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
+    }
+    const phases = bank.conductors.filter((c) => c.circuitId === circuit.id && c.kind === "phase");
+    const od = phases[0] ? phases[0].jacketOuterDiameterM * IN_PER_M : 0;
+    circuits.set(circuit.id, {
+      src: circuit,
+      mu,
+      spacingIn: 0,
+      phaseIds: phases.map((p) => p.id),
+      neutralFraction: circuit.neutralFraction,
+      dielectricWPerFt: circuit.dielectricWPerM * M_PER_FT,
+    });
+    const spacing = circuit.phaseSpacingM != null ? circuit.phaseSpacingM * IN_PER_M : od;
+    const work = circuits.get(circuit.id)!;
+    work.spacingIn = spacing;
+  }
+
+  const conduits = new Map<string, WorkConduit>();
+  for (const conduit of bank.conduits) {
+    const depthM = conduit.depthM ?? (bank.envelope ? bank.envelope.topDepthM + conduit.yM : null);
+    if (depthM == null) throw new Error(`Conduit ${conduit.id} has no depth.`);
+    const members = bank.conductors.filter((c) => c.conduitId === conduit.id);
+    const circuitOf = (id: string) => bank.circuits.find((c) => c.id === id);
+    // The parser emits a neutral conductor only when it carries current. Grounds are not heat sources.
+    const heatIds = members.filter((c) => c.kind !== "ground").map((c) => c.id);
+    const threeC = members.some((c) => circuitOf(c.circuitId)?.construction === "3/C");
+    const gap = gapFor(conduit.ductMedium);
+    let gapCableCount = 1;
+    let gapCableOdIn = 1;
+    let rFillerPerTotal = 0;
+    let rJacketPerTotal = 0;
+    const phaseMembers = members.filter((c) => c.kind === "phase");
+    if (threeC) {
+      const circuit = circuitOf(members[0]?.circuitId ?? "");
+      const core = phaseMembers[0];
+      gapCableCount = 1;
+      const overallM = circuit?.overallDiameterM ?? core?.jacketOuterDiameterM ?? 0.0254;
+      gapCableOdIn = overallM * IN_PER_M;
+      if (core) {
+        const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
+        const dCoreIn = (core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM) * IN_PER_M;
+        const dOverallIn = overallM * IN_PER_M;
+        const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
+        const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
+        const dGroupIn = circumscribingFactor(3).factor * dCoreIn;
+        const fillerRho = core.jacketRhoKmPerW / 0.01;
+        rFillerPerTotal = dUnderIn > dGroupIn ? cylindricalResistance(fillerRho, dUnderIn, dGroupIn) : 0;
+        rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
+      }
+    } else {
+      gapCableCount = Math.max(1, phaseMembers.length);
+      gapCableOdIn = Math.max(...phaseMembers.map((c) => c.jacketOuterDiameterM * IN_PER_M), 0);
+    }
+    const mus = members.map((c) => circuits.get(c.circuitId)?.mu ?? 1);
+    const mu = mus.length ? Math.max(...mus) : 1;
+    conduits.set(conduit.id, {
+      src: conduit,
+      xIn: conduit.xM * IN_PER_M,
+      depthIn: depthM * IN_PER_M,
+      idIn: conduit.innerDiameterM * IN_PER_M,
+      odIn: conduit.outerDiameterM * IN_PER_M,
+      wallIn: ((conduit.outerDiameterM - conduit.innerDiameterM) / 2) * IN_PER_M,
+      wallRho: conduit.wallRhoKmPerW / 0.01,
+      gap,
+      mu,
+      pipeLossOverride: conduit.pipeLossFactor,
+      heatIds,
+      gapCableCount,
+      gapCableOdIn,
+      directBuried: conduit.directBuried,
+      phaseCount: Math.max(1, phaseMembers.length),
+      effectiveDiameterIn: conduit.directBuried
+        ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
+        : null,
+      rFillerPerTotal,
+      rJacketPerTotal,
+      tmC: 60,
+    });
+  }
+
+  if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
+    assumptions.push(
+      "Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). The default wall resistivity 1.7×10⁻⁷ Ω·m is EXAMPLE DATA. Set pipeLossFactor to override Yp.",
+    );
+  }
+  const bothEndsShields = bank.conductors.filter((conductor) => {
+    if (conductor.kind !== "phase" || !conductor.shield) return false;
+    return bank.circuits.find((circuit) => circuit.id === conductor.circuitId)?.bonding === "both-ends";
+  });
+  if (bothEndsShields.length >= 2) {
+    assumptions.push(
+      "Shield circulating loss for two or more both-ends cables uses each cable's phase label and the mutual-reactance matrix between every conductor and shield (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, Rating of Electric Power Cables, sheath-loss chapter). All both-ends shields in the bank are one bond group. A single both-ends cable keeps the closed-form geometry formula.",
+    );
+  }
+  if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
+    assumptions.push(
+      "A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler resistivity is the jacket resistivity. Round cores.",
+    );
+  }
+  if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
+    assumptions.push(
+      "The neutral current (currentFraction times the mean phase current) is shared equally by the wire shields of that circuit and heats each shield as Ishield²·Rs. It is added to the circulating loss, it is not a separate conductor, and it is not counted in Re, Rsd, or Rd.",
+    );
+  }
+  const mode = bank.solveMode;
+  const conductors = new Map<string, WorkConductor>();
+  const order: string[] = [];
+  for (const src of bank.conductors) {
+    if (src.kind === "ground") continue;
+    const circuit = circuits.get(src.circuitId);
+    if (!circuit) throw new Error(`Conductor ${src.id} has no circuit.`);
+    const rdc20 = src.rdc20OhmPerM != null
+      ? src.rdc20OhmPerM * M_PER_FT
+      : rdc20OhmPerFt(src.material, src.sizeKcmil ?? 0, src.layFactor);
+    if (!(rdc20 > 0)) throw new Error(`Conductor ${src.id} has no DC resistance. Supply a size or rdc20.`);
+    const limit = rating === "emergency" ? src.tempEmergC : src.tempNormalC;
+    const emergencyNa = rating === "emergency" && src.tempEmergC == null;
+    const role = circuit.src.role;
+    let currentUnknown = false;
+    let tempUnknown = false;
+    let share = circuit.src.share;
+    if (src.kind === "neutral") {
+      // Neutral current tracks the phase current times the neutral fraction.
+      currentUnknown = false;
+      tempUnknown = true;
+    } else if (emergencyNa) {
+      currentUnknown = false;
+      tempUnknown = true;
+    } else if (role === "fixed-current" || (role === "solve-for" && mode === "C")) {
+      currentUnknown = false;
+      tempUnknown = true;
+    } else if (role === "fixed-temperature" || (role === "solve-for" && (mode === "B" || mode === "D"))) {
+      currentUnknown = true;
+      tempUnknown = false;
+    } else {
+      // solve-for in mode A: current is the shared scale.
+      currentUnknown = false;
+      tempUnknown = true;
+    }
+    const tempC = !tempUnknown
+      ? (role === "fixed-temperature" ? circuit.src.temperatureC ?? src.tempNormalC : limit ?? src.tempNormalC)
+      : (limit ?? src.tempNormalC);
+    const currentA = circuit.src.currentA ?? 100;
+    conductors.set(src.id, {
+      src,
+      rdc20OhmPerFt: rdc20,
+      alpha: src.alphaPerC || defaultAlpha(src.material),
+      diameterIn: src.conductorDiameterM * IN_PER_M,
+      insOuterIn: src.insulationOuterDiameterM * IN_PER_M,
+      jacketInnerIn: src.jacketInnerDiameterM * IN_PER_M,
+      jacketOuterIn: src.jacketOuterDiameterM * IN_PER_M,
+      insRho: src.insulationRhoKmPerW / 0.01,
+      jacketRho: src.jacketRhoKmPerW / 0.01,
+      limitC: limit,
+      currentUnknown,
+      tempUnknown,
+      share,
+      currentA: currentA > 0 ? currentA : 100,
+      tempC,
+      emergencyNa,
+    });
+    order.push(src.id);
+  }
+
+  const scaled = mode === "A" && order.some((id) => {
+    const c = conductors.get(id)!;
+    return c.tempUnknown && !c.emergencyNa && circuits.get(c.src.circuitId)?.src.role === "solve-for";
+  });
+
+  return {
+    conductors,
+    conduits,
+    circuits,
+    order,
+    conduitOrder: [...conduits.keys()],
+    scaled,
+    gb,
+    rbIn,
+    dxIn,
+    alpha,
+    alphaMode: bank.diffusivity.mode,
+    depthToCenterIn,
+    hasConcrete,
+    rhoEarth,
+    rhoConcrete,
+    ambient: bank.ambientEarthC,
+    frequency: bank.frequencyHz,
+    assumptions,
+    warnings,
+    errors,
+  };
+}
+
+function gapFor(medium: NormalizedConduit["ductMedium"]): GapCoefficients {
+  if (medium === "metallic") return GAP_METALLIC;
+  if (medium === "nonmetallic-in-air") return GAP_NONMETALLIC_AIR;
+  return GAP_NONMETALLIC_SOLID;
+}
