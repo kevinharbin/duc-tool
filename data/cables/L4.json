@@ -4111,7 +4111,7 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 61,
    "cond_stranding_desc": "per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
@@ -4146,8 +4146,25 @@
     "ins_od_in": "Diameter over insulation not listed on this sheet."
    },
    "notes": [
-    "Stock number printed as TBA on the sheet (not yet assigned)."
-   ]
+    "Stock number printed as TBA on the sheet (not yet assigned).",
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Southwire's written correction to Kevin Harbin on 2026-11-25 named SPEC 10012 (1.117 in is a typo; the correct value is 1.060 in for a compact 1000 kcmil Al-8000 conductor, and that sheet uses compact conductors); Kevin Harbin directed on 2026-12-01 that 1.060 in be applied to this SPEC 45264 row. This is not a vendor statement about SPEC 45264. Source in cond_od_source; row_text keeps the printed line; other values kept as printed.",
+    "Layer gap: diameter over insulation is not printed on this sheet, so insulation-layer OD minus conductor OD cannot be computed."
+   ],
+   "cond_od_source": {
+    "kind": "engineer_direction",
+    "vendor_data": false,
+    "cross_sheet": true,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 45264",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Kevin Harbin direction 2026-12-01, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote to Kevin Harbin on 2026-11-25 that the SPEC 10012 printed conductor O.D. of 1.117 in is a typo and should read 1.060 in for a compact 1000 kcmil Al-8000 conductor, and that the sheet uses compact conductors. That correction named SPEC 10012 only. Kevin Harbin directed on 2026-12-01 that the value be applied to SPEC 45264 (Al 1000 kcmil, same printed 1.117 in). Not a vendor statement about SPEC 45264.",
+    "correction_spec_number": "SPEC 10012",
+    "directed_by": "Kevin Harbin",
+    "directed_date": "2026-12-01",
+    "check": "Diameter over insulation is not printed on this sheet, so insulation-layer OD minus conductor OD cannot be computed. Printed conductor 1.117 in; stored 1.060 in."
+   }
   },
   {
    "id": "SW-45265-8-TBA",
