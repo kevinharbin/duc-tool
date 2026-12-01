@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Conductor and shield loss at a frozen temperature and current.
+ * shieldLoss is the only shield-loss computation. The sheath-matrix helper
+ * and evaluate both call it.
+ */
+
+import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
+import { steelConduitLossFactor } from "./pipe.ts";
+import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
+import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
+import {
+  circulatingLossFraction,
+  eddyLossFractionExample,
+  shieldMutualReactance,
+  type ShieldGeometry,
+} from "./shield.ts";
+import { cylindricalResistance } from "./thermal.ts";
+import type { BondingMode } from "./types.ts";
+import { IN_PER_M, M_PER_FT, M_PER_IN, ohmPerFtToMicroOhmPerFt } from "./units.ts";
+
+export interface Snapshot {
+  rdcOhmPerFt: number;
+  racOhmPerFt: number;
+  ycs: number;
+  ycp: number;
+  yc: number;
+  ysc: number;
+  /** Closed-form geometry factor used by the B.8 check. The heat equation uses ysc. */
+  yscClosed: number;
+  b8Geometry: string;
+  geometricFactorG: number;
+  yse: number;
+  ys: number;
+  yp: number;
+  ri: number;
+  rj: number;
+  wCond: number;
+  wShield: number;
+  wPipe: number;
+  wDielectric: number;
+  shieldC: number;
+  surfaceC: number;
+  proximityApproximate: boolean;
+  xm: ReturnType<typeof shieldMutualReactance> | null;
+  bonding: BondingMode;
+  geometryNote: string | null;
+  geometryApproximate: boolean;
+}
+
+function pipeLossYp(prep: Prepared, conduit: WorkConduit): number {
+  if (conduit.pipeLossOverride != null) return conduit.pipeLossOverride;
+  if (!conduit.src.magnetic || !(conduit.wallIn > 0) || !(conduit.idIn > 0)) return 0;
+  return steelConduitLossFactor({
+    insideDiameterIn: conduit.idIn,
+    wallThicknessIn: conduit.wallIn,
+    frequencyHz: prep.frequency,
+  }).yp;
+}
+
+function syncNeutralCurrents(prep: Prepared): void {
+  for (const circuit of prep.circuits.values()) {
+    if (!(circuit.neutralFraction > 0)) continue;
+    const phases = circuit.phaseIds
+      .map((id) => prep.conductors.get(id))
+      .filter((work): work is WorkConductor => work != null && work.src.kind === "phase");
+    if (phases.length === 0) continue;
+    const phaseCurrent = phases.reduce((sum, work) => sum + work.currentA, 0) / phases.length;
+    for (const id of prep.order) {
+      const work = prep.conductors.get(id)!;
+      if (work.src.circuitId === circuit.src.id && work.src.kind === "neutral") {
+        work.currentA = phaseCurrent * circuit.neutralFraction;
+      }
+    }
+  }
+}
+
+function collinearPitchIn(points: { x: number; y: number }[]): number | null {
+  if (points.length < 2) return null;
+  let mx = 0;
+  let my = 0;
+  for (const point of points) {
+    mx += point.x;
+    my += point.y;
+  }
+  mx /= points.length;
+  my /= points.length;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const point of points) {
+    const dx = point.x - mx;
+    const dy = point.y - my;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const cosine = Math.cos(theta);
+  const sine = Math.sin(theta);
+  const along: number[] = [];
+  let maxPerp = 0;
+  for (const point of points) {
+    const dx = point.x - mx;
+    const dy = point.y - my;
+    along.push(dx * cosine + dy * sine);
+    maxPerp = Math.max(maxPerp, Math.abs(-dx * sine + dy * cosine));
+  }
+  along.sort((a, b) => a - b);
+  const span = along[along.length - 1]! - along[0]!;
+  if (!(span > 0) || maxPerp > 0.05 * span) return null;
+  const steps: number[] = [];
+  for (let i = 1; i < along.length; i++) steps.push(along[i]! - along[i - 1]!);
+  const pitch = steps[0]!;
+  if (!(pitch > 0) || !steps.every((step) => Math.abs(step - pitch) <= 0.05 * pitch)) return null;
+  return pitch;
+}
+
+function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
+  const conduit = prep.conduits.get(work.src.conduitId)!;
+  const circuit = prep.circuits.get(work.src.circuitId)!;
+  const mates = circuit.phaseIds
+    .map((id) => prep.conductors.get(id))
+    .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.conduitId === work.src.conduitId);
+  if (mates.length <= 1) return { xIn: conduit.xIn, yIn: conduit.depthIn };
+  const index = Math.max(0, mates.findIndex((other) => other.src.id === work.src.id));
+  const spacing = circuit.spacingIn;
+  if (circuit.src.arrangement === "flat") {
+    return { xIn: conduit.xIn + (index - (mates.length - 1) / 2) * spacing, yIn: conduit.depthIn };
+  }
+  const radius = mates.length === 3 ? spacing / Math.sqrt(3) : spacing / (2 * Math.sin(Math.PI / mates.length));
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / mates.length;
+  return { xIn: conduit.xIn + radius * Math.cos(angle), yIn: conduit.depthIn + radius * Math.sin(angle) };
+}
+
+function proximitySpacing(
+  prep: Prepared,
+  work: WorkConductor,
+  circuit: WorkCircuit,
+): { spacingIn: number; approximate: boolean; note: string | null } {
+  const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!).filter(Boolean);
+  if (phases.length < 2) return { spacingIn: 0, approximate: false, note: null };
+  const conduits = new Set(phases.map((p) => p.src.conduitId));
+  if (conduits.size === 1 && circuit.src.arrangement !== "flat") {
+    return { spacingIn: circuit.spacingIn, approximate: circuit.src.arrangement === "cradled", note: circuit.src.arrangement === "cradled" ? "Cradled proximity uses the touching spacing in the trefoil expression." : null };
+  }
+  if (conduits.size === 1 && circuit.src.arrangement === "flat") {
+    const s = circuit.spacingIn;
+    const distances: number[] = [];
+    for (let i = 0; i < phases.length; i++) {
+      for (let j = i + 1; j < phases.length; j++) distances.push(s * Math.abs(i - j));
+    }
+    return {
+      spacingIn: geometricMean(distances),
+      approximate: true,
+      note: "Flat proximity uses the geometric mean spacing in the trefoil expression.",
+    };
+  }
+  const distances: number[] = [];
+  for (const otherId of circuit.phaseIds) {
+    if (otherId === work.src.id) continue;
+    const other = prep.conductors.get(otherId)!;
+    if (other.src.conduitId === work.src.conduitId) {
+      distances.push(circuit.spacingIn);
+    } else {
+      const a = prep.conduits.get(work.src.conduitId)!;
+      const b = prep.conduits.get(other.src.conduitId)!;
+      distances.push(Math.hypot(a.xIn - b.xIn, a.depthIn - b.depthIn));
+    }
+  }
+  return {
+    spacingIn: geometricMean(distances),
+    approximate: true,
+    note: "Phase spacing is the geometric mean of the actual centres. Proximity is flagged approximate.",
+  };
+}
+
+function xmGeometry(
+  prep: Prepared,
+  circuit: WorkCircuit,
+): { geometry: ShieldGeometry; spacingIn: number; approximate: boolean; note: string | null } {
+  const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!);
+  const conduitIds = [...new Set(phases.map((p) => p.src.conduitId))];
+  if (conduitIds.length === 1) {
+    const geometry: ShieldGeometry = circuit.src.arrangement === "flat"
+      ? "flat"
+      : circuit.src.arrangement === "cradled"
+        ? "cradled"
+        : "equilateral";
+    return { geometry, spacingIn: circuit.spacingIn, approximate: false, note: null };
+  }
+  const points = conduitIds.map((id) => {
+    const conduit = prep.conduits.get(id)!;
+    return { x: conduit.xIn, y: conduit.depthIn };
+  });
+  const pitch = collinearPitchIn(points);
+  if (pitch != null) {
+    return {
+      geometry: "flat",
+      spacingIn: pitch,
+      approximate: false,
+      note: "Collinear, equally spaced ducts use the flat shield formula.",
+    };
+  }
+  const distances: number[] = [];
+  for (let i = 0; i < conduitIds.length; i++) {
+    for (let j = i + 1; j < conduitIds.length; j++) {
+      const a = prep.conduits.get(conduitIds[i]!)!;
+      const b = prep.conduits.get(conduitIds[j]!)!;
+      distances.push(Math.hypot(a.xIn - b.xIn, a.depthIn - b.depthIn));
+    }
+  }
+  return {
+    geometry: "equilateral",
+    spacingIn: geometricMean(distances),
+    approximate: true,
+    note: "Split-circuit shield reactance uses the geometric mean spacing in the equilateral expression.",
+  };
+}
+
+function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, shieldC: number, rdc: number): number {
+  const shield = work.src.shield;
+  if (shield?.form !== "wires" || !(circuit.neutralFraction > 0) || !(rdc > 0) || !(work.currentA > 0)) return 0;
+  const phases = circuit.phaseIds
+    .map((id) => prep.conductors.get(id))
+    .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.shield?.form === "wires");
+  if (phases.length === 0) return 0;
+  const mean = phases.reduce((sum, other) => sum + other.currentA, 0) / phases.length;
+  const inThisShield = (circuit.neutralFraction * mean) / phases.length;
+  const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
+  return (inThisShield * inThisShield * rs) / (work.currentA * work.currentA * rdc);
+}
+
+interface ShieldLoss {
+  rdcOhmPerFt: number;
+  racOhmPerFt: number;
+  ycs: number;
+  ycp: number;
+  yc: number;
+  ysc: number;
+  yscClosed: number;
+  b8Geometry: string;
+  geometricFactorG: number;
+  yse: number;
+  ys: number;
+  ri: number;
+  rj: number;
+  wCond: number;
+  wShield: number;
+  shieldC: number;
+  proximityApproximate: boolean;
+  xm: ReturnType<typeof shieldMutualReactance> | null;
+  bonding: BondingMode;
+  geometryNote: string | null;
+  geometryApproximate: boolean;
+  /** Ohm per foot at the shield temperature. Null when circulating and eddy loss are omitted. */
+  shieldResistanceOhmPerFt: number | null;
+}
+
+/**
+ * Shield loss for one conductor, plus the conductor loss it is measured against.
+ * matrixYsc is the circulating fraction from a bond group when this cable is in one.
+ */
+function shieldLoss(
+  prep: Prepared,
+  work: WorkConductor,
+  matrixYsc: number | undefined,
+  ignoreShield: boolean,
+): ShieldLoss {
+  const circuit = prep.circuits.get(work.src.circuitId)!;
+  const conduit = prep.conduits.get(work.src.conduitId)!;
+  const rdc = scaleResistance(work.rdc20OhmPerFt, work.alpha, 20, work.tempC);
+  const rdcM = rdc / M_PER_FT;
+  const ycs = skinFactor(rdcM, work.src.ks, prep.frequency);
+  const spacing = proximitySpacing(prep, work, circuit);
+  const ycp = spacing.spacingIn > 0
+    ? proximityFactor(rdcM, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+    : 0;
+  const yc = ycs + ycp;
+  const rac = rdc * (1 + yc);
+  const threeC = circuit.src.construction === "3/C";
+  const geometricFactorG = work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
+  const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
+  const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
+  const wCond = work.currentA * work.currentA * rac;
+  const shieldC = work.tempC - wCond * ri;
+  let ysc = 0;
+  let yscClosed = 0;
+  let b8Geometry = circuit.src.arrangement;
+  let yse = 0;
+  let xm: ReturnType<typeof shieldMutualReactance> | null = null;
+  let geometryApproximate = spacing.approximate;
+  let geometryNote: string | null = spacing.note;
+  let shieldResistanceOhmPerFt: number | null = null;
+  const bonding = circuit.src.bonding;
+  if (!ignoreShield && work.src.shield && bonding !== "none") {
+    const shield = work.src.shield;
+    const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
+    shieldResistanceOhmPerFt = rs;
+    const xmGeom = xmGeometry(prep, circuit);
+    xm = shieldMutualReactance({
+      geometry: xmGeom.geometry,
+      spacingIn: xmGeom.spacingIn,
+      shieldMeanDiameterIn: shield.meanDiameterM * IN_PER_M,
+      conduitInsideDiameterIn: conduit.idIn,
+      frequencyHz: prep.frequency,
+    });
+    geometryApproximate = geometryApproximate || xmGeom.approximate || xm.fellBack;
+    b8Geometry = xmGeom.geometry;
+    geometryNote = [geometryNote, xmGeom.note, xm.note].filter(Boolean).join(" ") || null;
+    const yscSolid = circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
+    yscClosed = bonding === "cross-bonded" ? (circuit.src.minorSectionImbalance ?? 0) * yscSolid : bonding === "both-ends" ? yscSolid : 0;
+    if (matrixYsc !== undefined) {
+      ysc = matrixYsc;
+      geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
+    } else ysc = yscClosed;
+    yse = eddyLossFractionExample({
+      shieldResistanceOhmPerM: rs / M_PER_FT,
+      conductorRdcOhmPerM: rdcM,
+      shieldMeanDiameterM: shield.meanDiameterM,
+      spacingM: xmGeom.spacingIn * M_PER_IN,
+      frequencyHz: prep.frequency,
+    });
+  }
+  const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
+  const ys = ysc + yse + yNeutral;
+  const wShield = work.currentA * work.currentA * rdc * ys;
+  return {
+    rdcOhmPerFt: rdc,
+    racOhmPerFt: rac,
+    ycs,
+    ycp,
+    yc,
+    ysc,
+    yscClosed,
+    b8Geometry,
+    geometricFactorG,
+    yse,
+    ys,
+    ri,
+    rj,
+    wCond,
+    wShield,
+    shieldC,
+    proximityApproximate: spacing.approximate,
+    xm,
+    bonding,
+    geometryNote,
+    geometryApproximate,
+    shieldResistanceOhmPerFt,
+  };
+}
+
+function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | null {
+  const shield = work.src.shield;
+  if (!shield || work.src.kind !== "phase") return null;
+  const circuit = prep.circuits.get(work.src.circuitId)!;
+  if (circuit.src.bonding !== "both-ends" && circuit.src.bonding !== "cross-bonded") return null;
+  const loss = shieldLoss(prep, work, undefined, false);
+  const rs = loss.shieldResistanceOhmPerFt;
+  if (rs == null) return null;
+  const place = laidCentre(prep, work);
+  return {
+    id: work.src.id,
+    xIn: place.xIn,
+    yIn: place.yIn,
+    currentA: work.currentA,
+    phaseDeg: phaseAngleDeg(work.src.phase),
+    shieldResistanceMicroOhmPerFt: rs * 1e6,
+    shieldMeanDiameterIn: shield.meanDiameterM * IN_PER_M,
+    conductorRdcMicroOhmPerFt: loss.rdcOhmPerFt * 1e6,
+  };
+}
+
+function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<string, number> {
+  const out = new Map<string, number>();
+  if (ignoreShield) return out;
+  const both: SheathCableInput[] = [];
+  const cross = new Map<string, SheathCableInput[]>();
+  for (const id of prep.order) {
+    const work = prep.conductors.get(id)!;
+    const input = sheathInput(prep, work);
+    if (!input) continue;
+    const bonding = prep.circuits.get(work.src.circuitId)!.src.bonding;
+    if (bonding === "both-ends") both.push(input);
+    else if (bonding === "cross-bonded") {
+      const list = cross.get(work.src.circuitId) ?? [];
+      list.push(input);
+      cross.set(work.src.circuitId, list);
+    }
+  }
+  if (both.length >= 2) {
+    for (const row of solveSheathCurrents(both, prep.frequency)) out.set(row.id, row.ysc);
+  }
+  for (const [circuitId, group] of cross) {
+    const imbalance = prep.circuits.get(circuitId)?.src.minorSectionImbalance ?? 0;
+    if (group.length >= 2 && imbalance > 0) {
+      for (const row of solveSheathCurrents(group, prep.frequency)) out.set(row.id, imbalance * row.ysc);
+    }
+  }
+  return out;
+}
+
+export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> {
+  syncNeutralCurrents(prep);
+  const matrixYsc = circulatingFromMatrix(prep, ignoreShield);
+  const out = new Map<string, Snapshot>();
+  for (const id of prep.order) {
+    const work = prep.conductors.get(id)!;
+    const circuit = prep.circuits.get(work.src.circuitId)!;
+    const conduit = prep.conduits.get(work.src.conduitId)!;
+    const loss = shieldLoss(prep, work, matrixYsc.has(id) ? matrixYsc.get(id) : undefined, ignoreShield);
+    const yp = pipeLossYp(prep, conduit);
+    const wPipe = work.currentA * work.currentA * loss.rdcOhmPerFt * yp;
+    const wDielectric = circuit.dielectricWPerFt;
+    out.set(id, {
+      rdcOhmPerFt: loss.rdcOhmPerFt,
+      racOhmPerFt: loss.racOhmPerFt,
+      ycs: loss.ycs,
+      ycp: loss.ycp,
+      yc: loss.yc,
+      ysc: loss.ysc,
+      yscClosed: loss.yscClosed,
+      b8Geometry: loss.b8Geometry,
+      geometricFactorG: loss.geometricFactorG,
+      yse: loss.yse,
+      ys: loss.ys,
+      yp,
+      ri: loss.ri,
+      rj: loss.rj,
+      wCond: loss.wCond,
+      wShield: loss.wShield,
+      wPipe,
+      wDielectric,
+      shieldC: loss.shieldC,
+      surfaceC: work.tempC - loss.wCond * loss.ri - (loss.wCond + loss.wShield) * loss.rj,
+      proximityApproximate: loss.proximityApproximate,
+      xm: loss.xm,
+      bonding: loss.bonding,
+      geometryNote: loss.geometryNote,
+      geometryApproximate: loss.geometryApproximate,
+    });
+  }
+  applyOuterCableSurface(prep, out);
+  return out;
+}
+
+/**
+ * The per-core jacket is not the outside of a 3/C cable. The air-gap mean
+ * uses the overall surface: core surface minus the cable's total loss times
+ * the filler and overall-jacket resistances.
+ */
+function applyOuterCableSurface(prep: Prepared, snap: Map<string, Snapshot>): void {
+  for (const conduit of prep.conduits.values()) {
+    const beyond = conduit.rFillerPerTotal + conduit.rJacketPerTotal;
+    if (!(beyond > 0)) continue;
+    let totalWPerFt = 0;
+    const ids: string[] = [];
+    for (const id of conduit.heatIds) {
+      const row = snap.get(id);
+      if (!row) continue;
+      totalWPerFt += row.wCond + row.wShield + row.wDielectric;
+      ids.push(id);
+    }
+    const drop = totalWPerFt * beyond;
+    for (const id of ids) {
+      const row = snap.get(id)!;
+      row.surfaceC -= drop;
+    }
+  }
+}
