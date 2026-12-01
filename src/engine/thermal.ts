@@ -46,6 +46,16 @@ export const GAP_METALLIC: GapCoefficients = {
 };
 
 /**
+ * Default thermal resistivity of the filler in a round 3/C cable.
+ * The engine stores K·m/W. The cylindrical formula takes °C·cm/W, and
+ * 1 K·m/W = 100 °C·cm/W, so 10 K·m/W is 1000 °C·cm/W in that formula.
+ */
+export const DEFAULT_FILLER_RHO: { kmPerW: number; source: string } = {
+  kmPerW: 10,
+  source: "Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity)",
+};
+
+/**
  * Multiplier from one cable's outside diameter to the diameter of the
  * circle around a touching group. Counts above 4 keep the 4-cable factor
  * (smaller circle, higher gap resistance, conservative) and are flagged.
