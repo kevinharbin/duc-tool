@@ -8,6 +8,17 @@
 
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { NormalizedBank } from "../engine/types.ts";
+import {
+  isProvenanceTag,
+  loadDocument,
+  saveDocument,
+  setInput,
+  type LibraryRef,
+  type ProjectDocument,
+  type ProvenanceEntry,
+  type ProvenanceTag,
+  type RevisionEntry,
+} from "../schema/document.ts";
 import { parseProject, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import type { Issue } from "../engine/types.ts";
 
@@ -16,6 +27,10 @@ export interface CommandRequest {
   project?: unknown;
   bankId?: string;
   dryRun?: boolean;
+  /** document.set: path such as banks[0].earthRho */
+  path?: string;
+  value?: unknown;
+  provenance?: string;
 }
 
 export interface CommandResponse {
@@ -32,21 +47,30 @@ export interface CommandResponse {
   result?: BankSolveReport;
   method?: string;
   verified?: boolean;
+  saved?: unknown;
+  provenance?: ProvenanceEntry[];
+  revisionLog?: RevisionEntry[];
+  libraryRefs?: LibraryRef[];
+  changes?: { field: string; oldValue: unknown; newValue: unknown }[];
 }
 
 export interface Session {
   revisionId: number;
   parsed: ParseResult | null;
+  document: ProjectDocument | null;
 }
 
 export function createSession(): Session {
-  return { revisionId: 0, parsed: null };
+  return { revisionId: 0, parsed: null, document: null };
 }
 
 export function executeCommand(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   if (command === "project.open") {
+    const document = loadDocument(request.project);
     const parsed = parseProject(request.project);
+    parsed.warnings = [...document.warnings, ...parsed.warnings];
+    session.document = document;
     session.parsed = parsed;
     session.revisionId += 1;
     return {
@@ -59,6 +83,40 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       assumptions: parsed.assumptions,
       project: parsed.project,
       banks: parsed.banks.map(summary),
+      provenance: document.provenance,
+      revisionLog: document.revisionLog,
+      libraryRefs: document.libraryRefs,
+    };
+  }
+  if (command === "project.save") {
+    if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+    return {
+      ...base(session, command, true, session.parsed?.errors ?? [], session.parsed?.warnings ?? session.document.warnings),
+      saved: saveDocument(session.document),
+      project: session.parsed?.project,
+      provenance: session.document.provenance,
+      revisionLog: session.document.revisionLog,
+      libraryRefs: session.document.libraryRefs,
+    };
+  }
+  if (command === "document.set") {
+    if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+    const tag = request.provenance == null ? "user" : request.provenance;
+    if (!isProvenanceTag(tag)) {
+      return base(session, command, false, [{ code: "PROVENANCE", message: "provenance must be library, user, import, default, or [N#]." }]);
+    }
+    const result = setInput(session.document, request.path ?? "", request.value, tag as ProvenanceTag);
+    if (!result.ok) return base(session, command, false, [{ code: result.code, message: result.message }]);
+    const parsed = reparse(session);
+    return {
+      ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
+      assumptions: parsed.assumptions,
+      project: parsed.project,
+      banks: parsed.banks.map(summary),
+      provenance: session.document.provenance,
+      revisionLog: session.document.revisionLog,
+      libraryRefs: session.document.libraryRefs,
+      changes: [{ field: request.path ?? "", oldValue: result.oldValue, newValue: request.value }],
     };
   }
   if (!session.parsed) {
@@ -112,8 +170,17 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.open, bank.list, bank.get, validate, calc.run.`,
+    message: `Command '${command}' is not in this build. Implemented: project.open, project.save, document.set, bank.list, bank.get, validate, calc.run.`,
   }]);
+}
+
+function reparse(session: Session): ParseResult {
+  const parsed = parseProject(session.document?.raw);
+  const warnings = [...(session.document?.warnings ?? []), ...parsed.warnings];
+  parsed.warnings = warnings;
+  session.parsed = parsed;
+  session.revisionId += 1;
+  return parsed;
 }
 
 function findBank(session: Session, bankId: string | undefined): NormalizedBank | null {
