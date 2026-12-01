@@ -3,12 +3,17 @@
  * `.dbank.json` parser. Schema version 1.
  * Bare numbers use the project unit system. Strings may carry an explicit unit.
  * Nothing thermal is invented: missing earth resistivity, concrete resistivity,
- * ambient temperature, or cable build-up is an error.
+ * ambient temperature, or cable build-up is an error. A magnetic steel conduit
+ * with no wallRho uses 0.020 K·m/W (engineer direction, issue #8, 2026-12-01).
  *
  * Core spec sections 3 and 8.
  */
 
 import { defaultAlpha } from "../engine/electrical.ts";
+import {
+  STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
+  STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
+} from "../engine/thermal.ts";
 import type {
   Arrangement,
   BondingMode,
@@ -226,7 +231,7 @@ function parseBank(
     errors.push({ code: "CONDUITS", message: "A bank needs at least one conduit.", path: `${path}.conduits` });
   }
   conduitRaw.forEach((item, i) => {
-    const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, errors, warnings);
+    const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, errors, warnings, assumptions);
     if (parsed) conduits.push(parsed);
   });
 
@@ -264,6 +269,7 @@ function parseConduit(
   installation: Installation,
   errors: Issue[],
   warnings: Issue[],
+  assumptions: string[],
 ): NormalizedConduit | null {
   if (!isRecord(raw)) {
     errors.push({ code: "CONDUIT", message: "Conduit must be an object.", path });
@@ -279,7 +285,6 @@ function parseConduit(
   const outerExplicit = raw.outerDiameter == null ? null : requiredLength(raw.outerDiameter, `${path}.outerDiameter`, units, LENGTH_SECTION, errors);
   const outer = outerExplicit ?? (inner != null && wall != null ? inner + 2 * wall : null);
   if (outer == null) errors.push({ code: "CONDUIT_OD", message: "Conduit needs outerDiameter or wallThickness.", path });
-  const wallRho = requiredQuantity(raw.wallRho ?? raw.wallThermalResistivity, `${path}.wallRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.wallRho`));
   // A missing metallic flag is treated as metallic [N29].
   const metallic = raw.metallic == null ? true : Boolean(raw.metallic);
   const magnetic = raw.magnetic == null ? metallic : Boolean(raw.magnetic);
@@ -289,6 +294,16 @@ function parseConduit(
       message: `Conduit ${id || path} has no metallic flag. It is treated as metallic [N29].`,
       path,
     });
+  }
+  const suppliedRho = raw.wallRho ?? raw.wallThermalResistivity;
+  let wallRho: number | null;
+  if (suppliedRho == null && magnetic) {
+    wallRho = STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W;
+    assumptions.push(
+      `Conduit ${id || path}: wallRho omitted on magnetic steel. 0.020 K·m/W (2.0 °C·cm/W) is used. ${STEEL_WALL_THERMAL_RESISTIVITY_SOURCE}.`,
+    );
+  } else {
+    wallRho = requiredQuantity(suppliedRho, `${path}.wallRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.wallRho`));
   }
   let ductMedium: DuctMedium = "nonmetallic-in-concrete";
   if (raw.ductMedium === "metallic" || raw.ductMedium === "nonmetallic-in-air" || raw.ductMedium === "nonmetallic-in-concrete") {

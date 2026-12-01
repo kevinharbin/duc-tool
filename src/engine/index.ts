@@ -31,6 +31,9 @@ export {
 export {
   cylindricalResistance,
   ductWallPerTotalWatt,
+  steelDuctWallPerTotalWatt,
+  STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
+  STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   gapResistancePerTotalWatt,
   earthResistancePerTotalWatt,
   mutualResistancePerTotalWatt,

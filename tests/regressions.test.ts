@@ -9,9 +9,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { besselArgument, besselLossFraction } from "../src/engine/electrical.ts";
-import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M } from "../src/engine/pipe.ts";
+import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "../src/engine/pipe.ts";
 import { solveBank } from "../src/engine/solve.ts";
-import { cylindricalResistance, TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR } from "../src/engine/thermal.ts";
+import {
+  cylindricalResistance,
+  ductWallPerTotalWatt,
+  STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
+  STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
+  TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR,
+} from "../src/engine/thermal.ts";
 import { asMicroOhmPerFt, ohmPerFtToMicroOhmPerFt } from "../src/engine/units.ts";
 import { circulatingLossFraction } from "../src/engine/shield.ts";
 import { parseProject } from "../src/schema/parse.ts";
@@ -282,9 +288,96 @@ describe("steel conduit pipe loss", () => {
       }],
     }));
     expect(parsed.warnings.some((w) => w.code === "YP_OMITTED")).toBe(false);
-    const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    const report = solveBank(parsed.banks[0]!, { b8Comparison: false });
+    const normal = report.normal!;
     expect(normal.final).toBe(true);
     expect(normal.conductors[0]!.yp).toBeCloseTo(hand, 4);
+    expect(STEEL_RESISTIVITY_OHM_M).toBe(1.7e-7);
+    expect(STEEL_RESISTIVITY_SOURCE).toBe("Engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01");
+    expect(report.assumptions.join(" ")).toContain(STEEL_RESISTIVITY_SOURCE);
+    const ypFlag = normal.exampleData.find((flag) => flag.quantity === "yp");
+    expect(ypFlag?.label).toBe("EXAMPLE DATA");
+    expect(ypFlag?.reason).toContain("The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.");
+    expect(ypFlag?.reason).toContain(STEEL_RESISTIVITY_SOURCE);
+    expect(ypFlag?.reason).not.toContain("no worked case");
+  });
+});
+
+describe("RGS steel wall thermal resistance", () => {
+  const doIn = 4.5;
+  const diIn = 4.05;
+  const wallIn = 0.225;
+
+  function steelBank(conduitExtra: Record<string, unknown> = {}) {
+    return project({
+      method: "neher-mcgrath",
+      solveMode: "B",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{
+        id: "D1",
+        x: "8 in",
+        y: "8 in",
+        innerDiameter: `${diIn} in`,
+        wallThickness: `${wallIn} in`,
+        metallic: true,
+        magnetic: true,
+        ...conduitExtra,
+      }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        loadFactor: 1,
+        phases: 3,
+        arrangement: "equilateral",
+        bonding: "none",
+        cable: cable({ tempEmergC: 90, tempEmergSource: "user" }),
+      }],
+    });
+  }
+
+  it("defaults an omitted wallRho to 0.020 K·m/W and uses the cylindrical wall", () => {
+    expect(STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W).toBe(0.02);
+    expect(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE).toBe("Engineer direction, Kevin Harbin, issue #8, 2026-12-01");
+    const parsed = parseProject(steelBank());
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    expect(parsed.banks[0]!.conduits[0]!.wallRhoKmPerW).toBe(0.02);
+    expect(parsed.assumptions.join(" ")).toContain(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE);
+
+    const report = solveBank(parsed.banks[0]!, { b8Comparison: false });
+    const normal = report.normal!;
+    expect(normal.final).toBe(true);
+    const phase = normal.conductors.find((c) => c.kind === "phase")!;
+    const perTotal = cylindricalResistance(2, doIn, diIn);
+    expect(phase.thermal.rductTotal.thermalOhmFoot).toBeCloseTo(perTotal, 8);
+    expect(phase.thermal.rd.thermalOhmFoot).toBeCloseTo(3 * perTotal, 8);
+    expect(phase.thermal.rductTotal.kelvinMeterPerWatt).toBeCloseTo(perTotal * 0.3048, 8);
+    expect(report.assumptions.join(" ")).toContain("T = (ρ_th / 2π) · ln(Do/Di)");
+    expect(phase.currentA).toBeCloseTo(464.16145, 4);
+  });
+
+  it("keeps a supplied wallRho and still uses the cylindrical steel wall", () => {
+    const parsed = parseProject(steelBank({ wallRho: "400 Ccm/W" }));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.banks[0]!.conduits[0]!.wallRhoKmPerW).toBeCloseTo(4, 8);
+    expect(parsed.assumptions.join(" ")).not.toContain(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE);
+    const phase = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!.conductors.find((c) => c.kind === "phase")!;
+    const perTotal = cylindricalResistance(400, doIn, diIn);
+    expect(phase.thermal.rductTotal.thermalOhmFoot).toBeCloseTo(perTotal, 8);
+    expect(phase.thermal.rductTotal.thermalOhmFoot).not.toBeCloseTo(ductWallPerTotalWatt(400, wallIn, doIn), 6);
+  });
+
+  it("still requires wallRho when the conduit is not magnetic steel", () => {
+    for (const flags of [
+      { metallic: false, magnetic: false },
+      { metallic: true, magnetic: false },
+    ]) {
+      const parsed = parseProject(steelBank(flags));
+      expect(parsed.ok, JSON.stringify(flags)).toBe(false);
+      expect(parsed.errors.some((e) => e.path?.endsWith("wallRho"))).toBe(true);
+    }
   });
 });
 

@@ -12,6 +12,7 @@
  */
 
 import type { ThermalField } from "./heat.ts";
+import { STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
 import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxResult } from "./relax.ts";
 import {
@@ -484,7 +485,7 @@ function finish(
         quantity: "yp",
         where: pipe.src.id,
         label: "EXAMPLE DATA",
-        reason: "Default steel-wall resistivity 1.7×10⁻⁷ Ω·m has no worked case in this build. The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.",
+        reason: `Wall electrical resistivity 1.7×10⁻⁷ Ω·m is ${STEEL_RESISTIVITY_SOURCE}. The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.`,
       });
     }
     let b8: B8Report | null = null;
