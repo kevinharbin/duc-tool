@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Built-in cable row. Field names match data/cables/SCHEMA.md.
+ * Standards are cited by name in the data files; this type copies none of their text.
+ */
+
+export interface CableSourceNote {
+  vendor_data?: boolean;
+  cross_sheet?: boolean;
+  kind?: string;
+}
+
+export interface CableRow {
+  id: string;
+  family?: string;
+  source_kind?: string;
+  vendor?: string | null;
+  product_line?: string | null;
+  spec_number?: string | null;
+  catalog_number?: string | null;
+  page?: number | null;
+  revision_date?: string | null;
+  revision_id?: string | null;
+  voltage_rating?: string | null;
+  insulation_level_pct?: number | string | null;
+  cores?: number | null;
+  cond_material?: string | null;
+  cond_size?: string | null;
+  cond_strands?: number | string | null;
+  cond_od_in?: number | null;
+  overall_od_in?: number | null;
+  ground_size?: string | null;
+  jacket_material?: string | null;
+  rdc_25C_ohm_kft?: number | null;
+  temp_normal_C?: number | null;
+  flags?: string[];
+  /** Placeholder rows. Real vendor rows leave this unset. */
+  exampleData?: boolean;
+  rdc_source?: CableSourceNote | null;
+  cond_od_source?: CableSourceNote | null;
+  ins_od_source?: CableSourceNote | null;
+}
+
+export type RowLabel = "vendor" | "EXAMPLE DATA" | "Generic";

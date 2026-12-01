@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * In-memory project document. Core spec sections 3 and 8.
+ * The document is the source of truth. `.dbank.json` loads and saves it
+ * without dropping fields. The solver's normalised bank is derived by the
+ * existing parser; this module does not change the engine.
+ *
+ * Provenance tags: library, user, import, default, or [N#].
+ * There is no plus/minus input. A plus/minus key stays an unknown field
+ * on load (kept, and listed) and is refused by setInput.
+ */
+
+import { parseProject } from "./parse.ts";
+import type { Issue, NormalizedBank } from "../engine/types.ts";
+
+export type ProvenanceTag = "library" | "user" | "import" | "default" | `[N${number}]`;
+
+export interface ProvenanceEntry {
+  path: string;
+  tag: ProvenanceTag;
+  fromFile: boolean;
+}
+
+export interface RevisionEntry {
+  id: string;
+  author: string;
+  summary: string;
+  reviewStatus: string | null;
+  at: string | null;
+}
+
+export interface LibraryRef {
+  path: string;
+  id: string;
+}
+
+export interface ProjectDocument {
+  raw: unknown;
+  warnings: Issue[];
+  provenance: ProvenanceEntry[];
+  revisionLog: RevisionEntry[];
+  libraryRefs: LibraryRef[];
+  provenanceOverrides: Record<string, ProvenanceTag>;
+}
+
+export type SetInputResult =
+  | { ok: true; oldValue: unknown }
+  | { ok: false; code: "PLUS_MINUS" | "PATH" | "ROOT"; message: string };
+
+type Field = {
+  input?: boolean;
+  defaultTag?: ProvenanceTag;
+  object?: Schema;
+  array?: Schema | "opaque";
+};
+
+type Schema = Record<string, Field>;
+
+const LIBRARY_KEYS = new Set(["libraryId", "libraryRef", "typeId"]);
+
+const PLUS_MINUS_KEY = /plusMinus|plus_minus|uncertaintyBand|uncertainty|±/i;
+
+const SHIELD: Schema = {
+  form: { input: true },
+  thickness: { input: true },
+  wireSize: { input: true },
+  wireDiameter: { input: true },
+  meanDiameter: { input: true },
+  rdc20: { input: true },
+  alphaPerC: { input: true },
+  provenance: {},
+};
+
+const CABLE: Schema = {
+  material: { input: true, defaultTag: "default" },
+  sizeKcmil: { input: true },
+  layFactor: { input: true, defaultTag: "default" },
+  ks: { input: true, defaultTag: "default" },
+  kp: { input: true, defaultTag: "default" },
+  alphaPerC: { input: true, defaultTag: "default" },
+  rdc20: { input: true },
+  conductorDiameter: { input: true },
+  insulationOuterDiameter: { input: true },
+  insulationThickness: { input: true },
+  jacketThickness: { input: true, defaultTag: "default" },
+  jacketOuterDiameter: { input: true },
+  insulationRho: { input: true },
+  jacketRho: { input: true },
+  tempNormalC: { input: true },
+  tempEmergC: { input: true },
+  tempEmergSource: { input: true },
+  dielectricLoss: { input: true },
+  wd: { input: true },
+  libraryId: { input: true },
+  libraryRef: { input: true },
+  typeId: { input: true },
+  shield: { object: SHIELD },
+  metallicLayer: { object: SHIELD },
+  comment: { input: true },
+  provenance: {},
+};
+
+const PLACEMENT: Schema = {
+  kind: { input: true },
+  phase: { input: true },
+  conduitId: { input: true },
+  depth: { input: true },
+  x: { input: true },
+  y: { input: true },
+  provenance: {},
+};
+
+const NEUTRAL: Schema = {
+  currentCarrying: { input: true },
+  currentFraction: { input: true },
+  conduitId: { input: true },
+  size: { input: true },
+  material: { input: true },
+  provenance: {},
+};
+
+const BURIAL: Schema = {
+  depth: { input: true },
+  x: { input: true },
+  y: { input: true },
+  provenance: {},
+};
+
+const GROUND: Schema = {
+  count: { input: true },
+  size: { input: true },
+  material: { input: true },
+  bare: { input: true },
+  insulated: { input: true },
+  comment: { input: true },
+  provenance: {},
+};
+
+const CIRCUIT: Schema = {
+  id: { input: true },
+  conduitId: { input: true },
+  role: { input: true, defaultTag: "default" },
+  currentA: { input: true },
+  current: { input: true },
+  temperatureC: { input: true },
+  loadFactor: { input: true, defaultTag: "default" },
+  lossFactor: { input: true },
+  mu: { input: true },
+  share: { input: true, defaultTag: "default" },
+  bonding: { input: true, defaultTag: "default" },
+  runLength: { input: true },
+  minorSectionImbalance: { input: true },
+  arrangement: { input: true, defaultTag: "default" },
+  phaseSpacing: { input: true },
+  construction: { input: true, defaultTag: "default" },
+  overallDiameter: { input: true },
+  phases: { input: true, defaultTag: "default" },
+  dielectricLoss: { input: true },
+  comment: { input: true },
+  cable: { object: CABLE },
+  placements: { array: PLACEMENT },
+  neutral: { object: NEUTRAL },
+  burial: { object: BURIAL },
+  grounds: { array: GROUND },
+  depth: { input: true },
+  x: { input: true },
+  y: { input: true },
+  provenance: {},
+};
+
+const CONDUIT: Schema = {
+  id: { input: true },
+  x: { input: true },
+  y: { input: true, defaultTag: "default" },
+  depth: { input: true },
+  innerDiameter: { input: true },
+  idIn: { input: true },
+  wallThickness: { input: true },
+  outerDiameter: { input: true },
+  wallRho: { input: true },
+  wallThermalResistivity: { input: true },
+  metallic: { input: true, defaultTag: "[N29]" },
+  magnetic: { input: true, defaultTag: "default" },
+  ductMedium: { input: true },
+  pipeLossFactor: { input: true },
+  comment: { input: true },
+  grounds: { array: GROUND },
+  provenance: {},
+};
+
+const ENVELOPE: Schema = {
+  width: { input: true },
+  height: { input: true },
+  topDepth: { input: true },
+  provenance: {},
+};
+
+const DIFFUSIVITY: Schema = {
+  mode: { input: true, defaultTag: "default" },
+  alphaIn2PerHour: { input: true },
+  provenance: {},
+};
+
+const BANK: Schema = {
+  id: { input: true },
+  name: { input: true },
+  method: { input: true, defaultTag: "default" },
+  solveMode: { input: true, defaultTag: "default" },
+  frequencyHz: { input: true, defaultTag: "default" },
+  ambientEarthC: { input: true },
+  ambientC: { input: true },
+  earthRho: { input: true },
+  earthRhoKmPerW: { input: true },
+  concreteRho: { input: true },
+  concreteRhoKmPerW: { input: true },
+  earthRhoSource: { input: true },
+  concreteRhoSource: { input: true },
+  ambientSource: { input: true },
+  dryOut: { input: true },
+  installation: { input: true, defaultTag: "default" },
+  layoutMode: { input: true },
+  envelope: { object: ENVELOPE },
+  diffusivity: { object: DIFFUSIVITY },
+  conduits: { array: CONDUIT },
+  circuits: { array: CIRCUIT },
+  comment: { input: true },
+  reinforced: { array: "opaque" },
+  bareGrounds: { array: "opaque" },
+  warningTape: { array: "opaque" },
+  drawingNotes: { array: "opaque" },
+  spacer: { array: "opaque" },
+  provenance: {},
+};
+
+const REVISION: Schema = {
+  id: { input: true },
+  author: { input: true },
+  summary: { input: true },
+  reviewStatus: { input: true },
+  at: { input: true },
+  provenance: {},
+};
+
+const PROJECT: Schema = {
+  name: { input: true },
+  number: { input: true },
+  engineer: { input: true },
+  units: { input: true, defaultTag: "default" },
+  codeEdition: { input: true, defaultTag: "default" },
+  revisionLog: { array: REVISION },
+  provenance: {},
+};
+
+const ROOT: Schema = {
+  fileType: {},
+  schemaVersion: {},
+  project: { object: PROJECT },
+  banks: { array: BANK },
+  bank: { object: BANK },
+};
+
+export function isProvenanceTag(value: string): value is ProvenanceTag {
+  return value === "library" || value === "user" || value === "import" || value === "default" || /^\[N\d+\]$/.test(value);
+}
+
+export function isPlusMinusPath(path: string): boolean {
+  return path.split(".").some((part) => PLUS_MINUS_KEY.test(part.replace(/\[\d+\]/g, "")));
+}
+
+export function loadDocument(input: unknown): ProjectDocument {
+  const doc: ProjectDocument = {
+    raw: structuredClone(input),
+    warnings: [],
+    provenance: [],
+    revisionLog: [],
+    libraryRefs: [],
+    provenanceOverrides: {},
+  };
+  refresh(doc);
+  return doc;
+}
+
+export function saveDocument(doc: ProjectDocument): unknown {
+  return structuredClone(doc.raw);
+}
+
+export function refresh(doc: ProjectDocument): void {
+  const warnings: Issue[] = [];
+  const provenance: ProvenanceEntry[] = [];
+  const libraryRefs: LibraryRef[] = [];
+  collectUnknown(doc.raw, ROOT, "", warnings);
+  collectProvenance(doc.raw, ROOT, "", provenance, libraryRefs);
+  noteMissingDiffusivity(doc.raw, provenance);
+  noteEmergencySource(doc.raw, provenance);
+  for (const [path, tag] of Object.entries(doc.provenanceOverrides)) {
+    const existing = provenance.find((entry) => entry.path === path);
+    if (existing) existing.tag = tag;
+  }
+  doc.warnings = warnings;
+  doc.provenance = provenance;
+  doc.libraryRefs = libraryRefs;
+  doc.revisionLog = readRevisionLog(doc.raw, warnings);
+}
+
+export function provenanceAt(doc: ProjectDocument, path: string): ProvenanceTag | undefined {
+  return doc.provenance.find((entry) => entry.path === path)?.tag;
+}
+
+export function setInput(doc: ProjectDocument, path: string, value: unknown, tag: ProvenanceTag = "user"): SetInputResult {
+  if (parsePath(path).length === 0) return { ok: false, code: "PATH", message: "A document path is required." };
+  if (isPlusMinusPath(path)) {
+    return {
+      ok: false,
+      code: "PLUS_MINUS",
+      message: "The document takes definite numbers only. Plus/minus inputs are not part of the model.",
+    };
+  }
+  if (!isRecord(doc.raw)) return { ok: false, code: "ROOT", message: "The project document is not an object." };
+  const oldValue = writePath(doc.raw, path, value);
+  doc.provenanceOverrides[path] = tag;
+  refresh(doc);
+  return { ok: true, oldValue };
+}
+
+/** Normalised banks derived from the document. Same parser, same results. */
+export function normalizedBanks(doc: ProjectDocument): NormalizedBank[] {
+  return parseProject(doc.raw).banks;
+}
+
+export function normalizeKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => normalizeKeyOrder(item));
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) out[key] = normalizeKeyOrder(value[key]);
+  return out;
+}
+
+function noteMissingDiffusivity(raw: unknown, provenance: ProvenanceEntry[]): void {
+  if (!isRecord(raw)) return;
+  const banks = Array.isArray(raw.banks) ? raw.banks : isRecord(raw.bank) ? [raw.bank] : [];
+  const prefix = Array.isArray(raw.banks) ? "banks" : isRecord(raw.bank) ? "bank" : "";
+  if (!prefix) return;
+  if (!isRecord(raw.project)) {
+    for (const path of ["project.units", "project.codeEdition"]) {
+      if (!provenance.some((entry) => entry.path === path)) provenance.push({ path, tag: "default", fromFile: false });
+    }
+  }
+  banks.forEach((bank, index) => {
+    if (!isRecord(bank) || isRecord(bank.diffusivity)) return;
+    const path = prefix === "banks" ? `banks[${index}].diffusivity.mode` : "bank.diffusivity.mode";
+    if (!provenance.some((entry) => entry.path === path)) provenance.push({ path, tag: "default", fromFile: false });
+  });
+}
+
+function noteEmergencySource(raw: unknown, provenance: ProvenanceEntry[]): void {
+  if (!isRecord(raw)) return;
+  const banks = Array.isArray(raw.banks) ? raw.banks : [];
+  banks.forEach((bank, bankIndex) => {
+    if (!isRecord(bank) || !Array.isArray(bank.circuits)) return;
+    bank.circuits.forEach((circuit, circuitIndex) => {
+      if (!isRecord(circuit) || !isRecord(circuit.cable)) return;
+      const cable = circuit.cable;
+      if (cable.tempEmergC == null || Object.prototype.hasOwnProperty.call(cable, "tempEmergSource")) return;
+      provenance.push({
+        path: `banks[${bankIndex}].circuits[${circuitIndex}].cable.tempEmergSource`,
+        tag: "default",
+        fromFile: false,
+      });
+    });
+  });
+}
+
+function readRevisionLog(raw: unknown, warnings: Issue[]): RevisionEntry[] {
+  if (!isRecord(raw) || !isRecord(raw.project) || !Array.isArray(raw.project.revisionLog)) return [];
+  const entries: RevisionEntry[] = [];
+  raw.project.revisionLog.forEach((item, index) => {
+    const path = `project.revisionLog[${index}]`;
+    if (!isRecord(item)) {
+      warnings.push({ code: "REVISION", message: "Revision log entry is not an object.", path });
+      return;
+    }
+    entries.push({
+      id: typeof item.id === "string" ? item.id : String(index + 1),
+      author: typeof item.author === "string" ? item.author : "",
+      summary: typeof item.summary === "string" ? item.summary : "",
+      reviewStatus: typeof item.reviewStatus === "string" ? item.reviewStatus : null,
+      at: typeof item.at === "string" ? item.at : null,
+    });
+  });
+  return entries;
+}
+
+function collectUnknown(value: unknown, schema: Schema, path: string, warnings: Issue[]): void {
+  if (!isRecord(value)) return;
+  for (const key of Object.keys(value)) {
+    const field = schema[key];
+    const childPath = path ? `${path}.${key}` : key;
+    if (!field) {
+      warnings.push({ code: "UNKNOWN_FIELD", message: `Unknown field kept at ${childPath}.`, path: childPath });
+      continue;
+    }
+    const child = value[key];
+    if (field.object && isRecord(child)) collectUnknown(child, field.object, childPath, warnings);
+    if (field.array && field.array !== "opaque" && Array.isArray(child)) {
+      child.forEach((item, index) => collectUnknown(item, field.array as Schema, `${childPath}[${index}]`, warnings));
+    }
+  }
+}
+
+function collectProvenance(
+  value: unknown,
+  schema: Schema,
+  path: string,
+  provenance: ProvenanceEntry[],
+  libraryRefs: LibraryRef[],
+): void {
+  const presentObject = isRecord(value);
+  const parentTag = presentObject ? objectTag(value) : null;
+  for (const [key, field] of Object.entries(schema)) {
+    const childPath = path ? `${path}.${key}` : key;
+    const present = presentObject && Object.prototype.hasOwnProperty.call(value, key);
+    if (field.input) {
+      if (present) {
+        const tag: ProvenanceTag = LIBRARY_KEYS.has(key) ? "library" : parentTag ?? "user";
+        provenance.push({ path: childPath, tag, fromFile: true });
+        if (LIBRARY_KEYS.has(key) && typeof value[key] === "string") libraryRefs.push({ path: childPath, id: value[key] });
+      } else if (field.defaultTag && presentObject) {
+        provenance.push({ path: childPath, tag: field.defaultTag, fromFile: false });
+      }
+    }
+    if (!present) continue;
+    const child = value[key];
+    if (field.object) collectProvenance(child, field.object, childPath, provenance, libraryRefs);
+    if (field.array && field.array !== "opaque" && Array.isArray(child)) {
+      child.forEach((item, index) => collectProvenance(item, field.array as Schema, `${childPath}[${index}]`, provenance, libraryRefs));
+    }
+  }
+}
+
+function objectTag(value: Record<string, unknown>): ProvenanceTag | null {
+  const tag = value.provenance;
+  return typeof tag === "string" && isProvenanceTag(tag) ? tag : null;
+}
+
+type PathPart = { key: string; index: number | null };
+
+function parsePath(path: string): PathPart[] {
+  const parts: PathPart[] = [];
+  const re = /([^[.\]]+)|\[(\d+)\]/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(path))) {
+    if (match[1]) parts.push({ key: match[1], index: null });
+    else if (match[2] && parts.length > 0) parts[parts.length - 1]!.index = Number(match[2]);
+  }
+  return parts;
+}
+
+function writePath(root: Record<string, unknown>, path: string, value: unknown): unknown {
+  const parts = parsePath(path);
+  let cursor: unknown = root;
+  for (let i = 0; i < parts.length - 1; i++) cursor = step(cursor, parts[i]!);
+  const last = parts[parts.length - 1]!;
+  if (!isRecord(cursor)) throw new Error("path does not land on an object");
+  if (last.index == null) {
+    const oldValue = cursor[last.key];
+    cursor[last.key] = value;
+    return oldValue;
+  }
+  if (!Array.isArray(cursor[last.key])) cursor[last.key] = [];
+  const list = cursor[last.key] as unknown[];
+  const oldValue = list[last.index];
+  list[last.index] = value;
+  return oldValue;
+}
+
+function step(cursor: unknown, part: PathPart): unknown {
+  if (!isRecord(cursor)) throw new Error("path does not land on an object");
+  if (part.index == null) {
+    if (!isRecord(cursor[part.key])) cursor[part.key] = {};
+    return cursor[part.key];
+  }
+  if (!Array.isArray(cursor[part.key])) cursor[part.key] = [];
+  const list = cursor[part.key] as unknown[];
+  if (!isRecord(list[part.index])) list[part.index] = {};
+  return list[part.index];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
