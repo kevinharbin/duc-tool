@@ -87,7 +87,7 @@ export function gapResistancePerTotalWatt(
   return { resistance: gap.A / denom, circumscribingIn, capped };
 }
 
-/** Duct-wall resistance per total watt. Thermal ohm-foot. Thin-wall form. */
+/** Duct-wall resistance per total watt. Thermal ohm-foot. Thin-wall form. Nonmagnetic walls. */
 export function ductWallPerTotalWatt(
   rhoCcmPerW: number,
   wallThicknessIn: number,
@@ -96,6 +96,29 @@ export function ductWallPerTotalWatt(
   const meanDiameterIn = outerDiameterIn - wallThicknessIn;
   if (!(meanDiameterIn > 0) || !(wallThicknessIn > 0)) return 0;
   return (0.0104 * rhoCcmPerW * wallThicknessIn) / meanDiameterIn;
+}
+
+/**
+ * RGS / magnetic-steel conduit wall thermal resistivity.
+ * 0.020 K·m/W = 2.0 °C·cm/W.
+ * Engineer direction, Kevin Harbin, issue #8, 2026-12-01.
+ */
+export const STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W = 0.02;
+
+/** Source for {@link STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W}. */
+export const STEEL_WALL_THERMAL_RESISTIVITY_SOURCE =
+  "Engineer direction, Kevin Harbin, issue #8, 2026-12-01";
+
+/**
+ * Magnetic-steel duct wall, per total watt. Thermal ohm-foot.
+ *
+ * T = (ρ_th / 2π) · ln(Do/Di). This engine evaluates that on the conductor
+ * path with the same rounded 0.012 · ρ · log10(Do/Di) factor as every other
+ * cylindrical layer (ρ in °C·cm/W). Reported Rd is this value times the
+ * phase count. A supplied wallRho replaces the 0.020 K·m/W default.
+ */
+export function steelDuctWallPerTotalWatt(rhoCcmPerW: number, outerIn: number, innerIn: number): number {
+  return cylindricalResistance(rhoCcmPerW, outerIn, innerIn);
 }
 
 /**

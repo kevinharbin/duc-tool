@@ -4,6 +4,7 @@
  */
 
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
+import { STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
 import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
@@ -11,6 +12,7 @@ import {
   circumscribingFactor,
   cylindricalResistance,
   diffusivityFromRho,
+  STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   directBuriedEffectiveDiameterIn,
   equivalentRadiusIn,
   fictitiousDiameterIn,
@@ -322,7 +324,12 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
 
   if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
     assumptions.push(
-      "Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). The default wall resistivity 1.7×10⁻⁷ Ω·m is EXAMPLE DATA. Set pipeLossFactor to override Yp.",
+      `Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). The default wall electrical resistivity 1.7×10⁻⁷ Ω·m is ${STEEL_RESISTIVITY_SOURCE}. Set pipeLossFactor to override Yp.`,
+    );
+  }
+  if (bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {
+    assumptions.push(
+      `A magnetic steel conduit wall uses T = (ρ_th / 2π) · ln(Do/Di), evaluated as 0.012·ρ·log10(Do/Di) thermal ohm-ft per total watt (ρ in °C·cm/W). Reported Rd is that value times the phase count. Omitted wallRho uses 0.020 K·m/W (2.0 °C·cm/W). ${STEEL_WALL_THERMAL_RESISTIVITY_SOURCE}. A supplied wallRho replaces that resistivity.`,
     );
   }
   const bothEndsShields = bank.conductors.filter((conductor) => {

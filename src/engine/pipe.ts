@@ -17,9 +17,13 @@ import { M_PER_FT, M_PER_IN } from "./units.ts";
 
 /**
  * Mild-steel electrical resistivity used for the conduit wall, Ω·m.
- * EXAMPLE DATA: no worked case in this build checks this constant.
+ * Engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01.
+ * The 1.7 and 0.8 loss multipliers are not this confirmation.
  */
 export const STEEL_RESISTIVITY_OHM_M = 1.7e-7;
+
+/** Source for {@link STEEL_RESISTIVITY_OHM_M}. The 1.7 and 0.8 multipliers are not this source. */
+export const STEEL_RESISTIVITY_SOURCE = "Engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01";
 
 export interface SteelPipeLoss {
   /** Pipe loss as a fraction of conductor I²Rdc. */

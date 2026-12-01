@@ -97,7 +97,21 @@ Duct wall, per total watt, `t` thickness and `Dod` outside diameter, inches:
 Rduct = 0.0104 · ρd · t / (Dod − t)
 ```
 
-AmpCalc's Rd is `n · Rduct`.
+AmpCalc's Rd is `n · Rduct`. Nonmagnetic walls use this thin-wall form.
+
+A magnetic steel (RGS) wall uses the cylindrical form. Per total watt:
+
+```
+T = (ρ_th / 2π) · ln(Do / Di)
+```
+
+This engine evaluates that on the conductor path with the same rounded factor as the other cylindrical layers (ρd in °C·cm/W):
+
+```
+Rduct = 0.012 · ρd · log10(Do / Di)
+```
+
+Reported Rd is `n · Rduct`. When `wallRho` is omitted, ρ_th is 0.020 K·m/W (2.0 °C·cm/W). Engineer direction, Kevin Harbin, issue #8, 2026-12-01. A supplied `wallRho` replaces that resistivity and still uses this form.
 
 ## 4. Concrete envelope and earth (Core §5, geometric factor)
 
@@ -189,7 +203,7 @@ Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
 
 Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
-Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. The default wall resistivity 1.7×10⁻⁷ Ω·m is **EXAMPLE DATA**; no worked case checks that constant. The test checks the arithmetic of the factor.
+Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. The default wall electrical resistivity 1.7×10⁻⁷ Ω·m is engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01. The 1.7 and 0.8 multipliers are unchanged and stay unsourced. The test checks the arithmetic of the factor.
 
 ## 9. Direct-buried cable
 

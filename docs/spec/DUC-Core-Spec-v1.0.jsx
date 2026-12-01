@@ -584,7 +584,8 @@ export default function App() {
         <Section heading="Engine clarifications and defaults (v1.0.1)">
           <BulletList
             items={[
-              "Steel conduit pipe loss: uses the Neher-McGrath (1957) formulation, cited by name and section only, and is on by default for steel (magnetic metallic) conduit; the user may turn it off per bank, flagged in the report.",
+              "Steel conduit pipe loss: uses the Neher-McGrath (1957) formulation, cited by name and section only, and is on by default for steel (magnetic metallic) conduit; the user may turn it off per bank, flagged in the report. The wall electrical resistivity used in that factor is 1.7×10⁻⁷ Ω·m (engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01). The 1.7 and 0.8 multipliers are unchanged and are not part of that confirmation.",
+              "Magnetic steel wall thermal resistivity (Kevin Harbin, issue #8, 2026-12-01): when wallRho is omitted, 0.020 K·m/W (2.0 °C·cm/W). A supplied wallRho replaces it. Wall resistance per total watt is T = (ρ_th / 2π) · ln(Do/Di), evaluated with the engine's 0.012 thermal ohm-ft factor; reported Rd is that value times the phase count. Nonmagnetic walls keep the thin-wall form.",
               "Emergency solve: a conductor with no emergency limit stays at its normal current (it still heats its neighbours) and its emergency result shows 'n/a' in the report.",
               "Air-gap temperature (between cable and conduit wall) is iterated with the conductor temperature, not fixed.",
               "Thermal ohm-ft conversion factor: 0.012, the engine constant in the logarithmic thermal-resistance terms that takes ρ in °C·cm/W to thermal Ω·ft (documented in the code and the report's method notes).",

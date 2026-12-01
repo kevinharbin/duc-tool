@@ -11,6 +11,7 @@ import {
   earthResistancePerTotalWatt,
   gapResistancePerTotalWatt,
   mutualResistancePerTotalWatt,
+  steelDuctWallPerTotalWatt,
 } from "./thermal.ts";
 import { M_PER_FT } from "./units.ts";
 
@@ -44,7 +45,11 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
     const gap = bare
       ? { resistance: 0, circumscribingIn: 0, capped: false }
       : gapResistancePerTotalWatt(conduit.gap, conduit.tmC, conduit.gapCableOdIn, conduit.gapCableCount);
-    const rduct = bare || !(conduit.wallIn > 0) ? 0 : ductWallPerTotalWatt(conduit.wallRho, conduit.wallIn, conduit.odIn);
+    const rduct = bare || !(conduit.wallIn > 0)
+      ? 0
+      : conduit.src.magnetic
+        ? steelDuctWallPerTotalWatt(conduit.wallRho, conduit.odIn, conduit.idIn)
+        : ductWallPerTotalWatt(conduit.wallRho, conduit.wallIn, conduit.odIn);
     let qDielectric = 0;
     for (const hid of heats) qDielectric += snap.get(hid)?.wDielectric ?? 0;
     qGap += qDielectric;
