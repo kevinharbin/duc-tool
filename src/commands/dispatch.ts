@@ -7,6 +7,9 @@
  */
 
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
+import type { PickerState } from "../library/picker.ts";
+import type { RacComputation } from "../library/rac.ts";
+import type { RowLabel } from "../library/types.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import {
   isProvenanceTag,
@@ -31,6 +34,16 @@ export interface CommandRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
+  /** cable.pick */
+  library?: "builtin" | "placeholder";
+  selection?: Record<string, string>;
+  spacingM?: number;
+  phaseCount?: number;
+  temperatureC?: number;
+  frequencyHz?: number;
+  ks?: number;
+  kp?: number;
+  racOverrideOhmPerFt?: number;
 }
 
 export interface CommandResponse {
@@ -52,6 +65,18 @@ export interface CommandResponse {
   revisionLog?: RevisionEntry[];
   libraryRefs?: LibraryRef[];
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
+  libraryVersion?: string;
+  libraryRowCount?: number;
+  picker?: PickerState & { resolved: ResolvedCable | null };
+}
+
+export interface ResolvedCable {
+  id: string;
+  sourceTag: string;
+  odIn: number | null;
+  label: RowLabel;
+  flags: string[];
+  rac: RacComputation;
 }
 
 export interface Session {
@@ -119,6 +144,12 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       changes: [{ field: request.path ?? "", oldValue: result.oldValue, newValue: request.value }],
     };
   }
+  if (command === "cable.pick") {
+    if (!cablePickImpl) {
+      return base(session, command, false, [{ code: "NO_LIBRARY", message: "The cable library is not loaded in this host." }]);
+    }
+    return cablePickImpl(session, request);
+  }
   if (!session.parsed) {
     return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
   }
@@ -170,8 +201,17 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.open, project.save, document.set, bank.list, bank.get, validate, calc.run.`,
+    message: `Command '${command}' is not in this build. Implemented: project.open, project.save, document.set, cable.pick, bank.list, bank.get, validate, calc.run.`,
   }]);
+}
+
+export type CablePick = (session: Session, request: CommandRequest) => CommandResponse;
+
+let cablePickImpl: CablePick | null = null;
+
+/** The HTML shell and the picker tests register this. The headless solver does not. */
+export function registerCablePick(impl: CablePick): void {
+  cablePickImpl = impl;
 }
 
 function reparse(session: Session): ParseResult {

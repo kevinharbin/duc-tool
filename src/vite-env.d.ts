@@ -6,3 +6,11 @@ declare module "*.svelte" {
   const component: Component;
   export default component;
 }
+
+declare module "virtual:duc-cables" {
+  const value: {
+    files: { family: string; generated?: string; rows: import("./library/types.ts").CableRow[] }[];
+    checks: string;
+  };
+  export default value;
+}
