@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { createSession, executeCommand, type CommandRequest } from "../src/commands/dispatch.ts";
+import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
+import { rawRevisionLog, type DocSnapshot } from "../src/commands/history.ts";
 import { provenanceAt, saveDocument, type ProjectDocument } from "../src/schema/document.ts";
 
 const clock = () => "2026-12-02T00:00:00.000Z";
@@ -274,6 +275,68 @@ describe("command core", () => {
     expect(JSON.stringify(saveDocument(applied.session.document!))).toBe(applied.final.file);
   });
 
+  it("drops the oldest undo on the 11th write and caps redo the same way", () => {
+    const session = open();
+    const marks = [];
+    for (let i = 0; i < 11; i++) {
+      const response = executeCommand(session, {
+        command: "document.set",
+        path: "project.number",
+        value: `N-${i}`,
+        author: "Kevin (UI)",
+      });
+      expect(response.ok).toBe(true);
+      marks.push(bits(session.document!));
+      expect(session.undo.length).toBeLessThanOrEqual(10);
+      expect(session.redo).toHaveLength(0);
+    }
+    expect(session.undo).toHaveLength(10);
+    expect(session.undo[0]?.revisionLogLength).toBe(1);
+    expect(session.undo.every((entry) => entry.logSuffix.length === 0)).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      const response = executeCommand(session, { command: "undo" });
+      expect(response.warnings.some((warning) => warning.code === "UNDO_EMPTY")).toBe(false);
+      expect(session.redo.length).toBeLessThanOrEqual(10);
+    }
+    expect(bits(session.document!)).toEqual(marks[0]);
+    expect(session.undo).toHaveLength(0);
+    expect(session.redo).toHaveLength(10);
+    const eleventhUndo = executeCommand(session, { command: "undo" });
+    expect(eleventhUndo.warnings[0]?.code).toBe("UNDO_EMPTY");
+    expect(bits(session.document!)).toEqual(marks[0]);
+    expect(session.redo).toHaveLength(10);
+
+    for (let i = 0; i < 10; i++) {
+      const response = executeCommand(session, { command: "redo" });
+      expect(response.warnings.some((warning) => warning.code === "REDO_EMPTY")).toBe(false);
+      expect(session.undo.length).toBeLessThanOrEqual(10);
+    }
+    expect(bits(session.document!)).toEqual(marks[10]);
+    expect(session.redo).toHaveLength(0);
+    expect(executeCommand(session, { command: "redo" }).warnings[0]?.code).toBe("REDO_EMPTY");
+    expect(bits(session.document!)).toEqual(marks[10]);
+  });
+
+  it("keeps retained revision-log snapshots bounded across 1000 writes", () => {
+    const session = open();
+    for (let i = 0; i < 1000; i++) {
+      const response = executeCommand(session, { command: "document.set", path: "project.number", value: `N-${i}` });
+      expect(response.ok).toBe(true);
+    }
+    expect(session.document!.revisionLog).toHaveLength(1000);
+    expect(session.undo).toHaveLength(10);
+    expect(retainedLogEntries(session)).toBe(0);
+
+    for (let i = 0; i < 10; i++) executeCommand(session, { command: "undo" });
+    expect(session.redo).toHaveLength(10);
+    expect(session.undo).toHaveLength(0);
+    expect(retainedLogEntries(session)).toBe(10);
+    expect(session.document!.revisionLog).toHaveLength(990);
+    expect(executeCommand(session, { command: "undo" }).warnings[0]?.code).toBe("UNDO_EMPTY");
+    expect(retainedLogEntries(session)).toBe(10);
+  });
+
   it("does not record a run or a save, and open clears the stack", () => {
     const session = open();
     const before = bits(session.document!);
@@ -331,6 +394,19 @@ function mulberry32(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+function retainedLogEntries(session: Session): number {
+  return countLog(session.undo) + countLog(session.redo);
+}
+
+function countLog(snaps: DocSnapshot[]): number {
+  let count = 0;
+  for (const snap of snaps) {
+    count += snap.logSuffix.length;
+    count += rawRevisionLog(snap.raw).length;
+  }
+  return count;
 }
 
 function deepKeys(value: unknown, found: string[] = []): string[] {

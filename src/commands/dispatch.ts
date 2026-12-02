@@ -21,7 +21,7 @@ import {
 } from "../schema/document.ts";
 import { parseProject, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { applyWrites, authorOf } from "./edit.ts";
-import { installSnapshot, snapshot, trimUndo, type DocSnapshot } from "./history.ts";
+import { installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
 
 export const COMMAND_INTERFACE_VERSION = 1;
 
@@ -241,7 +241,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     };
   }
   session.undo.push(snapshot(session.document));
-  trimUndo(session.undo);
+  trimStack(session.undo);
   session.redo = [];
   session.document = outcome.document;
   const parsed = reparse(session);
@@ -268,22 +268,25 @@ function historyCommand(session: Session, command: "undo" | "redo"): CommandResp
 
 function popUndo(session: Session): boolean {
   if (!session.document || session.undo.length === 0) return false;
-  const current = snapshot(session.document);
+  const currentLog = structuredClone(rawRevisionLog(session.document.raw));
   const prev = session.undo.pop();
   if (!prev) return false;
-  session.redo.push(current);
-  installSnapshot(session.document, prev);
+  const redo = snapshot(session.document);
+  redo.logSuffix = structuredClone(currentLog.slice(prev.revisionLogLength));
+  session.redo.push(redo);
+  trimStack(session.redo);
+  installSnapshot(session.document, prev, currentLog.slice(0, prev.revisionLogLength));
   return true;
 }
 
 function popRedo(session: Session): boolean {
   if (!session.document || session.redo.length === 0) return false;
-  const current = snapshot(session.document);
+  const currentLog = rawRevisionLog(session.document.raw);
   const next = session.redo.pop();
   if (!next) return false;
-  session.undo.push(current);
-  trimUndo(session.undo);
-  installSnapshot(session.document, next);
+  session.undo.push(snapshot(session.document));
+  trimStack(session.undo);
+  installSnapshot(session.document, next, currentLog.concat(next.logSuffix));
   return true;
 }
 
