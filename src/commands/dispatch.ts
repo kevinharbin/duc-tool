@@ -1,35 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * JSON-in / JSON-out command stub. Core spec section 6.
- * Enough to open a project, read one bank and run it. Other commands
- * return NOT_IMPLEMENTED so the contract is visible without pretending
- * the editor exists.
+ * JSON-in / JSON-out command core. Core spec section 6.
+ * Document writes go through document.set or batch. Both return a change
+ * list, an author and a revision id. A batch is one undo step. Dry runs
+ * do not change the document. Undo history stays in the session.
  */
 
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { PickerState } from "../library/picker.ts";
 import type { RacComputation } from "../library/rac.ts";
 import type { RowLabel } from "../library/types.ts";
-import type { NormalizedBank } from "../engine/types.ts";
+import type { Issue, NormalizedBank } from "../engine/types.ts";
 import {
-  isProvenanceTag,
   loadDocument,
   saveDocument,
-  setInput,
   type LibraryRef,
   type ProjectDocument,
   type ProvenanceEntry,
-  type ProvenanceTag,
   type RevisionEntry,
 } from "../schema/document.ts";
 import { parseProject, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
-import type { Issue } from "../engine/types.ts";
+import { applyWrites, authorOf } from "./edit.ts";
+import { installSnapshot, snapshot, trimUndo, type DocSnapshot } from "./history.ts";
+
+export const COMMAND_INTERFACE_VERSION = 1;
 
 export interface CommandRequest {
   command: string;
   project?: unknown;
   bankId?: string;
   dryRun?: boolean;
+  /** Who made the change. Writes default to "Kevin (UI)" when this is omitted. */
+  author?: string;
+  /** Plain revision-log line. Omitted writes get a summary from the fields they set. */
+  summary?: string;
+  /** batch: document.set operations, applied fully or not at all. */
+  commands?: CommandRequest[];
   /** document.set: path such as banks[0].earthRho */
   path?: string;
   value?: unknown;
@@ -49,8 +55,11 @@ export interface CommandRequest {
 export interface CommandResponse {
   ok: boolean;
   command: string;
+  interfaceVersion: number;
   revisionId: number;
   units: "si";
+  author?: string;
+  revisionEntry?: RevisionEntry | null;
   warnings: Issue[];
   errors: Issue[];
   assumptions?: string[];
@@ -83,10 +92,20 @@ export interface Session {
   revisionId: number;
   parsed: ParseResult | null;
   document: ProjectDocument | null;
+  undo: DocSnapshot[];
+  redo: DocSnapshot[];
+  now: () => string;
 }
 
-export function createSession(): Session {
-  return { revisionId: 0, parsed: null, document: null };
+export function createSession(options?: { now?: () => string }): Session {
+  return {
+    revisionId: 0,
+    parsed: null,
+    document: null,
+    undo: [],
+    redo: [],
+    now: options?.now ?? (() => new Date().toISOString()),
+  };
 }
 
 export function executeCommand(session: Session, request: CommandRequest): CommandResponse {
@@ -97,10 +116,13 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     parsed.warnings = [...document.warnings, ...parsed.warnings];
     session.document = document;
     session.parsed = parsed;
+    session.undo = [];
+    session.redo = [];
     session.revisionId += 1;
     return {
       ok: parsed.ok,
       command,
+      interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
       warnings: parsed.warnings,
@@ -124,25 +146,11 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       libraryRefs: session.document.libraryRefs,
     };
   }
-  if (command === "document.set") {
-    if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
-    const tag = request.provenance == null ? "user" : request.provenance;
-    if (!isProvenanceTag(tag)) {
-      return base(session, command, false, [{ code: "PROVENANCE", message: "provenance must be library, user, import, default, or [N#]." }]);
-    }
-    const result = setInput(session.document, request.path ?? "", request.value, tag as ProvenanceTag);
-    if (!result.ok) return base(session, command, false, [{ code: result.code, message: result.message }]);
-    const parsed = reparse(session);
-    return {
-      ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
-      assumptions: parsed.assumptions,
-      project: parsed.project,
-      banks: parsed.banks.map(summary),
-      provenance: session.document.provenance,
-      revisionLog: session.document.revisionLog,
-      libraryRefs: session.document.libraryRefs,
-      changes: [{ field: request.path ?? "", oldValue: result.oldValue, newValue: request.value }],
-    };
+  if (command === "document.set" || command === "batch") {
+    return writeCommand(session, request);
+  }
+  if (command === "undo" || command === "redo") {
+    return historyCommand(session, command);
   }
   if (command === "cable.pick") {
     if (!cablePickImpl) {
@@ -186,6 +194,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     return {
       ok: result.ok,
       command,
+      interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
       warnings: [...session.parsed.warnings, ...result.warnings],
@@ -201,8 +210,92 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.open, project.save, document.set, cable.pick, bank.list, bank.get, validate, calc.run.`,
+    message: `Command '${command}' is not in this build. Implemented: project.open, project.save, document.set, batch, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run.`,
   }]);
+}
+
+function writeCommand(session: Session, request: CommandRequest): CommandResponse {
+  const command = request.command;
+  if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+  if (command === "batch" && !Array.isArray(request.commands)) {
+    return base(session, command, false, [{ code: "BATCH", message: "A batch needs a commands array." }]);
+  }
+  const commands = command === "batch" ? request.commands ?? [] : [request];
+  const outcome = applyWrites(session.document, commands, {
+    author: authorOf(request),
+    summary: request.summary,
+    nextRevisionId: String(session.revisionId + 1),
+    at: session.now(),
+  });
+  if (!outcome.ok) {
+    return base(session, command, false, [{ code: outcome.code, message: outcome.message, path: outcome.path }]);
+  }
+  const author = authorOf(request);
+  if (request.dryRun || !outcome.committed) {
+    return {
+      ...base(session, command, true, [], session.parsed?.warnings ?? session.document.warnings),
+      ...documentView(session),
+      author,
+      changes: outcome.changes,
+      revisionEntry: outcome.revisionEntry,
+    };
+  }
+  session.undo.push(snapshot(session.document));
+  trimUndo(session.undo);
+  session.redo = [];
+  session.document = outcome.document;
+  const parsed = reparse(session);
+  return {
+    ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
+    ...documentView(session),
+    author,
+    changes: outcome.changes,
+    revisionEntry: outcome.revisionEntry,
+  };
+}
+
+function historyCommand(session: Session, command: "undo" | "redo"): CommandResponse {
+  if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+  const restored = command === "undo" ? popUndo(session) : popRedo(session);
+  if (!restored) {
+    const code = command === "undo" ? "UNDO_EMPTY" : "REDO_EMPTY";
+    const message = command === "undo" ? "Nothing to undo." : "Nothing to redo.";
+    return base(session, command, true, [], [{ code, message }]);
+  }
+  const parsed = reparse(session);
+  return { ...base(session, command, parsed.ok, parsed.errors, parsed.warnings), ...documentView(session) };
+}
+
+function popUndo(session: Session): boolean {
+  if (!session.document || session.undo.length === 0) return false;
+  const current = snapshot(session.document);
+  const prev = session.undo.pop();
+  if (!prev) return false;
+  session.redo.push(current);
+  installSnapshot(session.document, prev);
+  return true;
+}
+
+function popRedo(session: Session): boolean {
+  if (!session.document || session.redo.length === 0) return false;
+  const current = snapshot(session.document);
+  const next = session.redo.pop();
+  if (!next) return false;
+  session.undo.push(current);
+  trimUndo(session.undo);
+  installSnapshot(session.document, next);
+  return true;
+}
+
+function documentView(session: Session) {
+  return {
+    assumptions: session.parsed?.assumptions,
+    project: session.parsed?.project ?? null,
+    banks: session.parsed?.banks.map(summary),
+    provenance: session.document?.provenance,
+    revisionLog: session.document?.revisionLog,
+    libraryRefs: session.document?.libraryRefs,
+  };
 }
 
 export type CablePick = (session: Session, request: CommandRequest) => CommandResponse;
@@ -241,5 +334,5 @@ function summary(bank: NormalizedBank) {
 }
 
 function base(session: Session, command: string, ok: boolean, errors: Issue[] = [], warnings: Issue[] = []): CommandResponse {
-  return { ok, command, revisionId: session.revisionId, units: "si", warnings, errors };
+  return { ok, command, interfaceVersion: COMMAND_INTERFACE_VERSION, revisionId: session.revisionId, units: "si", warnings, errors };
 }

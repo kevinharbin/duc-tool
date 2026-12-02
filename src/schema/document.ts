@@ -306,6 +306,27 @@ export function provenanceAt(doc: ProjectDocument, path: string): ProvenanceTag 
   return doc.provenance.find((entry) => entry.path === path)?.tag;
 }
 
+/** Appends one authored revision. The session undo stack is not stored here. */
+export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry): void {
+  if (!isRecord(doc.raw)) return;
+  let project: Record<string, unknown>;
+  if (isRecord(doc.raw.project)) project = doc.raw.project;
+  else {
+    project = {};
+    doc.raw.project = project;
+  }
+  const prior = Array.isArray(project.revisionLog) ? project.revisionLog.slice() : [];
+  prior.push({
+    id: entry.id,
+    author: entry.author,
+    summary: entry.summary,
+    reviewStatus: entry.reviewStatus,
+    at: entry.at,
+  });
+  project.revisionLog = prior;
+  refresh(doc);
+}
+
 export function setInput(doc: ProjectDocument, path: string, value: unknown, tag: ProvenanceTag = "user"): SetInputResult {
   if (parsePath(path).length === 0) return { ok: false, code: "PATH", message: "A document path is required." };
   if (isPlusMinusPath(path)) {

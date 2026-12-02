@@ -10,6 +10,7 @@ import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
 import type { CableRow } from "../library/types.ts";
 import {
+  COMMAND_INTERFACE_VERSION,
   registerCablePick,
   type CommandRequest,
   type CommandResponse,
@@ -24,6 +25,7 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
     return {
       ok: false,
       command: "cable.pick",
+      interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
       warnings: [],
@@ -38,6 +40,7 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
   return {
     ok: true,
     command: "cable.pick",
+    interfaceVersion: COMMAND_INTERFACE_VERSION,
     revisionId: session.revisionId,
     units: "si",
     warnings: [],
