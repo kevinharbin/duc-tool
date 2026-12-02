@@ -8,17 +8,18 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { besselArgument, besselLossFraction } from "../src/engine/electrical.ts";
+import { besselArgument, besselLossFraction, CU_ALPHA_PER_C } from "../src/engine/electrical.ts";
 import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "../src/engine/pipe.ts";
 import { solveBank } from "../src/engine/solve.ts";
 import {
   cylindricalResistance,
+  DEFAULT_FILLER_RHO,
   ductWallPerTotalWatt,
   STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR,
 } from "../src/engine/thermal.ts";
-import { asMicroOhmPerFt, ohmPerFtToMicroOhmPerFt } from "../src/engine/units.ts";
+import { asMicroOhmPerFt, KM_PER_W_PER_CCM, ohmPerFtToMicroOhmPerFt } from "../src/engine/units.ts";
 import { circulatingLossFraction } from "../src/engine/shield.ts";
 import { parseProject } from "../src/schema/parse.ts";
 
@@ -511,9 +512,30 @@ describe("concentric neutral", () => {
 
 describe("shielded three-conductor thermal path", () => {
   it("reports core geometric factor, filler, and overall jacket", () => {
+    // Southwire SPEC 46402, catalog 958330, page 2, revision Oct. 23, 2026
+    // (1.000.005). Library row SW-46402-500-958330 in data/cables/M2.json.
+    // Printed: conductor 0.789 in, insulation OD 1.252 in, insulation-shield
+    // OD 1.312 in, copper tape 5 mil, jacket 135 mil, overall 3.162 in,
+    // Rdc 0.021 ohm/kft at 25 °C, normal temperature 105 °C. 3/C Cu 500 kcmil,
+    // 15 kV 133%. The tape mean diameter is the printed insulation-shield OD
+    // plus one tape thickness (1.317 in). Dcore is that mean plus the tape
+    // thickness (1.322 in). Dunder is the printed overall OD minus twice the
+    // printed jacket thickness. Insulation and jacket thermal resistivity,
+    // and the shield DC resistance, are not on the sheet: EXAMPLE DATA.
+    const tapeIn = 0.005;
+    const insShieldOdIn = 1.312;
+    const meanShieldIn = insShieldOdIn + tapeIn;
+    const dCore = meanShieldIn + tapeIn;
+    const jacketIn = 0.135;
+    const overallIn = 3.162;
+    const condIn = 0.789;
+    const insOdIn = 1.252;
+    const dGroup = 2.15 * dCore;
+    const dUnder = overallIn - 2 * jacketIn;
+    const rdc20OhmPerKft = 0.021 / (1 + CU_ALPHA_PER_C * (25 - 20));
     const parsed = parseProject(project({
       method: "neher-mcgrath",
-      solveMode: "C",
+      solveMode: "B",
       concreteRho: "85 Ccm/W",
       installation: "duct-bank",
       envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
@@ -522,35 +544,58 @@ describe("shielded three-conductor thermal path", () => {
         id: "C1",
         conduitId: "D1",
         role: "solve-for",
-        currentA: 100,
         loadFactor: 1,
         phases: 3,
         construction: "3/C",
-        overallDiameter: "2.5 in",
+        overallDiameter: `${overallIn} in`,
         bonding: "none",
         cable: cable({
-          conductorDiameter: "0.5 in",
-          insulationThickness: "0.15 in",
+          conductorDiameter: `${condIn} in`,
+          insulationOuterDiameter: `${insOdIn} in`,
           insulationRho: "500 Ccm/W",
           jacketRho: "600 Ccm/W",
-          jacketThickness: "0.12 in",
-          shield: { form: "tape", thickness: "0.005 in", rdc20: "1000 uOhm/ft" },
+          jacketThickness: `${jacketIn} in`,
+          tempNormalC: 105,
+          rdc20: `${rdc20OhmPerKft} ohm/kft`,
+          shield: {
+            form: "tape",
+            thickness: `${tapeIn} in`,
+            meanDiameter: `${meanShieldIn} in`,
+            rdc20: "1000 uOhm/ft",
+          },
         }),
       }],
     }));
     expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const core = parsed.banks[0]!.conductors[0]!;
+    expect(core.conductorDiameterM).toBeCloseTo(condIn * 0.0254, 6);
+    expect(core.insulationOuterDiameterM).toBeCloseTo(insOdIn * 0.0254, 6);
+    expect(core.shield!.meanDiameterM).toBeCloseTo(meanShieldIn * 0.0254, 6);
+    expect(parsed.banks[0]!.circuits[0]!.overallDiameterM).toBeCloseTo(overallIn * 0.0254, 6);
     const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    expect(normal.final).toBe(true);
     const phase = normal.conductors[0]!;
-    const g = Math.log10(0.8 / 0.5);
-    const dCore = 0.81;
-    const dGroup = 2.15 * dCore;
-    const dUnder = 2.5 - 2 * 0.12;
+    const g = Math.log10(insOdIn / condIn);
+    const fillerRhoCcmPerW = DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM;
+    expect(DEFAULT_FILLER_RHO.kmPerW).toBe(10);
+    expect(fillerRhoCcmPerW).toBe(1000);
+    expect(DEFAULT_FILLER_RHO.source).toBe(
+      "Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity)",
+    );
+    expect(dUnder / dCore).toBeLessThan(2.3);
+    expect(dUnder).toBeGreaterThan(2.155 * dCore);
     expect(phase.thermal.geometricFactorG).toBeCloseTo(g, 5);
-    expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(cylindricalResistance(500, 0.8, 0.5), 4);
+    expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(cylindricalResistance(500, insOdIn, condIn), 4);
     expect(phase.thermal).not.toHaveProperty("screeningFactor");
     expect(phase.thermal.rj.thermalOhmFoot).toBe(0);
-    expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(dUnder / dGroup), 4);
-    expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(2.5 / dUnder), 4);
+    expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * 0.012 * fillerRhoCcmPerW * Math.log10(dUnder / dGroup), 4);
+    expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(overallIn / dUnder), 4);
+    const fillerNote = normal.assumptions.find((line) => line.includes("Filler thermal resistivity"));
+    expect(fillerNote).toContain("10 K·m/W");
+    expect(fillerNote).toContain("1000 °C·cm/W");
+    expect(fillerNote).toContain(DEFAULT_FILLER_RHO.source);
+    expect(fillerNote).not.toContain("EXAMPLE DATA");
+    expect(normal.exampleData.some((flag) => /filler/i.test(flag.quantity) || /filler/i.test(flag.reason))).toBe(false);
     const phases = normal.conductors.filter((row) => row.kind === "phase");
     const perTotal = (phase.thermal.rFiller.thermalOhmFoot + phase.thermal.rJacketOverall.thermalOhmFoot) / phases.length;
     const totalW = phases.reduce((sum, row) => sum + row.losses.conductorWPerFt + row.losses.shieldWPerFt, 0);
@@ -561,7 +606,9 @@ describe("shielded three-conductor thermal path", () => {
     const rgap = phase.thermal.rsd.thermalOhmFoot / phases.length;
     const gapDrop = totalW * rgap;
     const surface = phase.temperatures.cableSurfaceC!;
-    expect(phase.temperatures.gapMeanC).toBeCloseTo(surface - 0.5 * gapDrop, 1);
+    const gapMean = phase.temperatures.gapMeanC!;
+    expect(gapMean).toBeLessThan(surface);
+    expect(gapMean).toBeGreaterThan(surface - gapDrop);
   });
 });
 

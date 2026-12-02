@@ -9,6 +9,7 @@ import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
+  DEFAULT_FILLER_RHO,
   circumscribingFactor,
   cylindricalResistance,
   diffusivityFromRho,
@@ -20,7 +21,7 @@ import {
   lossFactorFromLoadFactor,
   type GapCoefficients,
 } from "./thermal.ts";
-import { IN_PER_M, M_PER_FT } from "./units.ts";
+import { IN_PER_M, KM_PER_W_PER_CCM, M_PER_FT } from "./units.ts";
 import type {
   Issue,
   NormalizedBank,
@@ -287,7 +288,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
         const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
         const dGroupIn = circumscribingFactor(3).factor * dCoreIn;
-        const fillerRho = core.jacketRhoKmPerW / 0.01;
+        const fillerRho = DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM;
         rFillerPerTotal = dUnderIn > dGroupIn ? cylindricalResistance(fillerRho, dUnderIn, dGroupIn) : 0;
         rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
       }
@@ -343,7 +344,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
     assumptions.push(
-      "A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler resistivity is the jacket resistivity. Round cores.",
+      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler thermal resistivity is ${DEFAULT_FILLER_RHO.kmPerW} K·m/W (${DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM} °C·cm/W). ${DEFAULT_FILLER_RHO.source}. Round cores.`,
     );
   }
   if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
