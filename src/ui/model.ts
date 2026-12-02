@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Editor shell view model. Core spec section 9.
+ * Drawing and results are derived from a normalised bank and calc.run.
+ * Rebar is not drawn here and is not an input to the result.
+ */
+
+import type { BankSolveReport } from "../engine/report.ts";
+import type { NormalizedBank } from "../engine/types.ts";
+import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
+import { IN_PER_M } from "../engine/units.ts";
+
+export const IEC_NOTICE = "IEC-style, unverified. No calculation is run for IEC-style.";
+
+export const STEPS = [
+  { id: "project", label: "Project" },
+  { id: "geometry", label: "Geometry" },
+  { id: "conduits", label: "Conduits & cables" },
+  { id: "soil", label: "Soil / thermal" },
+  { id: "run", label: "Run" },
+  { id: "results", label: "Results" },
+  { id: "file", label: "Save / open" },
+] as const;
+
+export type StepId = (typeof STEPS)[number]["id"];
+
+const THERMAL_PATH = /(?:^|\.)(earthRho|earthRhoKmPerW|concreteRho|concreteRhoKmPerW|ambientEarthC|ambientC|wallRho|wallThermalResistivity|insulationRho|jacketRho|alphaIn2PerHour)$/;
+
+export interface DrawnConduit {
+  id: string;
+  cx: number;
+  cy: number;
+  /** True outside radius, same units as the envelope. */
+  outerR: number;
+  innerR: number;
+}
+
+export interface DrawnBank {
+  width: number;
+  height: number;
+  conduits: DrawnConduit[];
+}
+
+/** Conduit box as a percentage of the envelope, so the outer edge is the true OD. */
+export interface ConduitBox {
+  id: string;
+  leftPct: number;
+  topPct: number;
+  widthPct: number;
+  heightPct: number;
+  borePct: number;
+}
+
+export interface CircuitResultRow {
+  circuitId: string;
+  conduitIds: string[];
+  ampacityA: number | null;
+  temperatureC: number | null;
+  emergencyAmpacityA: number | null;
+  emergencyTemperatureC: number | null;
+}
+
+export interface ExampleFlag {
+  where: string;
+  quantity: string;
+}
+
+export interface ShellView {
+  drawing: DrawnBank | null;
+  /** Null when the bank is IEC-style: the table is not shown and no result numbers are formatted. */
+  rows: CircuitResultRow[] | null;
+  iec: boolean;
+  notice: string | null;
+  exampleData: boolean;
+  unvalidatedPaths: string[];
+  exampleFlags: ExampleFlag[];
+  methodLabel: string;
+  solveMode: string;
+}
+
+export interface Selection {
+  kind: "conduit" | "circuit";
+  id: string;
+}
+
+export function drawBank(bank: NormalizedBank): DrawnBank | null {
+  if (!bank.envelope) return null;
+  return {
+    width: bank.envelope.widthM,
+    height: bank.envelope.heightM,
+    conduits: bank.conduits.map((conduit) => ({
+      id: conduit.id,
+      cx: conduit.xM,
+      cy: conduit.yM,
+      outerR: conduit.outerDiameterM / 2,
+      innerR: conduit.innerDiameterM / 2,
+    })),
+  };
+}
+
+export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
+  return drawn.conduits.map((conduit) => {
+    const outer = conduit.outerR * 2;
+    return {
+      id: conduit.id,
+      leftPct: ((conduit.cx - conduit.outerR) / drawn.width) * 100,
+      topPct: ((conduit.cy - conduit.outerR) / drawn.height) * 100,
+      widthPct: (outer / drawn.width) * 100,
+      heightPct: (outer / drawn.height) * 100,
+      borePct: conduit.outerR === 0 ? 0 : (conduit.innerR / conduit.outerR) * 100,
+    };
+  });
+}
+
+export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
+  if (report.method === "iec-style" || !report.normal) return [];
+  return report.normal.circuits.map((circuit) => {
+    const emergency = report.emergency?.circuits.find((item) => item.id === circuit.id);
+    return {
+      circuitId: circuit.id,
+      conduitIds: conduitIdsFor(bank, circuit.id),
+      ampacityA: circuit.currentA,
+      temperatureC: circuit.temperatureC,
+      emergencyAmpacityA: emergency?.currentA ?? null,
+      emergencyTemperatureC: emergency?.temperatureC ?? null,
+    };
+  });
+}
+
+/** Definite display to 0.1, matching the result-table rule. No band. */
+export function formatResultNumber(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return value.toFixed(1);
+}
+
+export function formatLength(metres: number, units: "us" | "si"): string {
+  if (!Number.isFinite(metres)) return "—";
+  if (units === "si") return `${metres.toFixed(4)} m`;
+  return `${(metres * IN_PER_M).toFixed(3)} in`;
+}
+
+export function formatRho(kmPerW: number): string {
+  if (!Number.isFinite(kmPerW)) return "—";
+  return `${kmPerW.toFixed(3)} K·m/W`;
+}
+
+export function isCitedTag(tag: ProvenanceTag): boolean {
+  return tag === "library" || /^\[N\d+\]$/.test(tag);
+}
+
+export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number): string[] {
+  return provenance
+    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && inBank(entry.path, bankIndex))
+    .map((entry) => entry.path);
+}
+
+export function shellView(input: {
+  bank: NormalizedBank | null;
+  report: BankSolveReport | null;
+  method: string | null;
+  provenance: ProvenanceEntry[];
+  bankIndex: number;
+}): ShellView {
+  const iec = input.method === "iec-style" || input.bank?.method === "iec-style" || input.report?.method === "iec-style";
+  const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex) : [];
+  const exampleFlags = exampleFlagsOf(input.report);
+  const drawing = input.bank ? drawBank(input.bank) : null;
+  return {
+    drawing,
+    rows: iec || !input.bank || !input.report ? null : circuitRows(input.bank, input.report),
+    iec,
+    notice: iec ? IEC_NOTICE : null,
+    exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,
+    unvalidatedPaths,
+    exampleFlags,
+    methodLabel: input.report?.methodLabel ?? (iec ? "IEC-style, unverified" : ""),
+    solveMode: input.report?.solveMode ?? input.bank?.solveMode ?? "",
+  };
+}
+
+export function highlightedIds(bank: NormalizedBank, selection: Selection | null): { conduits: string[]; circuits: string[] } {
+  if (!selection) return { conduits: [], circuits: [] };
+  if (selection.kind === "circuit") {
+    return { conduits: conduitIdsFor(bank, selection.id), circuits: [selection.id] };
+  }
+  return {
+    conduits: [selection.id],
+    circuits: unique(bank.conductors.filter((conductor) => conductor.conduitId === selection.id).map((conductor) => conductor.circuitId)),
+  };
+}
+
+export function isThermalPath(path: string): boolean {
+  return THERMAL_PATH.test(path);
+}
+
+function exampleFlagsOf(report: BankSolveReport | null): ExampleFlag[] {
+  const flags = [...(report?.normal?.exampleData ?? []), ...(report?.emergency?.exampleData ?? [])];
+  return flags.map((flag) => ({ where: flag.where, quantity: flag.quantity }));
+}
+
+function conduitIdsFor(bank: NormalizedBank, circuitId: string): string[] {
+  return unique(bank.conductors.filter((conductor) => conductor.circuitId === circuitId).map((conductor) => conductor.conduitId));
+}
+
+function inBank(path: string, bankIndex: number): boolean {
+  return path.startsWith(`banks[${bankIndex}].`) || path.startsWith("bank.");
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
