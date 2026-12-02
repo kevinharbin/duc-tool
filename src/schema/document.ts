@@ -2,7 +2,8 @@
 /**
  * In-memory project document. Core spec sections 3 and 8.
  * The document is the source of truth. `.dbank.json` loads and saves it
- * without dropping fields. The solver's normalised bank is derived by the
+ * without dropping fields, except the authored revision log, which keeps
+ * the last REVISION_LOG_LIMIT entries. The solver's normalised bank is derived by the
  * existing parser; this module does not change the engine.
  *
  * Provenance tags: library, user, import, default, or [N#].
@@ -11,6 +12,7 @@
  */
 
 import { parseProject } from "./parse.ts";
+import { REVISION_LOG_LIMIT } from "../commands/limits.ts";
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 
 export type ProvenanceTag = "library" | "user" | "import" | "default" | `[N${number}]`;
@@ -277,7 +279,17 @@ export function loadDocument(input: unknown): ProjectDocument {
     provenanceOverrides: {},
   };
   refresh(doc);
+  trimRevisionLog(doc, REVISION_LOG_LIMIT);
   return doc;
+}
+
+/** Drops the oldest authored revisions until the log is within the cap. */
+export function trimRevisionLog(doc: ProjectDocument, limit: number): void {
+  if (!isRecord(doc.raw) || !isRecord(doc.raw.project) || !Array.isArray(doc.raw.project.revisionLog)) return;
+  const log = doc.raw.project.revisionLog;
+  if (log.length <= limit) return;
+  doc.raw.project.revisionLog = log.slice(log.length - limit);
+  refresh(doc);
 }
 
 export function saveDocument(doc: ProjectDocument): unknown {
@@ -323,7 +335,7 @@ export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry):
     reviewStatus: entry.reviewStatus,
     at: entry.at,
   });
-  project.revisionLog = prior;
+  project.revisionLog = prior.length > REVISION_LOG_LIMIT ? prior.slice(prior.length - REVISION_LOG_LIMIT) : prior;
   refresh(doc);
 }
 

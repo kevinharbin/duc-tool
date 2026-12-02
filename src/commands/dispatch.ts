@@ -21,7 +21,7 @@ import {
 } from "../schema/document.ts";
 import { parseProject, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { applyWrites, authorOf } from "./edit.ts";
-import { installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
+import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
 
 export const COMMAND_INTERFACE_VERSION = 1;
 
@@ -240,10 +240,15 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
       revisionEntry: outcome.revisionEntry,
     };
   }
-  session.undo.push(snapshot(session.document));
-  trimStack(session.undo);
+  const beforeLog = structuredClone(rawRevisionLog(session.document.raw));
+  const snap = snapshot(session.document);
   session.redo = [];
   session.document = outcome.document;
+  const change = diffRevisionLog(beforeLog, rawRevisionLog(session.document.raw));
+  snap.trimmed = change.trimmed;
+  snap.appended = change.appended;
+  session.undo.push(snap);
+  trimStack(session.undo);
   const parsed = reparse(session);
   return {
     ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
@@ -268,26 +273,39 @@ function historyCommand(session: Session, command: "undo" | "redo"): CommandResp
 
 function popUndo(session: Session): boolean {
   if (!session.document || session.undo.length === 0) return false;
-  const currentLog = structuredClone(rawRevisionLog(session.document.raw));
   const prev = session.undo.pop();
   if (!prev) return false;
+  const currentLog = rawRevisionLog(session.document.raw);
   const redo = snapshot(session.document);
-  redo.logSuffix = structuredClone(currentLog.slice(prev.revisionLogLength));
+  redo.trimmed = structuredClone(prev.trimmed);
+  redo.appended = structuredClone(prev.appended);
   session.redo.push(redo);
   trimStack(session.redo);
-  installSnapshot(session.document, prev, currentLog.slice(0, prev.revisionLogLength));
+  installSnapshot(session.document, prev, restorePriorLog(currentLog, prev));
   return true;
 }
 
 function popRedo(session: Session): boolean {
   if (!session.document || session.redo.length === 0) return false;
-  const currentLog = rawRevisionLog(session.document.raw);
   const next = session.redo.pop();
   if (!next) return false;
-  session.undo.push(snapshot(session.document));
+  const currentLog = rawRevisionLog(session.document.raw);
+  const undo = snapshot(session.document);
+  undo.trimmed = structuredClone(next.trimmed);
+  undo.appended = structuredClone(next.appended);
+  session.undo.push(undo);
   trimStack(session.undo);
-  installSnapshot(session.document, next, currentLog.concat(next.logSuffix));
+  installSnapshot(session.document, next, reapplyLog(currentLog, next));
   return true;
+}
+
+function restorePriorLog(current: unknown[], snap: DocSnapshot): unknown[] {
+  const kept = current.slice(0, Math.max(0, current.length - snap.appended.length));
+  return structuredClone(snap.trimmed).concat(kept);
+}
+
+function reapplyLog(current: unknown[], snap: DocSnapshot): unknown[] {
+  return current.slice(snap.trimmed.length).concat(structuredClone(snap.appended));
 }
 
 function documentView(session: Session) {

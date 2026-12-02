@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { rawRevisionLog, type DocSnapshot } from "../src/commands/history.ts";
+import { REVISION_LOG_LIMIT, UNDO_LIMIT } from "../src/commands/limits.ts";
 import { provenanceAt, saveDocument, type ProjectDocument } from "../src/schema/document.ts";
 
 const clock = () => "2026-12-02T00:00:00.000Z";
@@ -292,7 +293,7 @@ describe("command core", () => {
     }
     expect(session.undo).toHaveLength(10);
     expect(session.undo[0]?.revisionLogLength).toBe(1);
-    expect(session.undo.every((entry) => entry.logSuffix.length === 0)).toBe(true);
+    expect(session.undo.every((entry) => rawRevisionLog(entry.raw).length === 0)).toBe(true);
 
     for (let i = 0; i < 10; i++) {
       const response = executeCommand(session, { command: "undo" });
@@ -324,17 +325,103 @@ describe("command core", () => {
       const response = executeCommand(session, { command: "document.set", path: "project.number", value: `N-${i}` });
       expect(response.ok).toBe(true);
     }
-    expect(session.document!.revisionLog).toHaveLength(1000);
-    expect(session.undo).toHaveLength(10);
-    expect(retainedLogEntries(session)).toBe(0);
+    expect(session.document!.revisionLog).toHaveLength(REVISION_LOG_LIMIT);
+    expect(session.undo).toHaveLength(UNDO_LIMIT);
+    expect(retainedLogEntries(session)).toBe(UNDO_LIMIT * 2);
 
+    const head = session.document!.revisionLog[0]?.id;
     for (let i = 0; i < 10; i++) executeCommand(session, { command: "undo" });
-    expect(session.redo).toHaveLength(10);
+    expect(session.redo).toHaveLength(UNDO_LIMIT);
     expect(session.undo).toHaveLength(0);
-    expect(retainedLogEntries(session)).toBe(10);
-    expect(session.document!.revisionLog).toHaveLength(990);
+    expect(retainedLogEntries(session)).toBe(UNDO_LIMIT * 2);
+    expect(session.document!.revisionLog).toHaveLength(REVISION_LOG_LIMIT);
+    expect(session.document!.revisionLog[0]?.id).not.toBe(head);
     expect(executeCommand(session, { command: "undo" }).warnings[0]?.code).toBe("UNDO_EMPTY");
-    expect(retainedLogEntries(session)).toBe(10);
+    expect(retainedLogEntries(session)).toBe(UNDO_LIMIT * 2);
+  });
+
+  it("keeps the last 50 revision-log entries and restores them across the cap", () => {
+    const session = open();
+    const marks: string[][] = [];
+    for (let i = 0; i < 60; i++) {
+      const response = executeCommand(session, { command: "document.set", path: "project.number", value: `N-${i}` });
+      expect(response.ok).toBe(true);
+      if (i >= 49) marks.push(logIds(session.document!));
+    }
+    expect(marks[0]).toHaveLength(REVISION_LOG_LIMIT);
+    expect(marks[0]?.[0]).toBe("2");
+    expect(marks[0]?.[49]).toBe("51");
+    expect(logIds(session.document!)).toEqual(marks[10]);
+    expect(marks[10]).toHaveLength(50);
+    expect(marks[10]?.[0]).toBe("12");
+    expect(marks[10]?.[49]).toBe("61");
+
+    for (let step = 0; step < 10; step++) {
+      const response = executeCommand(session, { command: "undo" });
+      expect(response.warnings.some((warning) => warning.code === "UNDO_EMPTY")).toBe(false);
+      expect(logIds(session.document!)).toEqual(marks[9 - step]);
+    }
+    for (let step = 0; step < 10; step++) {
+      const response = executeCommand(session, { command: "redo" });
+      expect(response.warnings.some((warning) => warning.code === "REDO_EMPTY")).toBe(false);
+      expect(logIds(session.document!)).toEqual(marks[step + 1]);
+    }
+  });
+
+  it("saves at most 50 log entries and no undo data, and a reload starts with empty stacks", () => {
+    const session = open();
+    for (let i = 0; i < 51; i++) {
+      executeCommand(session, { command: "document.set", path: "project.number", value: `N-${i}`, author: "Kevin (UI)" });
+    }
+    const ids = logIds(session.document!);
+    expect(ids).toHaveLength(50);
+    expect(ids[0]).toBe("3");
+    expect(ids[49]).toBe("52");
+    executeCommand(session, { command: "undo" });
+    expect(session.undo.length).toBeGreaterThan(0);
+    expect(session.redo.length).toBeGreaterThan(0);
+
+    const saved = executeCommand(session, { command: "project.save" }).saved as {
+      project: { revisionLog: { id: string }[] };
+    };
+    const keys = deepKeys(saved);
+    expect(keys).not.toContain("undo");
+    expect(keys).not.toContain("redo");
+    expect(keys).not.toContain("undoStack");
+    expect(keys).not.toContain("trimmed");
+    expect(keys).not.toContain("appended");
+    expect(keys).not.toContain("logSuffix");
+    expect(saved.project.revisionLog.length).toBeLessThanOrEqual(REVISION_LOG_LIMIT);
+    expect(saved.project.revisionLog.map((entry) => entry.id)).toEqual(logIds(session.document!));
+
+    const reopened = createSession({ now: clock });
+    const opened = executeCommand(reopened, { command: "project.open", project: saved });
+    expect(opened.ok).toBe(true);
+    expect(reopened.undo).toEqual([]);
+    expect(reopened.redo).toEqual([]);
+    expect(logIds(reopened.document!)).toEqual(saved.project.revisionLog.map((entry) => entry.id));
+  });
+
+  it("keeps the last 50 entries when a file with 60 is opened", () => {
+    const project = tinyProject() as { project: Record<string, unknown> };
+    project.project = {
+      ...project.project,
+      revisionLog: Array.from({ length: 60 }, (_, index) => ({
+        id: String(index + 1),
+        author: "Kevin (UI)",
+        summary: `entry ${index + 1}`,
+        reviewStatus: null,
+        at: null,
+      })),
+    };
+    const session = createSession({ now: clock });
+    const opened = executeCommand(session, { command: "project.open", project });
+    expect(opened.ok).toBe(true);
+    expect(logIds(session.document!)).toEqual(Array.from({ length: 50 }, (_, index) => String(index + 11)));
+    const saved = executeCommand(session, { command: "project.save" }).saved as { project: { revisionLog: unknown[] } };
+    expect(saved.project.revisionLog).toHaveLength(50);
+    expect(session.undo).toEqual([]);
+    expect(session.redo).toEqual([]);
   });
 
   it("does not record a run or a save, and open clears the stack", () => {
@@ -403,10 +490,14 @@ function retainedLogEntries(session: Session): number {
 function countLog(snaps: DocSnapshot[]): number {
   let count = 0;
   for (const snap of snaps) {
-    count += snap.logSuffix.length;
+    count += snap.trimmed.length + snap.appended.length;
     count += rawRevisionLog(snap.raw).length;
   }
   return count;
+}
+
+function logIds(doc: ProjectDocument): string[] {
+  return doc.revisionLog.map((entry) => entry.id);
 }
 
 function deepKeys(value: unknown, found: string[] = []): string[] {

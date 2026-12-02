@@ -5,14 +5,15 @@
  * The same cap applies to redo. The stack is never written to the file.
  *
  * A snapshot keeps the document with project.revisionLog replaced by an
- * empty array, plus the log length. Redo also keeps the suffix undo
- * removed. The live document holds the authored log. Snapshots do not
- * copy that log.
+ * empty array. It does not copy the log. The undo entry records the
+ * entries that write appended and the entries it trimmed from the front,
+ * so undo can rebuild the prior log after the file log is capped.
  */
 
 import { refresh, type ProjectDocument, type ProvenanceTag } from "../schema/document.ts";
+import { UNDO_LIMIT } from "./limits.ts";
 
-export const UNDO_LIMIT = 10;
+export { REVISION_LOG_LIMIT, UNDO_LIMIT } from "./limits.ts";
 
 export interface DocSnapshot {
   raw: unknown;
@@ -21,11 +22,10 @@ export interface DocSnapshot {
   revisionLogLength: number;
   /** True when the key was present, including an empty array. */
   revisionLogPresent: boolean;
-  /**
-   * Log entries to append when restoring this state from the older one.
-   * Empty on an undo snapshot: the live log is still a superset.
-   */
-  logSuffix: unknown[];
+  /** Entries the following write removed from the front of the log. */
+  trimmed: unknown[];
+  /** Entries the following write appended. */
+  appended: unknown[];
 }
 
 export function snapshot(doc: ProjectDocument): DocSnapshot {
@@ -35,8 +35,24 @@ export function snapshot(doc: ProjectDocument): DocSnapshot {
     provenanceOverrides: structuredClone(doc.provenanceOverrides),
     revisionLogLength: taken.revisionLogLength,
     revisionLogPresent: taken.revisionLogPresent,
-    logSuffix: [],
+    trimmed: [],
+    appended: [],
   };
+}
+
+/** Entries removed from the front and entries added at the end. */
+export function diffRevisionLog(before: unknown[], after: unknown[]): { trimmed: unknown[]; appended: unknown[] } {
+  for (let trim = 0; trim <= before.length; trim++) {
+    const shared = before.slice(trim);
+    if (after.length < shared.length) continue;
+    if (sameEntries(shared, after.slice(0, shared.length))) {
+      return {
+        trimmed: structuredClone(before.slice(0, trim)),
+        appended: structuredClone(after.slice(shared.length)),
+      };
+    }
+  }
+  return { trimmed: structuredClone(before), appended: structuredClone(after) };
 }
 
 export function trimStack(stack: DocSnapshot[]): void {
@@ -80,6 +96,14 @@ function applyRevisionLog(raw: unknown, revisionLog: unknown[], present: boolean
   if (!isRecord(raw.project)) raw.project = {};
   if (!isRecord(raw.project)) return;
   raw.project.revisionLog = structuredClone(revisionLog);
+}
+
+function sameEntries(left: unknown[], right: unknown[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (JSON.stringify(left[i]) !== JSON.stringify(right[i])) return false;
+  }
+  return true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
