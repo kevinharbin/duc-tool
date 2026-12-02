@@ -1,0 +1,252 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  import "../commands/register-cables.ts";
+  import { createSession, executeCommand } from "../commands/dispatch.ts";
+
+  const session = createSession();
+
+  let selection = $state<Record<string, string>>({});
+  let overrideText = $state("");
+  let spacingText = $state("");
+
+  function numeric(text: string): number | undefined {
+    const trimmed = text.trim();
+    if (!trimmed) return undefined;
+    const value = Number(trimmed);
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  let view = $derived(
+    executeCommand(session, {
+      command: "cable.pick",
+      selection,
+      racOverrideOhmPerFt: numeric(overrideText),
+      spacingM: numeric(spacingText),
+    }),
+  );
+
+  function choose(level: string, value: string) {
+    const order = view.picker?.levels.map((item) => item.level) ?? [];
+    const next: Record<string, string> = {};
+    for (const key of order) {
+      if (key === level) {
+        next[key] = value;
+        break;
+      }
+      const kept = selection[key];
+      if (kept) next[key] = kept;
+    }
+    if (!(level in next)) next[level] = value;
+    selection = next;
+  }
+
+  function resetPicker() {
+    selection = {};
+    overrideText = "";
+    spacingText = "";
+  }
+
+  function formatOhm(value: number | null): string {
+    if (value == null || !Number.isFinite(value)) return "not computed";
+    return `${value.toPrecision(4)} Ω/ft`;
+  }
+
+  function syncValue(node: HTMLInputElement, value: string) {
+    const apply = (next: string) => {
+      if (node.value !== next) node.value = next;
+    };
+    apply(value);
+    return { update: apply };
+  }
+</script>
+
+{#snippet choiceLabel(choice: { value: string; count: number; exampleDataCount: number })}
+  <span class="choice-value">{choice.value}</span>
+  <span class="count">{choice.count}</span>
+  {#if choice.exampleDataCount === choice.count}
+    <span class="flag">EXAMPLE DATA</span>
+  {:else if choice.exampleDataCount > 0}
+    <span class="flag">{choice.exampleDataCount} EXAMPLE DATA</span>
+  {/if}
+{/snippet}
+
+<section class="picker" aria-label="Cable picker">
+  <h3>Cable picker</h3>
+  <p>
+    Family, voltage and insulation level, material, configuration, then size.
+    Each level lists only values that exist for the choices above it, with the
+    number of matching rows. A row that has not been checked against its cited
+    sheet is marked EXAMPLE DATA. This picker is read-only and does not change the open bank.
+  </p>
+  <p class="library">{view.libraryVersion} · {view.libraryRowCount} rows</p>
+  {#if view.picker}
+    <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>
+    {#each view.picker.levels as level (level.level)}
+      <fieldset>
+        <legend>
+          {level.label}{level.extra ? " — needed to reach one row" : ""}
+        </legend>
+        <div class="choices">
+          {#each level.choices as choice (choice.value)}
+            {#if level.selected === choice.value}
+              <button type="button" class="pressed" aria-pressed="true" onclick={() => choose(level.level, choice.value)}>
+                {@render choiceLabel(choice)}
+              </button>
+            {:else}
+              <button type="button" aria-pressed="false" onclick={() => choose(level.level, choice.value)}>
+                {@render choiceLabel(choice)}
+              </button>
+            {/if}
+          {/each}
+        </div>
+      </fieldset>
+    {/each}
+    {#if view.picker.note}
+      <p class="note">{view.picker.note}</p>
+    {/if}
+    {#if view.picker.resolved}
+      {@const cable = view.picker.resolved}
+      <div class="resolved" aria-live="polite">
+        <h4>{cable.id}</h4>
+        {#if cable.label !== "vendor"}
+          <p class="flag-line">{cable.label}</p>
+        {/if}
+        <p><span class="label">Source</span> {cable.sourceTag}</p>
+        <p><span class="label">OD</span> {cable.odIn == null ? "not on the row" : `${cable.odIn} in`}</p>
+        <p>
+          <span class="label">Rac</span>
+          {formatOhm(cable.rac.racOhmPerFt)}
+          at {cable.rac.temperatureC ?? "—"} °C.
+          Rdc(T) {formatOhm(cable.rac.rdcAtTempOhmPerFt)},
+          Ycs {cable.rac.ycs == null ? "—" : cable.rac.ycs.toPrecision(4)},
+          Ycp {cable.rac.ycp == null ? "—" : cable.rac.ycp.toPrecision(4)}.
+        </p>
+        <p class="report">
+          Report: {cable.id}; OD {cable.odIn ?? "n/a"} in; {cable.sourceTag}; Rac {formatOhm(cable.rac.racOhmPerFt)}{cable.rac.override ? "; user override" : ""}.
+        </p>
+        <ul>
+          {#each cable.flags as flag}
+            <li>{flag}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  {/if}
+  <div class="overrides">
+    <label>
+      Phase spacing (m)
+      <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
+    </label>
+    <label>
+      Rac override (Ω/ft)
+      <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
+    </label>
+    <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
+  </div>
+  <p class="note">
+    Blank spacing leaves Ycp at 0 and flags it. A Rac override replaces the computed value and is flagged.
+    ks and kp stay at the parser default of 1 unless a later edit sets them.
+  </p>
+</section>
+
+<style>
+  h3,
+  h4 {
+    margin: 0 0 0.4rem;
+    font-size: 1.05rem;
+  }
+  .library,
+  .match {
+    font-weight: 650;
+  }
+  fieldset {
+    border: 1px solid #d9d2c5;
+    border-radius: 0.4rem;
+    margin: 0 0 0.8rem;
+    padding: 0.6rem 0.7rem 0.7rem;
+  }
+  legend {
+    padding: 0 0.3rem;
+    font-weight: 650;
+  }
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #c9c0b2;
+    border-radius: 0.35rem;
+    padding: 0.35rem 0.55rem;
+    text-align: left;
+    max-width: 100%;
+  }
+  button.pressed {
+    background: #1c1915;
+    color: #f4f1ea;
+    border-color: #1c1915;
+  }
+  .choice-value {
+    margin-right: 0.4rem;
+  }
+  .count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+  }
+  .flag,
+  .flag-line {
+    display: inline-block;
+    margin-left: 0.35rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+  }
+  .flag-line {
+    margin: 0 0 0.4rem;
+  }
+  .resolved {
+    background: #fff;
+    border: 1px solid #d9d2c5;
+    border-radius: 0.4rem;
+    padding: 0.8rem 0.9rem;
+  }
+  .resolved p {
+    margin: 0.25rem 0;
+  }
+  .report {
+    margin-top: 0.6rem;
+  }
+  ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.1rem;
+  }
+  .overrides {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    align-items: end;
+    margin-top: 0.8rem;
+  }
+  label {
+    display: grid;
+    gap: 0.2rem;
+    font-size: 0.9rem;
+  }
+  input {
+    font: inherit;
+    padding: 0.3rem 0.45rem;
+    border: 1px solid #c9c0b2;
+    border-radius: 0.3rem;
+    width: 10rem;
+    max-width: 100%;
+  }
+  .reset {
+    background: transparent;
+  }
+  .note {
+    padding-top: 0.5rem;
+  }
+</style>
