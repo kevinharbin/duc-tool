@@ -26,7 +26,13 @@ import {
   type RatingReport,
 } from "./report.ts";
 import { b8Factor, standingVoltageV } from "./shield.ts";
-import { lossFactorFromLoadFactor } from "./thermal.ts";
+import {
+  AIR_GAP_RANGE_SOURCE,
+  GAP_FIT_DROP_HIGH_C,
+  GAP_FIT_DROP_LOW_C,
+  GAP_FIT_MIN_DIAMETER_IN,
+  lossFactorFromLoadFactor,
+} from "./thermal.ts";
 import type { Issue, NormalizedBank, RatingKind } from "./types.ts";
 import { M_PER_FT, M_PER_IN, thermalQuantity } from "./units.ts";
 
@@ -217,10 +223,6 @@ function emptyRating(bank: NormalizedBank, rating: RatingKind): RatingReport {
   };
 }
 
-const GAP_FIT_MIN_DIAMETER_IN = 1;
-const GAP_FIT_DROP_LOW_C = 10;
-const GAP_FIT_DROP_HIGH_C = 40;
-
 function noteAirGapValidity(prep: Prepared, fields: Map<string, ThermalField>): void {
   for (const [id, conduit] of prep.conduits) {
     if (conduit.directBuried || !(conduit.odIn > 0)) continue;
@@ -237,7 +239,7 @@ function noteAirGapValidity(prep: Prepared, fields: Map<string, ThermalField>): 
     prep.warnings.push({
       code: "AIR_GAP_RANGE",
       path: id,
-      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged.`,
+      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged. ${AIR_GAP_RANGE_SOURCE}.`,
     });
   }
 }

@@ -46,6 +46,20 @@ export const GAP_METALLIC: GapCoefficients = {
 };
 
 /**
+ * Advisory AIR_GAP_RANGE band. The warning fires when equivalent diameter
+ * D'e is under {@link GAP_FIT_MIN_DIAMETER_IN}, or the cable-to-duct
+ * temperature drop is outside {@link GAP_FIT_DROP_LOW_C}–{@link GAP_FIT_DROP_HIGH_C}.
+ * The gap formula and the Newton 2000 coefficients are unchanged.
+ */
+export const GAP_FIT_MIN_DIAMETER_IN = 1;
+export const GAP_FIT_DROP_LOW_C = 10;
+export const GAP_FIT_DROP_HIGH_C = 40;
+
+/** Provenance of the AIR_GAP_RANGE warning band. There is no published source. */
+export const AIR_GAP_RANGE_SOURCE =
+  "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)";
+
+/**
  * Default thermal resistivity of the filler in a round 3/C cable.
  * The engine stores K·m/W. The cylindrical formula takes °C·cm/W, and
  * 1 K·m/W = 100 °C·cm/W, so 10 K·m/W is 1000 °C·cm/W in that formula.

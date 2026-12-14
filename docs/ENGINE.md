@@ -87,7 +87,7 @@ Rgap = A / (1 + (B + C · Tm) · Ds′)
 
 `Tm` is the mean of the overall cable-surface temperature and the inner duct-wall temperature, iterated with the solve. The surface used there is outside every layer of that cable. Where the outermost layer is not the per-core jacket, as on a 3/C cable, the core surface is reduced by the cable's total loss times the filler and overall-jacket resistances before `Tm` is formed. For a nonmetallic duct in concrete or soil the engine uses A = 17, B = 2.3, C = 0.024. Metallic conduit uses A = 17, B = 3.6, C = 0.029. A nonmetallic duct in air uses A = 17, B = 2.1, C = 0.016. Those three sets are the Newton 2000 restatement used by this engine, not a copied table.
 
-The air-gap expression was fitted for an equivalent cable or group diameter of about 1–4 in and a cable-to-duct drop near 20 °C. The formula is not changed outside that fit. The result carries a warning, naming the conduit position, when the equivalent diameter is under 1 in, or when the computed drop is outside 10–40 °C.
+The air-gap expression was fitted for an equivalent cable or group diameter of about 1–4 in and a cable-to-duct drop near 20 °C. The formula is not changed outside that fit. The result carries an advisory warning, naming the conduit position, when the equivalent diameter is under 1 in, or when the computed drop is outside 10–40 °C. That band is "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)".
 
 At `Tm = 60 °C` the nonmetallic-in-concrete set reproduces AmpCalc Ex1a's Rsd of 4.829 thermal ohm-ft. The iterated `Tm` for that bank is about 67–69 °C, so the solved Rsd is a little lower. The ampacity still lands inside 1%.
 

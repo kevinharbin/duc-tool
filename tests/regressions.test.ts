@@ -12,9 +12,13 @@ import { besselArgument, besselLossFraction, CU_ALPHA_PER_C } from "../src/engin
 import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "../src/engine/pipe.ts";
 import { solveBank } from "../src/engine/solve.ts";
 import {
+  AIR_GAP_RANGE_SOURCE,
   cylindricalResistance,
   DEFAULT_FILLER_RHO,
   ductWallPerTotalWatt,
+  GAP_FIT_DROP_HIGH_C,
+  GAP_FIT_DROP_LOW_C,
+  GAP_FIT_MIN_DIAMETER_IN,
   STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR,
@@ -613,6 +617,42 @@ describe("shielded three-conductor thermal path", () => {
 });
 
 describe("air-gap correlation range", () => {
+  it("cites the warning as engineer direction and keeps the 1 in / 10 °C / 40 °C thresholds", () => {
+    expect(GAP_FIT_MIN_DIAMETER_IN).toBe(1);
+    expect(GAP_FIT_DROP_LOW_C).toBe(10);
+    expect(GAP_FIT_DROP_HIGH_C).toBe(40);
+    expect(AIR_GAP_RANGE_SOURCE).toBe(
+      "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)",
+    );
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "C",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        currentA: 10,
+        loadFactor: 1,
+        phases: 1,
+        bonding: "none",
+        cable: cable({ conductorDiameter: "0.10 in", insulationThickness: "0.03 in", sizeKcmil: 6.53 }),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const report = solveBank(parsed.banks[0]!, { b8Comparison: false });
+    const normal = report.normal!;
+    const warning = normal.warnings.find((item) => item.code === "AIR_GAP_RANGE");
+    expect(warning?.message).toContain(AIR_GAP_RANGE_SOURCE);
+    expect(warning?.message).not.toContain("EXAMPLE DATA");
+    expect(normal.errors.some((item) => item.code === "AIR_GAP_RANGE")).toBe(false);
+    expect(report.errors.some((item) => item.code === "AIR_GAP_RANGE")).toBe(false);
+    expect(normal.exampleData.some((flag) => /gap/i.test(flag.quantity) || /gap/i.test(flag.reason))).toBe(false);
+  });
+
   it("warns, and names the conduit, when the equivalent diameter is under 1 in", () => {
     const parsed = parseProject(project({
       method: "neher-mcgrath",
@@ -637,6 +677,8 @@ describe("air-gap correlation range", () => {
     const warning = normal.warnings.find((item) => item.code === "AIR_GAP_RANGE");
     expect(warning?.message).toContain("Conduit D1 at x 8.0 in, depth 38.0 in");
     expect(warning?.message).toContain("under 1 in");
+    expect(warning?.message).toContain(AIR_GAP_RANGE_SOURCE);
+    expect(warning?.message).not.toContain("EXAMPLE DATA");
     expect(normal.conductors[0]!.currentA).toBeCloseTo(10, 4);
   });
 
@@ -665,6 +707,8 @@ describe("air-gap correlation range", () => {
     expect(warning?.message).toContain("Conduit D1 at x 4.0 in, depth 36.0 in");
     expect(warning?.message).toContain("far from 20");
     expect(warning?.message).not.toContain("under 1 in");
+    expect(warning?.message).toContain(AIR_GAP_RANGE_SOURCE);
+    expect(warning?.message).not.toContain("EXAMPLE DATA");
     const tm = normal.conductors[0]!.temperatures.gapMeanC!;
     const ds = 0.813 + 2 * 0.188;
     const hand = 17 / (1 + (2.3 + 0.024 * tm) * ds);
