@@ -43,6 +43,7 @@ import {
   fictitiousDiameterIn,
   gapResistancePerTotalWatt,
   geometricFactorGb,
+  AIR_GAP_RANGE_SOURCE,
   lossFactorFromLoadFactor,
   mutualResistancePerTotalWatt,
   type GapCoefficients,
@@ -1584,7 +1585,7 @@ function noteAirGapValidity(prep: Prepared, fields: Map<string, ThermalField>): 
     prep.warnings.push({
       code: "AIR_GAP_RANGE",
       path: id,
-      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged.`,
+      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged. ${AIR_GAP_RANGE_SOURCE}.`,
     });
   }
 }
