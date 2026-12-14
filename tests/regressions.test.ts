@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { besselArgument, besselLossFraction, CU_ALPHA_PER_C } from "../src/engine/electrical.ts";
 import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "../src/engine/pipe.ts";
+import { fillerResistancePerTotalWatt, geometricFactorG2 } from "../src/engine/filler.ts";
 import { solveBank } from "../src/engine/solve.ts";
 import {
   AIR_GAP_RANGE_SOURCE,
@@ -23,7 +24,7 @@ import {
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR,
 } from "../src/engine/thermal.ts";
-import { asMicroOhmPerFt, KM_PER_W_PER_CCM, ohmPerFtToMicroOhmPerFt } from "../src/engine/units.ts";
+import { asMicroOhmPerFt, KM_PER_W_PER_CCM, kmPerWToThermalOhmFt, ohmPerFtToMicroOhmPerFt } from "../src/engine/units.ts";
 import { circulatingLossFraction } from "../src/engine/shield.ts";
 import { parseProject } from "../src/schema/parse.ts";
 
@@ -534,7 +535,6 @@ describe("shielded three-conductor thermal path", () => {
     const overallIn = 3.162;
     const condIn = 0.789;
     const insOdIn = 1.252;
-    const dGroup = 2.15 * dCore;
     const dUnder = overallIn - 2 * jacketIn;
     const rdc20OhmPerKft = 0.021 / (1 + CU_ALPHA_PER_C * (25 - 20));
     const parsed = parseProject(project({
@@ -586,20 +586,30 @@ describe("shielded three-conductor thermal path", () => {
     expect(DEFAULT_FILLER_RHO.source).toBe(
       "Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity)",
     );
-    expect(dUnder / dCore).toBeLessThan(2.3);
-    expect(dUnder).toBeGreaterThan(2.155 * dCore);
+    const ratio = dUnder / dCore;
+    expect(ratio).toBeLessThan(2.3);
+    expect(ratio).toBeGreaterThan(2.155);
+    expect(phase.thermal.coreAssembly).toBe("screened");
+    const g2 = geometricFactorG2(ratio);
+    const fillerLayer = fillerResistancePerTotalWatt(ratio);
+    expect(fillerLayer.kmPerW).toBeCloseTo((DEFAULT_FILLER_RHO.kmPerW / (6 * Math.PI)) * g2, 12);
+    expect(phase.thermal.fillerGeometricFactorG2).toBeCloseTo(g2, 8);
     expect(phase.thermal.geometricFactorG).toBeCloseTo(g, 5);
     expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(cylindricalResistance(500, insOdIn, condIn), 4);
     expect(phase.thermal).not.toHaveProperty("screeningFactor");
     expect(phase.thermal.rj.thermalOhmFoot).toBe(0);
-    expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * 0.012 * fillerRhoCcmPerW * Math.log10(dUnder / dGroup), 4);
+    expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(3 * kmPerWToThermalOhmFt(fillerLayer.kmPerW), 6);
+    expect(phase.thermal.rFiller.kelvinMeterPerWatt).toBeCloseTo(3 * fillerLayer.kmPerW, 6);
     expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(overallIn / dUnder), 4);
     const fillerNote = normal.assumptions.find((line) => line.includes("Filler thermal resistivity"));
     expect(fillerNote).toContain("10 K·m/W");
     expect(fillerNote).toContain("1000 °C·cm/W");
     expect(fillerNote).toContain(DEFAULT_FILLER_RHO.source);
     expect(fillerNote).not.toContain("EXAMPLE DATA");
-    expect(normal.exampleData.some((flag) => /filler/i.test(flag.quantity) || /filler/i.test(flag.reason))).toBe(false);
+    const g2Flag = normal.exampleData.find((flag) => flag.quantity === "G2");
+    expect(g2Flag?.label).toBe("EXAMPLE DATA");
+    expect(g2Flag?.reason).toContain("IEC-style, unverified");
+    expect(g2Flag?.reason).toContain("§4.1.2.3.1");
     const phases = normal.conductors.filter((row) => row.kind === "phase");
     const perTotal = (phase.thermal.rFiller.thermalOhmFoot + phase.thermal.rJacketOverall.thermalOhmFoot) / phases.length;
     const totalW = phases.reduce((sum, row) => sum + row.losses.conductorWPerFt + row.losses.shieldWPerFt, 0);

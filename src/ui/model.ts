@@ -63,6 +63,7 @@ export interface CircuitResultRow {
 export interface ExampleFlag {
   where: string;
   quantity: string;
+  reason: string;
 }
 
 export interface ShellView {
@@ -195,7 +196,15 @@ export function isThermalPath(path: string): boolean {
 
 function exampleFlagsOf(report: BankSolveReport | null): ExampleFlag[] {
   const flags = [...(report?.normal?.exampleData ?? []), ...(report?.emergency?.exampleData ?? [])];
-  return flags.map((flag) => ({ where: flag.where, quantity: flag.quantity }));
+  const seen = new Set<string>();
+  const out: ExampleFlag[] = [];
+  for (const flag of flags) {
+    const key = `${flag.quantity}|${flag.where}|${flag.reason}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ where: flag.where, quantity: flag.quantity, reason: flag.reason });
+  }
+  return out;
 }
 
 function conduitIdsFor(bank: NormalizedBank, circuitId: string): string[] {

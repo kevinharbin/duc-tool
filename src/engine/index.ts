@@ -47,6 +47,17 @@ export {
 } from "./thermal.ts";
 
 export {
+  geometricFactorG2,
+  fillerResistancePerTotalWatt,
+  fillerExampleReason,
+  resolveCoreAssembly,
+  TOUCHING_CORE_RATIO,
+  FILLER_RATIO_CHECKED_MIN,
+  FILLER_RATIO_CHECKED_MAX,
+  FILLER_G2_FIT_TOLERANCE,
+} from "./filler.ts";
+
+export {
   shieldMutualReactance,
   circulatingLossFraction,
   b8Factor,
@@ -63,4 +74,5 @@ export type {
   SolveMode,
   MethodId,
   RatingKind,
+  CoreAssembly,
 } from "./types.ts";

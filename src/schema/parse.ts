@@ -10,6 +10,7 @@
  */
 
 import { defaultAlpha } from "../engine/electrical.ts";
+import { isCoreAssembly, resolveCoreAssembly } from "../engine/filler.ts";
 import {
   STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
@@ -536,8 +537,27 @@ function parseCircuit(
     phaseSpacingM: phaseSpacing,
     construction,
     overallDiameterM: overall,
+    coreAssembly: coreAssemblyOf(construction, cable.coreAssembly, shield?.form ?? null, path, errors),
     conductorIds,
   });
+}
+
+function coreAssemblyOf(
+  construction: Construction,
+  explicit: unknown,
+  shieldForm: "tape" | "wires" | null,
+  path: string,
+  errors: Issue[],
+): NormalizedCircuit["coreAssembly"] {
+  if (construction !== "3/C") return null;
+  if (explicit != null && explicit !== "" && !isCoreAssembly(explicit)) {
+    errors.push({
+      code: "CORE_ASSEMBLY",
+      message: "cable.coreAssembly must be screened, belted, or unscreened.",
+      path: `${path}.cable.coreAssembly`,
+    });
+  }
+  return resolveCoreAssembly(isCoreAssembly(explicit) ? explicit : null, shieldForm);
 }
 
 function phaseLetter(index: number): string {

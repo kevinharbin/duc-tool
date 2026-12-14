@@ -46,6 +46,12 @@
     spacingText = "";
   }
 
+  function assemblyLabel(assembly: "screened" | "belted" | "unscreened"): string {
+    if (assembly === "screened") return "screened cores, copper tape on each core";
+    if (assembly === "belted") return "belted";
+    return "unscreened cores, jacket directly over the filler";
+  }
+
   function formatOhm(value: number | null): string {
     if (value == null || !Number.isFinite(value)) return "not computed";
     return `${value.toPrecision(4)} Ω/ft`;
@@ -113,6 +119,13 @@
         {/if}
         <p><span class="label">Source</span> {cable.sourceTag}</p>
         <p><span class="label">OD</span> {cable.odIn == null ? "not on the row" : `${cable.odIn} in`}</p>
+        {#if cable.coreAssembly}
+          <p>
+            <span class="label">Filler</span>
+            {assemblyLabel(cable.coreAssembly)}.
+            <span class="flag">EXAMPLE DATA</span>
+          </p>
+        {/if}
         <p>
           <span class="label">Rac</span>
           {formatOhm(cable.rac.racOhmPerFt)}

@@ -3,7 +3,7 @@
  * Solver result types.
  */
 
-import type { BondingMode, Issue, RatingKind, SolveMode } from "./types.ts";
+import type { BondingMode, CoreAssembly, Issue, RatingKind, SolveMode } from "./types.ts";
 import type { ThermalQuantity } from "./units.ts";
 
 export interface QuantityFlags {
@@ -75,7 +75,11 @@ export interface ConductorReport {
     re: ThermalQuantity;
     /** Geometric factor of the core insulation, G = log10(Dins/d), so Ri = 0.012·ρ·G. Same for 1/C and 3/C. */
     geometricFactorG: number;
-    /** Filler between shielded cores and the overall jacket. Zero for a 1/C cable. */
+    /** Filler geometric factor in T2 = ρf/(6π)·G2. Zero for a 1/C cable. */
+    fillerGeometricFactorG2: number;
+    /** Null for a 1/C cable. */
+    coreAssembly: CoreAssembly | null;
+    /** Filler between the cores and the overall jacket, per the phase count. Zero for a 1/C cable. */
     rFiller: ThermalQuantity;
     /** Overall jacket of a 3/C cable, per conductor loss. Zero when the jacket is per core. */
     rJacketOverall: ThermalQuantity;

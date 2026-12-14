@@ -11,6 +11,7 @@
  * fixed-point loop in relax.ts.
  */
 
+import { fillerExampleReason } from "./filler.ts";
 import type { ThermalField } from "./heat.ts";
 import { STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
 import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
@@ -482,6 +483,14 @@ function finish(
       });
     }
     const pipe = prep.conduits.get(work.src.conduitId)!;
+    if (pipe.coreAssembly && pipe.fillerG2 > 0 && !exampleData.some((flag) => flag.quantity === "G2" && flag.where === pipe.src.id)) {
+      exampleData.push({
+        quantity: "G2",
+        where: pipe.src.id,
+        label: "EXAMPLE DATA",
+        reason: fillerExampleReason(pipe.coreAssembly),
+      });
+    }
     if (snap.yp > 0 && pipe.pipeLossOverride == null && pipe.src.magnetic && !exampleData.some((flag) => flag.quantity === "yp" && flag.where === pipe.src.id)) {
       exampleData.push({
         quantity: "yp",
@@ -559,6 +568,8 @@ function finish(
         rd: thermalQuantity(field.rduct * nHeat),
         re: thermalQuantity(field.rearth * nHeat),
         geometricFactorG: snap.geometricFactorG,
+        fillerGeometricFactorG2: pipe.fillerG2,
+        coreAssembly: pipe.coreAssembly,
         rFiller: thermalQuantity(field.rFiller * nHeat),
         rJacketOverall: thermalQuantity(field.rJacketLayer * nHeat),
         rgapTotal: thermalQuantity(field.rgap),

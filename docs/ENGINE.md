@@ -226,7 +226,43 @@ G = log10(Dins / Dcond)
 Ri = 0.012 · ρi · G
 ```
 
-No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**. The filler, from the circumscribing circle of the shielded cores (the same 2.15 factor used for three touching cables) to the inside of the overall jacket, is `Rfiller = 0.012 · ρf · log10(Dunder / Dgroup)` per total watt. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt. `Dcore` is the mean shield diameter plus the tape thickness or wire diameter. `Doverall` is `overallDiameter`. The jacket thickness is the cable jacket thickness, and `Dunder = Doverall − 2 · tjacket`. Filler resistivity is 10 K·m/W (1000 °C·cm/W in the cylindrical formula). Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity). The reported `rFiller` and `rJacketOverall` are those per-total values times the phase count, the same convention as `Re`. Per-core `Rj` is zero so the overall jacket is not counted twice. The air-gap mean uses the outside of that jacket.
+No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**.
+
+The filler is the pocket region between three mutually touching round cores and the round jacket bore. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The cores touch when `ξ` equals `1 + 2/√3` (about 2.1547). Per total watt, the heat of all three cores together:
+
+```
+T2 = ρf / (6π) · G2
+```
+
+`ρf` is 10 K·m/W. Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity). In the cylindrical formula that is 1000 °C·cm/W. `ρf` stays at that value. The reported `rFiller` is `T2` in thermal ohm-feet times the phase count, the same convention as `Re`. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt, reported the same way. Per-core `Rj` is zero so the jacket is not counted twice. `Doverall` is `overallDiameter`. The air-gap mean uses the outside of that jacket.
+
+`G2` is from a 2D finite-volume solution on a 60° symmetry sector (`src/engine/filler-fd.ts`). Conductivity is 1. Each core surface is at temperature 1 and the jacket bore is at temperature 0. The symmetry rays are adiabatic. `Q_total` is six times the heat flow into the bore. With a unit temperature difference,
+
+```
+G2 = 6π / Q_total
+```
+
+The same face-conductance scheme on a concentric annulus returns `3·ln(Ro/Ri)`. On a 40×40 mesh that result is within 0.02% of the exact logarithm. That check fixes the meaning of `G2` in the formula above.
+
+Let `δ = ξ − (1 + 2/√3)`. The fit used by the solver is
+
+```
+G2(δ) = 1.0362013524785867·√δ
+      + 0.4607782447401618·δ
+      + 0.2014778123097979·δ^1.5
+      − 0.1674217998932318·δ²
+      + 0.0110293186689715·δ³
+```
+
+From `ξ = 2.155` to `ξ = 3` the fit stays within 0.5% of the finite-volume solution. The 0.5% covers the spread between an 80×60 sector mesh and a 180×140 mesh (about 0.2% at `ξ = 2.155`, and smaller above that) and the fit residual on the solved table (under 0.05%). Below `ξ = 2.155` the bore meets the cores, and the factor used is the value at 2.155, so the pockets stay in the result. Above 3 the same polynomial is used; that extension is outside the checked band.
+
+The assembly is read from the cable definition. `cable.coreAssembly` may be `screened`, `belted`, or `unscreened`. When it is omitted, a tape shield selects screened cores and every other 3/C cable selects unscreened cores.
+
+- **Screened.** Copper tape on each core. IEC 60287-2-1 §4.1.2.3.1, §4.1.2.5 and §4.1.3.2. Built-in M2 rows are this assembly.
+- **Belted.** IEC 60287-2-1 §4.1.2.2.4. Set `cable.coreAssembly` to `belted`. No built-in row is belted.
+- **Unscreened.** Filler, with the jacket directly over the cores. LV Type TC builds are this assembly, including Okonite Okoseal-N Type TC. Built-in L4, L5 and L6 three-core rows are this assembly. An overall tape or an interlocked armor is not a per-core screen, so those rows stay unscreened. `Dcore` is the insulation outside diameter.
+
+`G2` is IEC-style, unverified. It is **EXAMPLE DATA** on every assembly. The unscreened value is checked against the finite-volume reference only. This build does not match a published worked example of intermediate thermal resistances.
 
 ## 7. Solve modes (Core §5)
 
@@ -243,7 +279,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-IEC-style losses and thermal resistances, transient emergency ratings, fill and jam, heat-source sensitivity, the drawing, and the Python reference engine. Those stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
+The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, fill and jam, heat-source sensitivity, the drawing, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 
 ## CLI
 

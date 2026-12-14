@@ -96,6 +96,7 @@ const CABLE: Schema = {
   libraryId: { input: true },
   libraryRef: { input: true },
   typeId: { input: true },
+  coreAssembly: { input: true },
   shield: { object: SHIELD },
   metallicLayer: { object: SHIELD },
   comment: { input: true },
