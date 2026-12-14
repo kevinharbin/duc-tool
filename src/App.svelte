@@ -1,10 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { createSession, executeCommand, type CommandResponse } from "./commands/dispatch.ts";
   import type { Issue, NormalizedBank } from "./engine/types.ts";
   import type { ProvenanceEntry } from "./schema/document.ts";
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import CablePicker from "./ui/CablePicker.svelte";
+  import { blankProject, historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
     conduitBoxes,
     formatLength,
@@ -42,6 +44,10 @@
   let provenance = $state<ProvenanceEntry[]>([]);
   let step = $state<StepId>("file");
   let picked = $state<Selection | null>(null);
+  let running = $state(false);
+  let undoSteps = $state(0);
+  let redoSteps = $state(0);
+  let controls = $derived(historyButtons({ running, undoSteps, redoSteps }));
 
   let bankIndex = $derived(Math.max(0, banks.findIndex((item) => item.id === selectedBankId)));
   let view = $derived(
@@ -93,6 +99,20 @@
       run = null;
       picked = null;
     }
+    syncHistory();
+  }
+
+  function syncHistory() {
+    undoSteps = session.undo.length;
+    redoSteps = session.redo.length;
+  }
+
+  function applyDocumentView() {
+    const listed = executeCommand(session, { command: "bank.list" });
+    banks = listed.banks ?? [];
+    project = listed.project ?? session.parsed?.project ?? null;
+    provenance = session.document?.provenance ?? [];
+    syncHistory();
   }
 
   function selectBank(id: string) {
@@ -104,9 +124,82 @@
   }
 
   function runBank() {
-    if (!selectedBankId) return;
-    run = executeCommand(session, { command: "calc.run", bankId: selectedBankId });
+    if (!selectedBankId || running) return;
+    running = true;
+    syncHistory();
+    try {
+      run = executeCommand(session, { command: "calc.run", bankId: selectedBankId });
+    } finally {
+      running = false;
+      syncHistory();
+    }
   }
+
+  function undoEdit() {
+    if (controls.undoDisabled) return;
+    executeCommand(session, { command: "undo" });
+    applyDocumentView();
+    picked = null;
+    const still = banks.some((item) => item.id === selectedBankId);
+    if (!still) {
+      selectedBankId = banks[0]?.id ?? "";
+      bank = null;
+      run = null;
+    }
+    if (selectedBankId) {
+      const got = executeCommand(session, { command: "bank.get", bankId: selectedBankId });
+      bank = got.bank ?? null;
+    }
+    run = null;
+  }
+
+  function redoEdit() {
+    if (controls.redoDisabled) return;
+    executeCommand(session, { command: "redo" });
+    applyDocumentView();
+    picked = null;
+    if (selectedBankId) {
+      const got = executeCommand(session, { command: "bank.get", bankId: selectedBankId });
+      bank = got.bank ?? null;
+    }
+    run = null;
+  }
+
+  function newProject() {
+    executeCommand(session, { command: "project.open", project: blankProject() });
+    fileName = "";
+    loadError = "";
+    issues = [];
+    project = session.parsed?.project ?? null;
+    provenance = session.document?.provenance ?? [];
+    banks = [];
+    selectedBankId = "";
+    bank = null;
+    run = null;
+    picked = null;
+    step = "project";
+    syncHistory();
+  }
+
+  function onKey(event: KeyboardEvent) {
+    const action = shortcutAction({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      targetTag: event.target instanceof Element ? event.target.tagName : "",
+    });
+    if (!action || running) return;
+    event.preventDefault();
+    if (action === "undo") undoEdit();
+    else redoEdit();
+  }
+
+  onMount(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   function downloadCopy() {
     const saved = executeCommand(session, { command: "project.save" });
@@ -193,6 +286,11 @@
       Open .dbank.json
       <input type="file" accept=".json,application/json" onchange={onFile} />
     </label>
+    <div class="history">
+      <button type="button" onclick={newProject}>New</button>
+      <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
+      <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
+    </div>
   </header>
 
   <p class="offline">
@@ -315,7 +413,7 @@
         {:else if step === "run"}
           <h2>Run</h2>
           <p>{view.methodLabel || "No bank open"}{view.solveMode ? `, solve mode ${view.solveMode}` : ""}</p>
-          {#if selectedBankId}
+          {#if selectedBankId && !running}
             <button type="button" onclick={runBank}>Run</button>
           {:else}
             <button type="button" disabled>Run</button>
@@ -481,6 +579,11 @@
     display: grid;
     gap: 0.25rem;
     font-weight: 650;
+  }
+  .history {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
   }
   .workspace {
     display: grid;
