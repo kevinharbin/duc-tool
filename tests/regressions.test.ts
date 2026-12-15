@@ -9,7 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { besselArgument, besselLossFraction, CU_ALPHA_PER_C } from "../src/engine/electrical.ts";
-import { steelConduitLossFactor, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "../src/engine/pipe.ts";
+import {
+  steelConduitLossFactor,
+  steelResistivityOhmM,
+  STEEL_RESISTIVITY_ALPHA_PER_K,
+  STEEL_RESISTIVITY_OHM_M,
+  STEEL_RESISTIVITY_SOURCE,
+} from "../src/engine/pipe.ts";
 import { fillerResistancePerTotalWatt, geometricFactorG2 } from "../src/engine/filler.ts";
 import { solveBank } from "../src/engine/solve.ts";
 import {
@@ -255,17 +261,48 @@ describe("soil diffusivity default", () => {
 
 describe("steel conduit pipe loss", () => {
   it("matches the steel-pipe arithmetic and is on without an override", () => {
+    expect(STEEL_RESISTIVITY_OHM_M).toBe(1.5e-7);
+    expect(STEEL_RESISTIVITY_ALPHA_PER_K).toBe(0.004);
+    expect(steelResistivityOhmM(20)).toBe(1.5e-7);
+    const at75 = 1.5e-7 * (1 + 0.004 * (75 - 20));
+    expect(steelResistivityOhmM(75)).toBeCloseTo(at75, 16);
+    expect(STEEL_RESISTIVITY_SOURCE).toContain("secondhand");
+    expect(STEEL_RESISTIVITY_SOURCE).toContain("original paper has not yet been checked");
+    expect(STEEL_RESISTIVITY_SOURCE).toContain("Not an IEC 60287 table value");
+    expect(STEEL_RESISTIVITY_SOURCE).toContain("Meyerhoff");
+
     const inside = 4.026;
     const wall = 0.237;
-    const computed = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60 });
-    const meanM = (inside + wall) * 0.0254;
-    const ohmPerM = STEEL_RESISTIVITY_OHM_M / (Math.PI * meanM * wall * 0.0254);
-    const argument = besselArgument(ohmPerM, 1, 60);
-    const hand = 1.7 * besselLossFraction(argument);
-    expect(computed.yp).toBeCloseTo(hand, 8);
-    expect(computed.yp).toBeGreaterThan(0);
+    const atRho = (rho: number) => {
+      const meanM = (inside + wall) * 0.0254;
+      const ohmPerM = rho / (Math.PI * meanM * wall * 0.0254);
+      return 1.7 * besselLossFraction(besselArgument(ohmPerM, 1, 60));
+    };
+    const cold = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60 });
+    expect(cold.resistivityOhmM).toBe(STEEL_RESISTIVITY_OHM_M);
+    expect(cold.yp).toBeCloseTo(atRho(STEEL_RESISTIVITY_OHM_M), 8);
+    expect(cold.yp).toBeGreaterThan(0);
+    const hot = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60, temperatureC: 75 });
+    expect(hot.resistivityOhmM).toBeCloseTo(at75, 16);
+    expect(hot.yp).toBeCloseTo(atRho(at75), 8);
+    expect(hot.yp).toBeLessThan(cold.yp);
+    const lowerRho = steelConduitLossFactor({
+      insideDiameterIn: inside,
+      wallThicknessIn: wall,
+      frequencyHz: 60,
+      resistivityOhmM: 1.2e-7,
+    });
+    const higherRho = steelConduitLossFactor({
+      insideDiameterIn: inside,
+      wallThicknessIn: wall,
+      frequencyHz: 60,
+      resistivityOhmM: 2.0e-7,
+      temperatureC: 90,
+    });
+    expect(lowerRho.yp).toBeGreaterThan(higherRho.yp);
+    expect(higherRho.resistivityOhmM).toBe(2.0e-7);
     const iron = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60, iron: true });
-    expect(iron.yp).toBeCloseTo(0.8 * hand, 8);
+    expect(iron.yp).toBeCloseTo(0.8 * cold.yp, 8);
 
     const parsed = parseProject(project({
       method: "neher-mcgrath",
@@ -297,13 +334,21 @@ describe("steel conduit pipe loss", () => {
     const report = solveBank(parsed.banks[0]!, { b8Comparison: false });
     const normal = report.normal!;
     expect(normal.final).toBe(true);
-    expect(normal.conductors[0]!.yp).toBeCloseTo(hand, 4);
-    expect(STEEL_RESISTIVITY_OHM_M).toBe(1.7e-7);
-    expect(STEEL_RESISTIVITY_SOURCE).toBe("Engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01");
+    const wallC = normal.conduits[0]!.wallTempC;
+    expect(wallC).toBeGreaterThan(20);
+    const atWall = steelConduitLossFactor({
+      insideDiameterIn: inside,
+      wallThicknessIn: wall,
+      frequencyHz: 60,
+      temperatureC: wallC,
+    });
+    expect(normal.conductors[0]!.yp).toBeCloseTo(atWall.yp, 8);
+    expect(normal.conductors[0]!.yp).toBeLessThan(cold.yp);
     expect(report.assumptions.join(" ")).toContain(STEEL_RESISTIVITY_SOURCE);
+    expect(report.assumptions.join(" ")).toContain("EXAMPLE DATA");
     const ypFlag = normal.exampleData.find((flag) => flag.quantity === "yp");
     expect(ypFlag?.label).toBe("EXAMPLE DATA");
-    expect(ypFlag?.reason).toContain("The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.");
+    expect(ypFlag?.reason).toContain("have no recorded source and remain EXAMPLE DATA");
     expect(ypFlag?.reason).toContain(STEEL_RESISTIVITY_SOURCE);
     expect(ypFlag?.reason).not.toContain("no worked case");
   });
@@ -346,7 +391,8 @@ describe("RGS steel wall thermal resistance", () => {
 
   it("defaults an omitted wallRho to 0.020 K·m/W and uses the cylindrical wall", () => {
     expect(STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W).toBe(0.02);
-    expect(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE).toBe("Engineer direction, Kevin Harbin, issue #8, 2026-12-01");
+    expect(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE).toContain("7327694084");
+    expect(STEEL_WALL_THERMAL_RESISTIVITY_SOURCE).toContain("2.0 °C·cm/W");
     const parsed = parseProject(steelBank());
     expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
     expect(parsed.banks[0]!.conduits[0]!.wallRhoKmPerW).toBe(0.02);
@@ -361,7 +407,7 @@ describe("RGS steel wall thermal resistance", () => {
     expect(phase.thermal.rd.thermalOhmFoot).toBeCloseTo(3 * perTotal, 8);
     expect(phase.thermal.rductTotal.kelvinMeterPerWatt).toBeCloseTo(perTotal * 0.3048, 8);
     expect(report.assumptions.join(" ")).toContain("T = (ρ_th / 2π) · ln(Do/Di)");
-    expect(phase.currentA).toBeCloseTo(464.16145, 4);
+    expect(phase.currentA).toBeCloseTo(464.07059, 4);
   });
 
   it("keeps a supplied wallRho and still uses the cylindrical steel wall", () => {

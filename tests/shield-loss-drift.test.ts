@@ -170,7 +170,7 @@ function differ(path: string, left: unknown, right: unknown): string | null {
   for (const key of keys) {
     // The frozen snapshot predates the interstitial filler report fields.
     // A 1/C result carries G2 = 0 and a null assembly; the shield numbers are unchanged.
-    if ((key === "fillerGeometricFactorG2" || key === "coreAssembly") && b[key] === undefined) continue;
+    if ((key === "fillerGeometricFactorG2" || key === "coreAssembly" || key === "wallTempC") && b[key] === undefined) continue;
     const hit = differ(`${path}.${key}`, a[key], b[key]);
     if (hit) return hit;
   }

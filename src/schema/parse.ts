@@ -4,7 +4,7 @@
  * Bare numbers use the project unit system. Strings may carry an explicit unit.
  * Nothing thermal is invented: missing earth resistivity, concrete resistivity,
  * ambient temperature, or cable build-up is an error. A magnetic steel conduit
- * with no wallRho uses 0.020 K·m/W (engineer direction, issue #8, 2026-12-01).
+ * with no wallRho uses 0.020 K·m/W (owner note, issue #8 comment 7327694084).
  *
  * Core spec sections 3 and 8.
  */

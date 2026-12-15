@@ -124,14 +124,14 @@ export function ductWallPerTotalWatt(
 
 /**
  * RGS / magnetic-steel conduit wall thermal resistivity.
- * 0.020 K·m/W = 2.0 °C·cm/W.
- * Engineer direction, Kevin Harbin, issue #8, 2026-12-01.
+ * 0.020 K·m/W = 2.0 °C·cm/W, so k ≈ 50 W/(m·K).
+ * Owner note, Kevin Harbin, issue #8 comment 7327694084 (2026-12-01).
  */
 export const STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W = 0.02;
 
 /** Source for {@link STEEL_WALL_THERMAL_RESISTIVITY_KM_PER_W}. */
 export const STEEL_WALL_THERMAL_RESISTIVITY_SOURCE =
-  "Engineer direction, Kevin Harbin, issue #8, 2026-12-01";
+  "Owner note, Kevin Harbin, issue #8 comment 7327694084 (2026-12-01): RGS wall thermal resistivity 2.0 °C·cm/W (k ≈ 50 W/(m·K))";
 
 /**
  * Magnetic-steel duct wall, per total watt. Thermal ohm-foot.

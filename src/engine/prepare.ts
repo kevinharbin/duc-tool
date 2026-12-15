@@ -4,7 +4,7 @@
  */
 
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
-import { STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
+import { STEEL_RESISTIVITY_ALPHA_PER_K, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
 import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
@@ -81,6 +81,11 @@ export interface WorkConduit {
   fillerG2: number;
   coreAssembly: CoreAssembly | null;
   tmC: number;
+  /**
+   * Temperature used for the steel-wall electrical resistivity, °C.
+   * Mean of the inner and outer duct-wall temperatures. Starts at ambient.
+   */
+  wallTempC: number;
 }
 
 export interface WorkCircuit {
@@ -330,12 +335,13 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       fillerG2,
       coreAssembly,
       tmC: 60,
+      wallTempC: bank.ambientEarthC,
     });
   }
 
   if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
     assumptions.push(
-      `Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). The default wall electrical resistivity 1.7×10⁻⁷ Ω·m is ${STEEL_RESISTIVITY_SOURCE}. Set pipeLossFactor to override Yp.`,
+      `Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). Wall electrical resistivity is ${STEEL_RESISTIVITY_OHM_M} Ω·m at 20 °C, ρ(T) = ρ20·[1 + ${STEEL_RESISTIVITY_ALPHA_PER_K}·(T − 20)] with T the mean duct-wall temperature in °C. ${STEEL_RESISTIVITY_SOURCE} The 1.7 and 0.8 multipliers have no recorded source and remain EXAMPLE DATA. Set pipeLossFactor to override Yp.`,
     );
   }
   if (bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {
