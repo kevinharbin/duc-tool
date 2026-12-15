@@ -111,7 +111,7 @@ This engine evaluates that on the conductor path with the same rounded factor as
 Rduct = 0.012 · ρd · log10(Do / Di)
 ```
 
-Reported Rd is `n · Rduct`. When `wallRho` is omitted, ρ_th is 0.020 K·m/W (2.0 °C·cm/W). Engineer direction, Kevin Harbin, issue #8, 2026-12-01. A supplied `wallRho` replaces that resistivity and still uses this form.
+Reported Rd is `n · Rduct`. When `wallRho` is omitted, ρ_th is 0.020 K·m/W (2.0 °C·cm/W, k ≈ 50 W/(m·K)). Owner note, Kevin Harbin, issue #8 comment 7327694084 (2026-12-01). A supplied `wallRho` replaces that resistivity and still uses this form. At this resistivity the wall drop is a few thousandths of a thermal ohm-foot on a typical RGS wall, negligible beside the earth path. The same bank with the wall omitted (Rd = 0) is the comparison.
 
 ## 4. Concrete envelope and earth (Core §5, geometric factor)
 
@@ -203,7 +203,19 @@ Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
 
 Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
-Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). It is on unless `pipeLossFactor` is set. The default wall electrical resistivity 1.7×10⁻⁷ Ω·m is engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01. The 1.7 and 0.8 multipliers are unchanged and stay unsourced. The test checks the arithmetic of the factor.
+Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). Yp is the conduit loss factor; the IEC-style name for the same factor is λ2. It is on unless `pipeLossFactor` is set.
+
+ρ is the wall electrical resistivity at the mean duct-wall temperature. The default is 1.5×10⁻⁷ Ω·m at 20 °C, with
+
+```
+ρ(T) = ρ20 · [1 + 0.004 · (T − 20)]
+```
+
+T is °C and 0.004 is 1/K. The mean is halfway between the inner face (cable-surface temperature minus the air-gap drop) and the outer face (that temperature minus the through-wall drop of the cable heat). The solved conduit report records it as `wallTempC`. Loss generated in the wall is not given a separate rise. The citation is secondhand: L. Meyerhoff, AIEE Transactions, 1952 (steel pipe resistivity), as cited in Grøft Design, "Verification calculation of cables in steel pipes" (2025), https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf. The original paper has not yet been checked. This is not an IEC 60287 table value. Owner decision, Kevin Harbin, 2026-12-15.
+
+Lower ρ raises Yp. The wall resistance is R = ρ / (π Dmean t), the Bessel argument is x = sqrt(8 π f · 10⁻⁷ / R), and F(x) increases with x in both branches this engine uses (x⁴ / (192 + 0.8 x⁴) for x ≤ 2.8, and −0.136 − 0.0177 x + 0.0563 x² above that). The 1.7 and 0.8 multipliers are positive, so they do not change the direction. A lower resistivity is the conservative direction: more conduit loss, less ampacity.
+
+The 1.7 and 0.8 multipliers have no recorded source. They are unchanged and stay labelled **EXAMPLE DATA**. The test checks the arithmetic of the factor, including the temperature correction.
 
 ## 9. Direct-buried cable
 

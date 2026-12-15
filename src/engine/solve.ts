@@ -13,7 +13,7 @@
 
 import { fillerExampleReason } from "./filler.ts";
 import type { ThermalField } from "./heat.ts";
-import { STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
+import { STEEL_RESISTIVITY_ALPHA_PER_K, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
 import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxResult } from "./relax.ts";
 import {
@@ -496,7 +496,7 @@ function finish(
         quantity: "yp",
         where: pipe.src.id,
         label: "EXAMPLE DATA",
-        reason: `Wall electrical resistivity 1.7×10⁻⁷ Ω·m is ${STEEL_RESISTIVITY_SOURCE}. The 1.7 and 0.8 multipliers follow Neher-McGrath, Calculation of Losses.`,
+        reason: `Wall electrical resistivity is ${STEEL_RESISTIVITY_OHM_M} Ω·m at 20 °C, ρ(T) = ρ20·[1 + ${STEEL_RESISTIVITY_ALPHA_PER_K}·(T − 20)]. ${STEEL_RESISTIVITY_SOURCE} The 1.7 and 0.8 multipliers have no recorded source and remain EXAMPLE DATA.`,
       });
     }
     let b8: B8Report | null = null;
@@ -634,6 +634,7 @@ function finish(
       directBuried: conduit.directBuried,
       effectiveDiameterM: deIn * M_PER_IN,
       gapMeanC: conduit.tmC,
+      wallTempC: conduit.wallTempC,
       totalLossWPerFt: field?.qEarth ?? 0,
       totalLossWPerM: (field?.qEarth ?? 0) / M_PER_FT,
       cableCountForGap: conduit.gapCableCount,

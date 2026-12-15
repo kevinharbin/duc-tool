@@ -123,6 +123,11 @@ export interface ConduitReport {
   /** Outside diameter used for the earth path, metres. Duct OD, or the direct-buried effective diameter. */
   effectiveDiameterM: number;
   gapMeanC: number;
+  /**
+   * Mean duct-wall temperature used for the steel electrical resistivity, °C.
+   * Equal to ambient when the conduit is not a magnetic steel duct.
+   */
+  wallTempC: number;
   totalLossWPerFt: number;
   totalLossWPerM: number;
   cableCountForGap: number;

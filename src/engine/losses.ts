@@ -6,7 +6,7 @@
  */
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
-import { STEEL_RESISTIVITY_OHM_M, steelConduitLossFactor } from "./pipe.ts";
+import { steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
 import {
@@ -48,7 +48,11 @@ export interface Snapshot {
   geometryApproximate: boolean;
 }
 
-/** Magnetic-steel Yp. Wall resistivity 1.7e-7 Ω·m is engineer-confirmed, Kevin Harbin, issue #8, 2026-12-01. The 1.7 and 0.8 multipliers stay EXAMPLE DATA. */
+/**
+ * Magnetic-steel Yp (conduit loss factor; IEC-style name λ2).
+ * ρ(T) = ρ20·[1 + α·(T − 20)] at the conduit's wall temperature.
+ * The 1.7 and 0.8 multipliers stay EXAMPLE DATA; they have no recorded source.
+ */
 function pipeLossYp(prep: Prepared, conduit: WorkConduit): number {
   if (conduit.pipeLossOverride != null) return conduit.pipeLossOverride;
   if (!conduit.src.magnetic || !(conduit.wallIn > 0) || !(conduit.idIn > 0)) return 0;
@@ -56,7 +60,7 @@ function pipeLossYp(prep: Prepared, conduit: WorkConduit): number {
     insideDiameterIn: conduit.idIn,
     wallThicknessIn: conduit.wallIn,
     frequencyHz: prep.frequency,
-    resistivityOhmM: STEEL_RESISTIVITY_OHM_M,
+    temperatureC: conduit.wallTempC,
   }).yp;
 }
 
