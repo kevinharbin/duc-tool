@@ -493,6 +493,13 @@
             </tbody>
           </table>
         </div>
+        {#if view.exampleFlags.length > 0}
+          <ul>
+            {#each view.exampleFlags as flag (`${flag.where}:${flag.quantity}:${flag.reason}`)}
+              <li><span class="flag">EXAMPLE DATA</span> {flag.where} {flag.quantity}. {flag.reason}</li>
+            {/each}
+          </ul>
+        {/if}
       {:else}
         <p class="empty">Results appear here after a bank is opened.</p>
       {/if}

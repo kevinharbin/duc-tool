@@ -16,6 +16,13 @@ export type Installation = "duct-bank" | "direct-buried-conduit" | "direct-burie
 export type DuctMedium = "nonmetallic-in-concrete" | "nonmetallic-in-air" | "metallic";
 export type Construction = "1/C" | "3/C";
 
+/**
+ * How the three cores and the filler are built.
+ * screened: copper tape on each core. belted: belt insulation.
+ * unscreened: filler, then the jacket directly over the cores.
+ */
+export type CoreAssembly = "screened" | "belted" | "unscreened";
+
 export type ShieldForm = "tape" | "wires";
 
 export interface ShieldInput {
@@ -90,6 +97,8 @@ export interface NormalizedCircuit {
   construction: Construction;
   /** Overall diameter of a 3/C cable. Null for 1/C. */
   overallDiameterM: number | null;
+  /** Null on a 1/C circuit. Set from cable.coreAssembly or from the shield. */
+  coreAssembly: CoreAssembly | null;
   conductorIds: string[];
 }
 

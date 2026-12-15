@@ -5,6 +5,7 @@
  */
 
 import { builtinCables, cableLibraryVersion, checkedCableIds } from "../library/builtin.ts";
+import { coreAssemblyForRow } from "../library/core-assembly.ts";
 import { findRow, pickRows, rowLabel, sourceTag } from "../library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
@@ -69,5 +70,6 @@ function resolveCable(row: CableRow, checked: ReadonlySet<string>, request: Comm
     label,
     flags: label === "vendor" ? rac.flags : [label, ...rac.flags],
     rac,
+    coreAssembly: coreAssemblyForRow(row),
   };
 }

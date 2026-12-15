@@ -24,6 +24,11 @@ export interface CableRow {
   voltage_rating?: string | null;
   insulation_level_pct?: number | string | null;
   cores?: number | null;
+  /** Metallic covering as printed. Used to choose the 3/C filler assembly. */
+  shield_type?: string | null;
+  /** Diameter over the insulation shield of one core, inches. Present on per-core tape shields. */
+  ins_shield_od_in?: number | null;
+  armor_type?: string | null;
   cond_material?: string | null;
   cond_size?: string | null;
   cond_strands?: number | string | null;

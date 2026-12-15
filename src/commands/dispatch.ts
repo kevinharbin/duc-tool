@@ -9,6 +9,7 @@
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { PickerState } from "../library/picker.ts";
 import type { RacComputation } from "../library/rac.ts";
+import type { CoreAssembly } from "../engine/types.ts";
 import type { RowLabel } from "../library/types.ts";
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 import {
@@ -86,6 +87,8 @@ export interface ResolvedCable {
   label: RowLabel;
   flags: string[];
   rac: RacComputation;
+  /** Null unless the row is a three-core cable. */
+  coreAssembly: CoreAssembly | null;
 }
 
 export interface Session {

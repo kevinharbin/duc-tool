@@ -154,7 +154,7 @@ describe("editor shell", () => {
       bankIndex: 0,
     });
     expect(withFlag.exampleData).toBe(true);
-    expect(withFlag.exampleFlags).toEqual([{ where: "C1", quantity: "yse" }]);
+    expect(withFlag.exampleFlags).toEqual([{ where: "C1", quantity: "yse", reason: "in-house approximation" }]);
   });
 });
 

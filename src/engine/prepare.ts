@@ -10,7 +10,6 @@ import {
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
   DEFAULT_FILLER_RHO,
-  circumscribingFactor,
   cylindricalResistance,
   diffusivityFromRho,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
@@ -21,8 +20,10 @@ import {
   lossFactorFromLoadFactor,
   type GapCoefficients,
 } from "./thermal.ts";
+import { fillerExampleReason, fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
 import { IN_PER_M, KM_PER_W_PER_CCM, M_PER_FT } from "./units.ts";
 import type {
+  CoreAssembly,
   Issue,
   NormalizedBank,
   NormalizedCircuit,
@@ -76,6 +77,9 @@ export interface WorkConduit {
   effectiveDiameterIn: number | null;
   rFillerPerTotal: number;
   rJacketPerTotal: number;
+  /** G2 in T2 = ρf/(6π)·G2. Zero when the conduit has no 3/C filler. */
+  fillerG2: number;
+  coreAssembly: CoreAssembly | null;
   tmC: number;
 }
 
@@ -274,6 +278,8 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     let gapCableOdIn = 1;
     let rFillerPerTotal = 0;
     let rJacketPerTotal = 0;
+    let fillerG2 = 0;
+    let coreAssembly: CoreAssembly | null = null;
     const phaseMembers = members.filter((c) => c.kind === "phase");
     if (threeC) {
       const circuit = circuitOf(members[0]?.circuitId ?? "");
@@ -281,15 +287,17 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       gapCableCount = 1;
       const overallM = circuit?.overallDiameterM ?? core?.jacketOuterDiameterM ?? 0.0254;
       gapCableOdIn = overallM * IN_PER_M;
-      if (core) {
+      if (core && circuit) {
+        coreAssembly = circuit.coreAssembly ?? resolveCoreAssembly(null, core.shield?.form ?? null);
         const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
-        const dCoreIn = (core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM) * IN_PER_M;
+        const screenedM = core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM;
+        const dCoreIn = (coreAssembly === "screened" ? screenedM : core.insulationOuterDiameterM) * IN_PER_M;
         const dOverallIn = overallM * IN_PER_M;
         const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
-        const dGroupIn = circumscribingFactor(3).factor * dCoreIn;
-        const fillerRho = DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM;
-        rFillerPerTotal = dUnderIn > dGroupIn ? cylindricalResistance(fillerRho, dUnderIn, dGroupIn) : 0;
+        const filler = dCoreIn > 0 ? fillerResistancePerTotalWatt(dUnderIn / dCoreIn) : { g2: 0, thermalOhmFt: 0, kmPerW: 0 };
+        fillerG2 = filler.g2;
+        rFillerPerTotal = filler.thermalOhmFt;
         rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
       }
     } else {
@@ -319,6 +327,8 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
         : null,
       rFillerPerTotal,
       rJacketPerTotal,
+      fillerG2,
+      coreAssembly,
       tmC: 60,
     });
   }
@@ -343,8 +353,12 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     );
   }
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
+    const assemblies = [...new Set(bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.coreAssembly ?? "unscreened"))];
     assumptions.push(
-      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler thermal resistivity is ${DEFAULT_FILLER_RHO.kmPerW} K·m/W (${DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM} °C·cm/W). ${DEFAULT_FILLER_RHO.source}. Round cores.`,
+      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler thermal resistivity is ${DEFAULT_FILLER_RHO.kmPerW} K·m/W (${DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM} °C·cm/W). ${DEFAULT_FILLER_RHO.source}. Round cores. The filler fills the pockets between the cores and the jacket bore.`,
+    );
+    assumptions.push(
+      `Filler resistance per total watt is T2 = ρf/(6π)·G2. Assemblies in this bank: ${assemblies.join(", ")}. ${assemblies.map((assembly) => fillerExampleReason(assembly)).join(" ")}`,
     );
   }
   if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
