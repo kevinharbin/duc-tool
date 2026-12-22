@@ -216,7 +216,7 @@ three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
 one 3/C                  Yp = (1.54 S − 0.115 DP) / Rdc
 ```
 
-These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. `pipeLossFactor` replaces `Yp` only.
+These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. The second case also gives a `STEEL_ARRANGEMENT` warning, because the rest of the calculation assumes a triangle. `pipeLossFactor` replaces `Yp` only.
 
 Loss inside the cable:
 

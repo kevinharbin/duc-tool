@@ -346,6 +346,17 @@ describe("steel conduit loss", () => {
     expect(run({ magnetic: true, pipeLossFactor: 0.02 }).row.yp).toBe(0.02);
   });
 
+  it("warns when the arrangement is missing in steel conduit, and only then", () => {
+    const warned = (conduit: Record<string, unknown>, circuit: Record<string, unknown> = {}) =>
+      run(conduit, circuit).report.warnings.filter((issue) => issue.code === "STEEL_ARRANGEMENT").length;
+    expect(warned({ magnetic: true })).toBe(1);
+    expect(warned({ magnetic: true }, { arrangement: "equilateral" })).toBe(0);
+    expect(warned({ magnetic: true }, { arrangement: "cradled" })).toBe(0);
+    expect(warned({ magnetic: true, pipeLossFactor: 0.02 })).toBe(0);
+    expect(warned({ magnetic: true }, { construction: "3/C", overallDiameter: "3 in" })).toBe(0);
+    expect(warned({ magnetic: false })).toBe(0);
+  });
+
   it("flags the coefficients that still need a clean copy of the paper", () => {
     const flag = run({ magnetic: true }).flags.find((item) => item.quantity === "steelConduitLoss");
     expect(flag?.label).toBe("EXAMPLE DATA");
