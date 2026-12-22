@@ -66,7 +66,7 @@ Proximity for two or three phase conductors, `dc` the conductor diameter and `S`
 Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
 ```
 
-`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
+`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. In a 3/C cable the touching distance is the outside of one core, `Dcore` in section 11, not the overall jacket. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
 
 Checked against AmpCalc Ex1a (Ycs 0.0164, Ycp 0.0328) and the Linenbrink 2014 worked skin and proximity values.
 
