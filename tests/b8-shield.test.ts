@@ -54,7 +54,7 @@ describe("B.8 hand calculation", () => {
     expect(b8Factor(0.04, ysc, "both-ends")).toBeCloseTo(Math.sqrt(1.04 / (1.04 + hand)), 6);
   });
 
-  it("cradled geometry uses the spec expression", () => {
+  it("cradled geometry matches the cable centres", () => {
     const xm = shieldMutualReactance({
       geometry: "cradled",
       spacingIn: 1.2,
@@ -62,11 +62,35 @@ describe("B.8 hand calculation", () => {
       conduitInsideDiameterIn: 5,
       frequencyHz: 60,
     });
-    // 52.92 * log10( (2.52*1.2/1)^6 * sqrt(1 - (1.2/3.8)^2) ) = 151.387122
+    // Three cables on the wall of a 5 in conduit, worked from coordinates.
+    const r = (5 - 1.2) / 2;
+    const step = 2 * Math.asin(1.2 / 2 / r);
+    const at = [-step, 0, step].map((a) => [r * Math.sin(a), r * Math.cos(a)] as const);
+    const dist = (i: number, j: number) => Math.hypot(at[i]![0] - at[j]![0], at[i]![1] - at[j]![1]);
+    const gmd = Math.cbrt(dist(0, 1) * dist(1, 2) * dist(0, 2));
+    const expected = 52.92 * Math.log10((2 * gmd) / 1);
+    expect(dist(0, 1)).toBeCloseTo(1.2, 9);
     expect(xm.fellBack).toBe(false);
-    expect(xm.microOhmPerFt).toBeCloseTo(151.387122, 3);
+    // 2.52 is a rounded 2 * 2^(1/3).
+    expect(Math.abs(xm.microOhmPerFt - expected) / expected).toBeLessThan(0.001);
     const ysc = circulatingLossFraction(asMicroOhmPerFt(180), asMicroOhmPerFt(60), xm.microOhmPerFt);
-    expect(b8Factor(0.03, ysc, "both-ends")).toBeCloseTo(0.673177, 4);
+    expect(b8Factor(0.03, ysc, "both-ends")).toBeCloseTo(Math.sqrt(1.03 / (1.03 + ysc)), 9);
+  });
+
+  it("cradled closes into a triangle when the conduit is too small", () => {
+    const at = (conduitInsideDiameterIn: number) => shieldMutualReactance({
+      geometry: "cradled",
+      spacingIn: 1.2,
+      shieldMeanDiameterIn: 1,
+      conduitInsideDiameterIn,
+      frequencyHz: 60,
+    });
+    const limit = 1.2 * (1 + 2 / Math.sqrt(3));
+    const triangle = 52.92 * Math.log10(2.4);
+    expect(at(limit * 0.99).fellBack).toBe(true);
+    expect(at(limit * 0.99).microOhmPerFt).toBeCloseTo(triangle, 9);
+    expect(at(limit * 1.0001).fellBack).toBe(false);
+    expect(Math.abs(at(limit * 1.0001).microOhmPerFt - triangle) / triangle).toBeLessThan(0.001);
   });
 
   it("single-point and cross-bonded factors are 1", () => {

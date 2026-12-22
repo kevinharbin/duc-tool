@@ -86,6 +86,11 @@ export interface MutualRise {
   parts: MutualContribution[];
 }
 
+/** Every conduit of a duct bank is inside its one envelope. */
+function envelopeOf(prep: Prepared): { rhoCcmPerW: number; gb: number } | null {
+  return prep.hasConcrete && prep.gb != null ? { rhoCcmPerW: prep.rhoConcrete, gb: prep.gb } : null;
+}
+
 export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>): Map<string, MutualRise> {
   const out = new Map<string, MutualRise>();
   for (const id of prep.conduitOrder) {
@@ -106,6 +111,7 @@ export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>): M
         spacingIn: spacing,
         imageSpacingIn: image,
         dxIn: prep.dxIn,
+        concrete: envelopeOf(prep),
       });
       const delta = q * rm;
       total += delta;
@@ -153,5 +159,6 @@ export function mutualOhmFt(prep: Prepared, fromId: string, toId: string): numbe
     spacingIn: spacing,
     imageSpacingIn: image,
     dxIn: prep.dxIn,
+    concrete: envelopeOf(prep),
   });
 }

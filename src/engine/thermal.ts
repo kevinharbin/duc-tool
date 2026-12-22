@@ -218,7 +218,11 @@ export function earthResistancePerTotalWatt(input: EarthResistanceInput): number
  * Mutual resistance between two conduit centres, per total watt of the
  * source conduit. Thermal ohm-foot.
  *
- * At μ = 1 this is 0.012 ρe log10(d′ / d), the image term. Spec equation (3).
+ * With no concrete, at μ = 1 this is 0.012 ρe log10(d′ / d), the image term.
+ * When both conduits are in one concrete envelope the log-distance term uses
+ * ρc and the envelope correction μ (ρe − ρc) Gb is added, the same correction
+ * the self term carries. Spec equation (3). A source outside the envelope
+ * omits `concrete`.
  * For μ < 1 the part of the log-distance beyond Dx is at the loss factor and
  * the nearer part stays at peak loss. See docs/ENGINE.md.
  */
@@ -228,6 +232,7 @@ export function mutualResistancePerTotalWatt(input: {
   spacingIn: number;
   imageSpacingIn: number;
   dxIn: number;
+  concrete?: { rhoCcmPerW: number; gb: number } | null;
 }): number {
   const d = input.spacingIn;
   const dPrime = input.imageSpacingIn;
@@ -238,7 +243,10 @@ export function mutualResistancePerTotalWatt(input: {
   const split = Math.max(d, input.dxIn);
   const far = dPrime > split ? Math.log10(dPrime / split) : 0;
   const near = direct - far;
-  return 0.012 * input.rhoEarthCcmPerW * (near + input.mu * far);
+  const rhoNear = input.concrete ? input.concrete.rhoCcmPerW : input.rhoEarthCcmPerW;
+  const image = 0.012 * rhoNear * (near + input.mu * far);
+  if (!input.concrete) return image;
+  return image + 0.012 * input.mu * (input.rhoEarthCcmPerW - rhoNear) * input.concrete.gb;
 }
 
 /**
