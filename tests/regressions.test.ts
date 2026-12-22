@@ -8,13 +8,13 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { besselArgument, besselLossFraction, CU_ALPHA_PER_C } from "../src/engine/electrical.ts";
+import { CU_ALPHA_PER_C } from "../src/engine/electrical.ts";
 import {
+  steelConduitLayout,
   steelConduitLossFactor,
-  steelResistivityOhmM,
-  STEEL_RESISTIVITY_ALPHA_PER_K,
-  STEEL_RESISTIVITY_OHM_M,
-  STEEL_RESISTIVITY_SOURCE,
+  STEEL_CONDUIT_LOSS_SOURCE,
+  STEEL_CONDUIT_UNCHECKED,
+  type SteelConduitLayout,
 } from "../src/engine/pipe.ts";
 import { fillerResistancePerTotalWatt, geometricFactorG2 } from "../src/engine/filler.ts";
 import { solveBank } from "../src/engine/solve.ts";
@@ -259,98 +259,98 @@ describe("soil diffusivity default", () => {
   });
 });
 
-describe("steel conduit pipe loss", () => {
-  it("matches the steel-pipe arithmetic and is on without an override", () => {
-    expect(STEEL_RESISTIVITY_OHM_M).toBe(1.5e-7);
-    expect(STEEL_RESISTIVITY_ALPHA_PER_K).toBe(0.004);
-    expect(steelResistivityOhmM(20)).toBe(1.5e-7);
-    const at75 = 1.5e-7 * (1 + 0.004 * (75 - 20));
-    expect(steelResistivityOhmM(75)).toBeCloseTo(at75, 16);
-    expect(STEEL_RESISTIVITY_SOURCE).toContain("secondhand");
-    expect(STEEL_RESISTIVITY_SOURCE).toContain("original paper has not yet been checked");
-    expect(STEEL_RESISTIVITY_SOURCE).toContain("Not an IEC 60287 table value");
-    expect(STEEL_RESISTIVITY_SOURCE).toContain("Meyerhoff");
+describe("steel conduit loss", () => {
+  const at = (layout: SteelConduitLayout, extra: { spacingIn?: number; rdc?: number; hz?: number } = {}) => steelConduitLossFactor({
+    layout,
+    spacingIn: extra.spacingIn ?? 1.2,
+    conduitInsideDiameterIn: 4,
+    conductorRdcMicroOhmPerFt: extra.rdc ?? 25,
+    frequencyHz: extra.hz ?? 60,
+  });
 
-    const inside = 4.026;
-    const wall = 0.237;
-    const atRho = (rho: number) => {
-      const meanM = (inside + wall) * 0.0254;
-      const ohmPerM = rho / (Math.PI * meanM * wall * 0.0254);
-      return 1.7 * besselLossFraction(besselArgument(ohmPerM, 1, 60));
+  it("equals the metric steel-pipe coefficients for 1/C sets", () => {
+    // IEC 60287-1-1 steel-pipe clause as restated by Cableizer: mm and Ω/m, 60 Hz.
+    const metric = (s: number, d: number) => {
+      const ohmPerM = 25e-6 / 0.3048;
+      return (1e-5 * (s * 1.2 * 25.4 + d * 4 * 25.4)) / ohmPerM;
     };
-    const cold = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60 });
-    expect(cold.resistivityOhmM).toBe(STEEL_RESISTIVITY_OHM_M);
-    expect(cold.yp).toBeCloseTo(atRho(STEEL_RESISTIVITY_OHM_M), 8);
-    expect(cold.yp).toBeGreaterThan(0);
-    const hot = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60, temperatureC: 75 });
-    expect(hot.resistivityOhmM).toBeCloseTo(at75, 16);
-    expect(hot.yp).toBeCloseTo(atRho(at75), 8);
-    expect(hot.yp).toBeLessThan(cold.yp);
-    const lowerRho = steelConduitLossFactor({
-      insideDiameterIn: inside,
-      wallThicknessIn: wall,
-      frequencyHz: 60,
-      resistivityOhmM: 1.2e-7,
-    });
-    const higherRho = steelConduitLossFactor({
-      insideDiameterIn: inside,
-      wallThicknessIn: wall,
-      frequencyHz: 60,
-      resistivityOhmM: 2.0e-7,
-      temperatureC: 90,
-    });
-    expect(lowerRho.yp).toBeGreaterThan(higherRho.yp);
-    expect(higherRho.resistivityOhmM).toBe(2.0e-7);
-    const iron = steelConduitLossFactor({ insideDiameterIn: inside, wallThicknessIn: wall, frequencyHz: 60, iron: true });
-    expect(iron.yp).toBeCloseTo(0.8 * cold.yp, 8);
+    expect(at("triangular") / metric(0.0115, -0.001485)).toBeCloseTo(1, 2);
+    expect(at("cradled") / metric(0.00438, 0.00226)).toBeCloseTo(1, 2);
+  });
 
+  it("follows the conductor, the frequency and the zero floor", () => {
+    expect(at("threeConductor")).toBeCloseTo((1.54 * 1.2 - 0.115 * 4) / 25, 12);
+    expect(at("cradled", { rdc: 50 })).toBeCloseTo(at("cradled") / 2, 12);
+    // Cableizer lists 0.760 at 50 Hz.
+    expect(at("cradled", { hz: 50 }) / at("cradled")).toBeCloseTo(0.76, 2);
+    expect(at("triangular", { spacingIn: 0.4 })).toBe(0);
+  });
+
+  it("uses the cradled form unless a triangle was entered", () => {
+    expect(steelConduitLayout("1/C", "equilateral", true)).toBe("triangular");
+    expect(steelConduitLayout("1/C", "equilateral", false)).toBe("cradled");
+    expect(steelConduitLayout("1/C", "flat", true)).toBe("cradled");
+    expect(steelConduitLayout("1/C", "cradled", true)).toBe("cradled");
+    expect(steelConduitLayout("3/C", "equilateral", false)).toBe("threeConductor");
+  });
+
+  function run(conduitExtra: Record<string, unknown>, circuitExtra: Record<string, unknown> = {}) {
     const parsed = parseProject(project({
       method: "neher-mcgrath",
       solveMode: "C",
       concreteRho: "85 Ccm/W",
       installation: "duct-bank",
       envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
-      conduits: [{
-        id: "D1",
-        x: "8 in",
-        y: "8 in",
-        innerDiameter: "4.026 in",
-        wallThickness: "0.237 in",
-        wallRho: "400 Ccm/W",
-        metallic: true,
-        magnetic: true,
-      }],
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", innerDiameter: "4.026 in", wallThickness: "0.237 in", wallRho: "2 Ccm/W", metallic: true, ...conduitExtra }],
       circuits: [{
         id: "C1",
         conduitId: "D1",
-        currentA: 100,
+        currentA: 300,
         loadFactor: 1,
         phases: 3,
-        bonding: "none",
-        cable: cable(),
+        bonding: "both-ends",
+        cable: cable({ shield: { form: "tape", meanDiameter: "1.19 in", rdc20: "300 uOhm/ft" } }),
+        ...circuitExtra,
       }],
     }));
-    expect(parsed.warnings.some((w) => w.code === "YP_OMITTED")).toBe(false);
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
     const report = solveBank(parsed.banks[0]!, { b8Comparison: false });
-    const normal = report.normal!;
-    expect(normal.final).toBe(true);
-    const wallC = normal.conduits[0]!.wallTempC;
-    expect(wallC).toBeGreaterThan(20);
-    const atWall = steelConduitLossFactor({
-      insideDiameterIn: inside,
-      wallThicknessIn: wall,
-      frequencyHz: 60,
-      temperatureC: wallC,
-    });
-    expect(normal.conductors[0]!.yp).toBeCloseTo(atWall.yp, 8);
-    expect(normal.conductors[0]!.yp).toBeLessThan(cold.yp);
-    expect(report.assumptions.join(" ")).toContain(STEEL_RESISTIVITY_SOURCE);
-    expect(report.assumptions.join(" ")).toContain("EXAMPLE DATA");
-    const ypFlag = normal.exampleData.find((flag) => flag.quantity === "yp");
-    expect(ypFlag?.label).toBe("EXAMPLE DATA");
-    expect(ypFlag?.reason).toContain("have no recorded source and remain EXAMPLE DATA");
-    expect(ypFlag?.reason).toContain(STEEL_RESISTIVITY_SOURCE);
-    expect(ypFlag?.reason).not.toContain("no worked case");
+    expect(report.normal!.final).toBe(true);
+    return { report, row: report.normal!.conductors[0]!, flags: report.normal!.exampleData };
+  }
+
+  it("raises skin, proximity and circulating loss by 1.7 in magnetic conduit only", () => {
+    const steel = run({ magnetic: true, pipeLossFactor: 0 }).row;
+    const plain = run({ magnetic: false }).row;
+    // The ratios are taken at slightly different temperatures.
+    for (const key of ["ycs", "ycp", "ysc"] as const) {
+      expect(plain[key]).toBeGreaterThan(0);
+      expect(Math.abs(steel[key] / plain[key] / 1.7 - 1), key).toBeLessThan(0.03);
+    }
+    expect(steel.b8!.ysc / plain.b8!.ysc / 1.7).toBeCloseTo(1, 1);
+    expect(steel.racMicroOhmPerFt / steel.rdcMicroOhmPerFt).toBeCloseTo(1 + steel.ycs + steel.ycp, 9);
+    expect(steel.temperatureC!).toBeGreaterThan(plain.temperatureC!);
+    expect(plain.yp).toBe(0);
+  });
+
+  it("puts the wall loss on the conductor Rdc in the solve, and an override replaces it", () => {
+    const { report } = run({ magnetic: true });
+    expect(report.assumptions.join(" ")).toContain(STEEL_CONDUIT_LOSS_SOURCE);
+    const wall = (arrangement: string | undefined) => {
+      const { row } = run({ magnetic: true }, { arrangement, phaseSpacing: "1.3 in" });
+      return row.yp * row.rdcMicroOhmPerFt;
+    };
+    expect(wall("equilateral")).toBeCloseTo(0.89 * 1.3 - 0.115 * 4.026, 6);
+    expect(wall("cradled")).toBeCloseTo(0.34 * 1.3 + 0.175 * 4.026, 6);
+    expect(wall(undefined)).toBeCloseTo(0.34 * 1.3 + 0.175 * 4.026, 6);
+    expect(run({ magnetic: true, pipeLossFactor: 0.02 }).row.yp).toBe(0.02);
+  });
+
+  it("flags the coefficients that still need a clean copy of the paper", () => {
+    const flag = run({ magnetic: true }).flags.find((item) => item.quantity === "steelConduitLoss");
+    expect(flag?.label).toBe("EXAMPLE DATA");
+    expect(flag?.reason).toBe(STEEL_CONDUIT_UNCHECKED);
+    expect(run({ magnetic: false }).flags.some((item) => item.quantity === "steelConduitLoss")).toBe(false);
   });
 });
 
@@ -407,7 +407,8 @@ describe("RGS steel wall thermal resistance", () => {
     expect(phase.thermal.rd.thermalOhmFoot).toBeCloseTo(3 * perTotal, 8);
     expect(phase.thermal.rductTotal.kelvinMeterPerWatt).toBeCloseTo(perTotal * 0.3048, 8);
     expect(report.assumptions.join(" ")).toContain("T = (ρ_th / 2π) · ln(Do/Di)");
-    expect(phase.currentA).toBeCloseTo(464.07059, 4);
+    // 464.07 A before the 2026-12-22 steel conduit loss correction.
+    expect(phase.currentA).toBeCloseTo(457.15537, 4);
   });
 
   it("keeps a supplied wallRho and still uses the cylindrical steel wall", () => {

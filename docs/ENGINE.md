@@ -206,19 +206,31 @@ Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
 
 Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
-Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). In our notation the conduit-wall DC resistance is ρ/(π Dmean t), the Bessel argument uses that resistance, and Yp = 1.7 F(x) for steel (0.8 times that for iron). Yp is the conduit loss factor; the IEC-style name for the same factor is λ2. It is on unless `pipeLossFactor` is set.
+Magnetic steel conduit adds loss in two places (Neher-McGrath, AIEE 57-660, Calculation of Losses). Owner decision, Kevin Harbin, 2026-12-22; it replaces a factor that used the conduit wall alone and did not depend on the conductor.
 
-ρ is the wall electrical resistivity at the mean duct-wall temperature. The default is 1.5×10⁻⁷ Ω·m at 20 °C, with
+Loss in the conduit wall, with `S` the conductor spacing and `DP` the conduit inside diameter in inches and `Rdc` in µΩ/ft at the conductor temperature:
 
 ```
-ρ(T) = ρ20 · [1 + 0.004 · (T − 20)]
+three 1/C, triangular    Yp = (0.89 S − 0.115 DP) / Rdc
+three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
+one 3/C                  Yp = (1.54 S − 0.115 DP) / Rdc
 ```
 
-T is °C and 0.004 is 1/K. The mean is halfway between the inner face (cable-surface temperature minus the air-gap drop) and the outer face (that temperature minus the through-wall drop of the cable heat). The solved conduit report records it as `wallTempC`. Loss generated in the wall is not given a separate rise. The citation is secondhand: L. Meyerhoff, AIEE Transactions, 1952 (steel pipe resistivity), as cited in Grøft Design, "Verification calculation of cables in steel pipes" (2025), https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf. The original paper has not yet been checked. This is not an IEC 60287 table value. Owner decision, Kevin Harbin, 2026-12-15.
+These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. `pipeLossFactor` replaces `Yp` only.
 
-Lower ρ raises Yp. The wall resistance is R = ρ / (π Dmean t), the Bessel argument is x = sqrt(8 π f · 10⁻⁷ / R), and F(x) increases with x in both branches this engine uses (x⁴ / (192 + 0.8 x⁴) for x ≤ 2.8, and −0.136 − 0.0177 x + 0.0563 x² above that). The 1.7 and 0.8 multipliers are positive, so they do not change the direction. A lower resistivity is the conservative direction: more conduit loss, less ampacity.
+Loss inside the cable:
 
-The 1.7 and 0.8 multipliers have no recorded source. They are unchanged and stay labelled **EXAMPLE DATA**. The test checks the arithmetic of the factor, including the temperature correction.
+```
+Ycs, Ycp, Ysc in magnetic conduit = 1.7 × the value outside it
+```
+
+The reported `Ycs`, `Ycp` and `Ysc` include the 1.7. The B.8 check uses the same values. The eddy term `Yse` is not raised.
+
+The two 1/C rows equal the IEC 60287-1-1 steel-pipe coefficients as restated by Cableizer (https://www.cableizer.com/documentation/lambda_3/), converted to inches and µΩ/ft; the same page gives the 60 Hz basis and the frequency scaling. The 3/C row and the 1.7 were read from poor scans of the paper and have not been checked against a clean copy, so every steel conduit result stays flagged **EXAMPLE DATA**. IEC 60287-1-1 uses 1.5 where this engine uses 1.7.
+
+The formulas come from tests on pipe of about 8 in with three-phase cables, so trade-size conduit is an extrapolation. A finite-element comparison (Grøft Design, 2025, https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf) found up to 62% more wall loss than the IEC formula and conductors up to 3.7 °C hotter.
+
+The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there is no iron conduit input. The wall's electrical resistivity no longer enters the calculation. The conduit report still gives the mean wall temperature as `wallTempC`; loss generated in the wall is not given a separate rise.
 
 ## 9. Direct-buried cable
 

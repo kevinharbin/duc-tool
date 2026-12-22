@@ -19,7 +19,7 @@ import {
   scaleResistance,
   skinFactor,
 } from "../../src/engine/electrical.ts";
-import { steelConduitLossFactor } from "../../src/engine/pipe.ts";
+import { steelConduitLossFactor } from "./pipe-main.ts";
 import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "../../src/engine/sheath.ts";
 import {
   b8Factor,

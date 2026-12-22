@@ -534,6 +534,7 @@ function parseCircuit(
     runLengthM: runLength,
     minorSectionImbalance: imbalance,
     arrangement,
+    arrangementEntered: raw.arrangement != null,
     phaseSpacingM: phaseSpacing,
     construction,
     overallDiameterM: overall,

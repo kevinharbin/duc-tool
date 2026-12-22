@@ -6,7 +6,7 @@
  */
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
-import { steelConduitLossFactor } from "./pipe.ts";
+import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
 import {
@@ -48,20 +48,17 @@ export interface Snapshot {
   geometryApproximate: boolean;
 }
 
-/**
- * Magnetic-steel Yp (conduit loss factor; IEC-style name λ2).
- * ρ(T) = ρ20·[1 + α·(T − 20)] at the conduit's wall temperature.
- * The 1.7 and 0.8 multipliers stay EXAMPLE DATA; they have no recorded source.
- */
-function pipeLossYp(prep: Prepared, conduit: WorkConduit): number {
+/** Yp of a magnetic steel conduit, or the entered pipeLossFactor. */
+function pipeLossYp(prep: Prepared, conduit: WorkConduit, circuit: WorkCircuit, rdcOhmPerFt: number): number {
   if (conduit.pipeLossOverride != null) return conduit.pipeLossOverride;
-  if (!conduit.src.magnetic || !(conduit.wallIn > 0) || !(conduit.idIn > 0)) return 0;
+  if (!conduit.src.magnetic) return 0;
   return steelConduitLossFactor({
-    insideDiameterIn: conduit.idIn,
-    wallThicknessIn: conduit.wallIn,
+    layout: steelConduitLayout(circuit.src.construction, circuit.src.arrangement, circuit.src.arrangementEntered !== false),
+    spacingIn: circuit.spacingIn,
+    conduitInsideDiameterIn: conduit.idIn,
+    conductorRdcMicroOhmPerFt: rdcOhmPerFt * 1e6,
     frequencyHz: prep.frequency,
-    temperatureC: conduit.wallTempC,
-  }).yp;
+  });
 }
 
 function syncNeutralCurrents(prep: Prepared): void {
@@ -291,13 +288,15 @@ function shieldLoss(
   const circuit = prep.circuits.get(work.src.circuitId)!;
   const conduit = prep.conduits.get(work.src.conduitId)!;
   const rdc = scaleResistance(work.rdc20OhmPerFt, work.alpha, 20, work.tempC);
+  // Losses inside the cable rise in magnetic conduit. Exactly 1 elsewhere.
+  const inPipe = conduit.src.magnetic ? MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR : 1;
   if (order === "sheath-matrix") {
     // Bit-compatibility: (1 + Ycs + Ycp) and I*I*Rac*Ri, as the old sheath helper wrote them.
     const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
-    const ycs = skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
+    const ycs = inPipe * skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
     const spacing = proximitySpacing(prep, work, circuit);
     const ycp = spacing.spacingIn > 0
-      ? proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+      ? inPipe * proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
       : 0;
     const rac = rdc * (1 + ycs + ycp);
     const shieldC = work.tempC - work.currentA * work.currentA * rac * ri;
@@ -330,10 +329,10 @@ function shieldLoss(
   }
   // Bit-compatibility: Yc = Ycs + Ycp, then (I*I*Rac)*Ri, as the old heat equation wrote them.
   const rdcM = rdc / M_PER_FT;
-  const ycs = skinFactor(rdcM, work.src.ks, prep.frequency);
+  const ycs = inPipe * skinFactor(rdcM, work.src.ks, prep.frequency);
   const spacing = proximitySpacing(prep, work, circuit);
   const ycp = spacing.spacingIn > 0
-    ? proximityFactor(rdcM, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+    ? inPipe * proximityFactor(rdcM, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
     : 0;
   const yc = ycs + ycp;
   const rac = rdc * (1 + yc);
@@ -367,10 +366,10 @@ function shieldLoss(
     geometryApproximate = geometryApproximate || xmGeom.approximate || xm.fellBack;
     b8Geometry = xmGeom.geometry;
     geometryNote = [geometryNote, xmGeom.note, xm.note].filter(Boolean).join(" ") || null;
-    const yscSolid = circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
+    const yscSolid = inPipe * circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
     yscClosed = bonding === "cross-bonded" ? (circuit.src.minorSectionImbalance ?? 0) * yscSolid : bonding === "both-ends" ? yscSolid : 0;
     if (matrixYsc !== undefined) {
-      ysc = matrixYsc;
+      ysc = inPipe * matrixYsc;
       geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
     } else ysc = yscClosed;
     yse = eddyLossFractionExample({
@@ -469,7 +468,7 @@ export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Sna
     const circuit = prep.circuits.get(work.src.circuitId)!;
     const conduit = prep.conduits.get(work.src.conduitId)!;
     const loss = shieldLoss(prep, work, matrixYsc.has(id) ? matrixYsc.get(id) : undefined, ignoreShield, "heat");
-    const yp = pipeLossYp(prep, conduit);
+    const yp = pipeLossYp(prep, conduit, circuit, loss.rdcOhmPerFt);
     const wPipe = work.currentA * work.currentA * loss.rdcOhmPerFt * yp;
     const wDielectric = circuit.dielectricWPerFt;
     out.set(id, {
