@@ -66,7 +66,7 @@ Proximity for two or three phase conductors, `dc` the conductor diameter and `S`
 Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
 ```
 
-`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
+`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. In a 3/C cable the touching distance is the outside of one core, `Dcore` in section 11, not the overall jacket. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
 
 Checked against AmpCalc Ex1a (Ycs 0.0164, Ycp 0.0328) and the Linenbrink 2014 worked skin and proximity values.
 
@@ -216,7 +216,7 @@ three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
 one 3/C                  Yp = (1.54 S − 0.115 DP) / Rdc
 ```
 
-These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. `pipeLossFactor` replaces `Yp` only.
+These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. The second case also gives a `STEEL_ARRANGEMENT` warning, because the rest of the calculation assumes a triangle. `pipeLossFactor` replaces `Yp` only.
 
 Loss inside the cable:
 

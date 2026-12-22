@@ -346,6 +346,17 @@ describe("steel conduit loss", () => {
     expect(run({ magnetic: true, pipeLossFactor: 0.02 }).row.yp).toBe(0.02);
   });
 
+  it("warns when the arrangement is missing in steel conduit, and only then", () => {
+    const warned = (conduit: Record<string, unknown>, circuit: Record<string, unknown> = {}) =>
+      run(conduit, circuit).report.warnings.filter((issue) => issue.code === "STEEL_ARRANGEMENT").length;
+    expect(warned({ magnetic: true })).toBe(1);
+    expect(warned({ magnetic: true }, { arrangement: "equilateral" })).toBe(0);
+    expect(warned({ magnetic: true }, { arrangement: "cradled" })).toBe(0);
+    expect(warned({ magnetic: true, pipeLossFactor: 0.02 })).toBe(0);
+    expect(warned({ magnetic: true }, { construction: "3/C", overallDiameter: "3 in" })).toBe(0);
+    expect(warned({ magnetic: false })).toBe(0);
+  });
+
   it("flags the coefficients that still need a clean copy of the paper", () => {
     const flag = run({ magnetic: true }).flags.find((item) => item.quantity === "steelConduitLoss");
     expect(flag?.label).toBe("EXAMPLE DATA");
@@ -817,4 +828,55 @@ describe("CLI stdout", () => {
     expect(() => JSON.parse(text)).not.toThrow();
     expect(exitCode).toBe(0);
   }, 60_000);
+});
+
+describe("default conductor spacing", () => {
+  const tape = { form: "tape", meanDiameter: "1.06 in", thickness: "0.005 in", rdc20: "300 uOhm/ft" };
+
+  function solve(construction: "1/C" | "3/C", shield: Record<string, unknown> | null, phaseSpacing?: string) {
+    const parsed = parseProject(project({
+      method: "neher-mcgrath",
+      solveMode: "B",
+      concreteRho: "85 Ccm/W",
+      installation: "duct-bank",
+      envelope: { width: "16 in", height: "16 in", topDepth: "30 in" },
+      conduits: [{ id: "D1", x: "8 in", y: "8 in", ...duct }],
+      circuits: [{
+        id: "C1",
+        conduitId: "D1",
+        role: "solve-for",
+        loadFactor: 1,
+        phases: 3,
+        construction,
+        overallDiameter: construction === "3/C" ? "2.6 in" : undefined,
+        phaseSpacing,
+        bonding: shield ? "both-ends" : "none",
+        cable: cable({
+          conductorDiameter: "0.789 in",
+          insulationThickness: "0.095 in",
+          jacketThickness: "0.11 in",
+          ...(shield ? { shield } : {}),
+        }),
+      }],
+    }));
+    expect(parsed.ok, parsed.errors.map((e) => e.message).join(";")).toBe(true);
+    const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
+    expect(normal.final).toBe(true);
+    return normal.conductors[0]!;
+  }
+
+  it.each([
+    // Insulation outside diameter: 0.789 + 2 × 0.095.
+    ["3/C unscreened cores", "3/C", null, "0.979 in"],
+    // Outside of the copper tape: 1.06 + 0.005.
+    ["3/C screened cores", "3/C", tape, "1.065 in"],
+    // Outside of the jacket on each cable: 0.979 + 2 × 0.11.
+    ["1/C touching cables", "1/C", null, "1.199 in"],
+  ] as const)("%s", (_name, construction, shield, spacing) => {
+    const omitted = solve(construction, shield);
+    const entered = solve(construction, shield, spacing);
+    expect(omitted.ycp).toBeCloseTo(entered.ycp, 9);
+    expect(omitted.ysc).toBeCloseTo(entered.ysc, 9);
+    expect(omitted.currentA!).toBeCloseTo(entered.currentA!, 3);
+  });
 });

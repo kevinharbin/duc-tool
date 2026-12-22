@@ -187,6 +187,17 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
         path: circuit.id,
       });
     }
+    const steelIds = phaseConduits.filter((conduitId) => {
+      const conduit = conduitById.get(conduitId);
+      return conduit?.magnetic && !conduit.directBuried && conduit.pipeLossFactor == null;
+    });
+    if (circuit.construction === "1/C" && circuit.arrangementEntered === false && steelIds.length > 0) {
+      warnings.push({
+        code: "STEEL_ARRANGEMENT",
+        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Enter equilateral, cradled or flat.`,
+        path: circuit.id,
+      });
+    }
     if (members.some((c) => c.shield) && circuit.bonding === "none") {
       warnings.push({
         code: "SHIELD_BONDING_NONE",
@@ -204,6 +215,14 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     warnings.push({ code: "RHO_RANGE", message: `Concrete resistivity ${rhoConcCcm} °C·cm/W is outside 30–300.` });
   }
   return { errors, warnings };
+}
+
+/** Outside of one 3/C core, m: over the copper tape when screened, otherwise over the insulation. */
+function threeCoreGeometry(circuit: NormalizedCircuit, core: NormalizedConductor): { assembly: CoreAssembly; coreDiameterM: number } {
+  const assembly = circuit.coreAssembly ?? resolveCoreAssembly(null, core.shield?.form ?? null);
+  const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
+  const screenedM = core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM;
+  return { assembly, coreDiameterM: assembly === "screened" ? screenedM : core.insulationOuterDiameterM };
 }
 
 export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
@@ -255,7 +274,12 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
     }
     const phases = bank.conductors.filter((c) => c.circuitId === circuit.id && c.kind === "phase");
-    const od = phases[0] ? phases[0].jacketOuterDiameterM * IN_PER_M : 0;
+    // Touching centres. The jacket of a 3/C cable is around all three cores, so it does not space them.
+    const touchingM = !phases[0]
+      ? 0
+      : circuit.construction === "3/C"
+        ? threeCoreGeometry(circuit, phases[0]).coreDiameterM
+        : phases[0].jacketOuterDiameterM;
     circuits.set(circuit.id, {
       src: circuit,
       mu,
@@ -264,7 +288,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       neutralFraction: circuit.neutralFraction,
       dielectricWPerFt: circuit.dielectricWPerM * M_PER_FT,
     });
-    const spacing = circuit.phaseSpacingM != null ? circuit.phaseSpacingM * IN_PER_M : od;
+    const spacing = circuit.phaseSpacingM != null ? circuit.phaseSpacingM * IN_PER_M : touchingM * IN_PER_M;
     const work = circuits.get(circuit.id)!;
     work.spacingIn = spacing;
   }
@@ -293,10 +317,9 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       const overallM = circuit?.overallDiameterM ?? core?.jacketOuterDiameterM ?? 0.0254;
       gapCableOdIn = overallM * IN_PER_M;
       if (core && circuit) {
-        coreAssembly = circuit.coreAssembly ?? resolveCoreAssembly(null, core.shield?.form ?? null);
-        const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
-        const screenedM = core.shield ? core.shield.meanDiameterM + buildM : core.insulationOuterDiameterM;
-        const dCoreIn = (coreAssembly === "screened" ? screenedM : core.insulationOuterDiameterM) * IN_PER_M;
+        const geometry = threeCoreGeometry(circuit, core);
+        coreAssembly = geometry.assembly;
+        const dCoreIn = geometry.coreDiameterM * IN_PER_M;
         const dOverallIn = overallM * IN_PER_M;
         const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
