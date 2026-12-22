@@ -4,7 +4,7 @@
  */
 
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
-import { STEEL_RESISTIVITY_ALPHA_PER_K, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
+import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
@@ -82,8 +82,8 @@ export interface WorkConduit {
   coreAssembly: CoreAssembly | null;
   tmC: number;
   /**
-   * Temperature used for the steel-wall electrical resistivity, °C.
-   * Mean of the inner and outer duct-wall temperatures. Starts at ambient.
+   * Mean duct-wall temperature, °C. Reported only.
+   * Halfway between the inner and outer duct-wall temperatures. Starts at ambient.
    */
   wallTempC: number;
 }
@@ -339,9 +339,15 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
-  if (bank.conduits.some((conduit) => conduit.magnetic && conduit.pipeLossFactor == null && !conduit.directBuried)) {
+  const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
+  if (steel.length > 0) {
     assumptions.push(
-      `Magnetic steel conduit uses the Neher-McGrath steel-pipe factor (AIEE 57-660, Calculation of Losses). Wall electrical resistivity is ${STEEL_RESISTIVITY_OHM_M} Ω·m at 20 °C, ρ(T) = ρ20·[1 + ${STEEL_RESISTIVITY_ALPHA_PER_K}·(T − 20)] with T the mean duct-wall temperature in °C. ${STEEL_RESISTIVITY_SOURCE} The 1.7 and 0.8 multipliers have no recorded source and remain EXAMPLE DATA. Set pipeLossFactor to override Yp.`,
+      `In magnetic steel conduit, skin, proximity and shield circulating loss are ${MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR} times their value outside it. ${STEEL_CONDUIT_LOSS_SOURCE} ${STEEL_CONDUIT_UNCHECKED}`,
+    );
+  }
+  if (steel.some((conduit) => conduit.pipeLossFactor == null)) {
+    assumptions.push(
+      "Steel conduit wall loss Yp uses the conductor spacing, the conduit inside diameter and Rdc (Neher-McGrath, AIEE 57-660, Calculation of Losses). A flat set, or a 1/C set with no arrangement entered, uses the cradled formula. The formulas come from tests on pipe of about 8 in with three-phase cables; trade-size conduit is an extrapolation. Set pipeLossFactor to override Yp.",
     );
   }
   if (bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {

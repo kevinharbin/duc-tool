@@ -1,110 +1,72 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Steel conduit loss factor.
+ * Losses from magnetic steel conduit.
  *
- * The loss fraction is the same Bessel polynomial used for conductor skin
- * effect, with the conduit wall's own DC resistance in place of the
- * conductor resistance. The method is the Neher-McGrath steel-pipe factor
- * (AIEE 57-660, section "Calculation of Losses"), cited by name and section
- * only. No paper text is reproduced.
+ * Two effects, both from Neher and McGrath, AIEE 57-660 (1957), section
+ * "Calculation of Losses". Cited by name and section only; the equations are
+ * in this engine's notation.
  *
- * The steel result is multiplied by 1.7, and iron by a further 0.8. Those
- * two multipliers have no recorded source. They are unchanged and stay
- * EXAMPLE DATA.
+ * 1. Loss in the conduit wall, as a fraction of conductor I²Rdc. It depends on
+ *    conductor spacing S, conduit inside diameter DP and Rdc:
+ *      three 1/C, triangular   Yp = (0.89 S − 0.115 DP) / Rdc
+ *      three 1/C, cradled      Yp = (0.34 S + 0.175 DP) / Rdc
+ *      one 3/C                 Yp = (1.54 S − 0.115 DP) / Rdc
+ *    Inches and µΩ/ft at 60 Hz. The two 1/C rows equal the metric coefficients
+ *    of the IEC 60287-1-1 steel-pipe clause as restated by Cableizer, which
+ *    also gives the 60 Hz basis and the (f/60)^1.5 scaling.
+ * 2. Skin, proximity and shield circulating loss inside magnetic conduit are
+ *    1.7 times their value outside it.
  *
- * Wall electrical resistivity is 1.5×10⁻⁷ Ω·m at 20 °C:
- *   ρ(T) = ρ20 · [1 + 0.004 · (T − 20)]
- * with T in °C and 0.004 in 1/K. The citation is secondhand. L. Meyerhoff,
- * AIEE Transactions, 1952 (steel pipe resistivity), as cited in Grøft Design,
- * "Verification calculation of cables in steel pipes" (2025). The original
- * paper has not yet been checked. This is not an IEC 60287 table value.
- * The paper URL is recorded in docs/ENGINE.md and is not embedded here, so
- * the offline HTML build stays free of network addresses.
+ * The 3/C row and the 1.7 were read from poor scans of the paper and have not
+ * been checked against a clean copy, so they stay EXAMPLE DATA.
  *
- * No published numeric case was available here, so the unit test checks this
- * arithmetic rather than a printed ampacity.
+ * The paper's 0.8 multiplier is for iron conduit. Steel conduit does not use
+ * it, and there is no iron conduit input.
+ *
+ * The formulas come from tests on pipe of about 8 in with large cables.
+ * Trade-size conduit is an extrapolation.
  */
 
-import { besselArgument, besselLossFraction, scaleResistance } from "./electrical.ts";
-import { M_PER_FT, M_PER_IN } from "./units.ts";
+import type { Arrangement, Construction } from "./types.ts";
+
+/** Multiplier on Ycs, Ycp and Ysc inside magnetic conduit. */
+export const MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR = 1.7;
+
+export const STEEL_CONDUIT_LOSS_SOURCE =
+  "Neher-McGrath, AIEE 57-660 (1957), Calculation of Losses. The 1/C wall-loss coefficients agree with the IEC 60287-1-1 steel-pipe clause as restated by Cableizer. Owner decision, Kevin Harbin, 2026-12-22.";
+
+/** Why a steel conduit result still carries an EXAMPLE DATA flag. */
+export const STEEL_CONDUIT_UNCHECKED =
+  "The 1.7 factor on skin, proximity and shield circulating loss in magnetic conduit, and the 3/C wall-loss coefficients, were read from poor scans of AIEE 57-660 and have not been checked against a clean copy.";
+
+/** Rows of the wall-loss formula: Yp·Rdc = s · S + d · DP, in µΩ/ft and inches at 60 Hz. */
+const WALL_LOSS = {
+  triangular: { s: 0.89, d: -0.115 },
+  cradled: { s: 0.34, d: 0.175 },
+  threeConductor: { s: 1.54, d: -0.115 },
+} as const;
+
+export type SteelConduitLayout = keyof typeof WALL_LOSS;
 
 /**
- * Mild-steel electrical resistivity of the conduit wall at 20 °C, Ω·m.
- * Secondhand citation; the original paper has not yet been checked.
- * Not an IEC 60287 table value.
- * The 1.7 and 0.8 loss multipliers are not this value and have no source.
+ * Which row applies. A flat set in one conduit, and a set whose arrangement
+ * was not entered, use the cradled row.
  */
-export const STEEL_RESISTIVITY_OHM_M = 1.5e-7;
-
-/** Temperature coefficient of {@link STEEL_RESISTIVITY_OHM_M}, 1/K, at 20 °C. */
-export const STEEL_RESISTIVITY_ALPHA_PER_K = 0.004;
-
-/**
- * Source for {@link STEEL_RESISTIVITY_OHM_M} and {@link STEEL_RESISTIVITY_ALPHA_PER_K}.
- * Secondhand: the original Meyerhoff paper has not yet been checked.
- * The 1.7 and 0.8 multipliers are not this source.
- */
-export const STEEL_RESISTIVITY_SOURCE =
-  "L. Meyerhoff, AIEE Transactions, 1952 (steel pipe resistivity), as cited secondhand in Grøft Design, Verification calculation of cables in steel pipes (2025). The original paper has not yet been checked. Not an IEC 60287 table value. Owner decision, Kevin Harbin, 2026-12-15.";
-
-/**
- * ρ(T) = ρ20 · [1 + α · (T − 20)], Ω·m.
- * T is °C. At 20 °C this is {@link STEEL_RESISTIVITY_OHM_M}.
- */
-export function steelResistivityOhmM(tempC: number): number {
-  return scaleResistance(STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_ALPHA_PER_K, 20, tempC);
+export function steelConduitLayout(construction: Construction, arrangement: Arrangement, arrangementEntered: boolean): SteelConduitLayout {
+  if (construction === "3/C") return "threeConductor";
+  return arrangement === "equilateral" && arrangementEntered ? "triangular" : "cradled";
 }
 
-export interface SteelPipeLoss {
-  /** Pipe loss as a fraction of conductor I²Rdc. The IEC-style name for this factor is λ2. */
-  yp: number;
-  /** Electrical resistivity used for the wall, Ω·m. */
-  resistivityOhmM: number;
-  /** Conduit-wall DC resistance, µΩ/ft. */
-  pipeResistanceMicroOhmPerFt: number;
-  argument: number;
-}
-
-/**
- * Yp for a steel conduit. `iron` selects the 0.8 multiplier.
- * Lengths are inches.
- *
- * When `resistivityOhmM` is omitted, ρ is {@link steelResistivityOhmM} at
- * `temperatureC` (20 °C when that is omitted). An explicit resistivity is
- * used as given and is not scaled again.
- *
- * Lower ρ raises Yp. In both branches of the Bessel fraction, the argument
- * x = sqrt(8 π f · 10⁻⁷ / R) falls as ρ rises (R = ρ / A), and F(x) rises
- * with x. The 1.7 and 0.8 multipliers are positive constants, so they do
- * not change that direction. A lower resistivity is the conservative
- * direction: more conduit loss, less ampacity.
- */
+/** Yp, the conduit wall loss as a fraction of conductor I²Rdc. Never negative. The IEC-style name is λ2. */
 export function steelConduitLossFactor(input: {
-  insideDiameterIn: number;
-  wallThicknessIn: number;
+  layout: SteelConduitLayout;
+  spacingIn: number;
+  conduitInsideDiameterIn: number;
+  conductorRdcMicroOhmPerFt: number;
   frequencyHz: number;
-  iron?: boolean;
-  /** °C. Used only when `resistivityOhmM` is omitted. */
-  temperatureC?: number;
-  resistivityOhmM?: number;
-}): SteelPipeLoss {
-  const diameterM = input.insideDiameterIn * M_PER_IN;
-  const thicknessM = input.wallThicknessIn * M_PER_IN;
-  const meanDiameterM = diameterM + thicknessM;
-  const areaM2 = Math.PI * meanDiameterM * thicknessM;
-  const rho = input.resistivityOhmM ?? steelResistivityOhmM(input.temperatureC ?? 20);
-  if (!(areaM2 > 0) || !(rho > 0)) {
-    return { yp: 0, pipeResistanceMicroOhmPerFt: 0, argument: 0, resistivityOhmM: rho };
-  }
-  const ohmPerM = rho / areaM2;
-  const microOhmPerFt = ohmPerM * M_PER_FT * 1e6;
-  const argument = besselArgument(ohmPerM, 1, input.frequencyHz);
-  const fraction = besselLossFraction(argument);
-  const steel = 1.7 * fraction;
-  return {
-    yp: input.iron ? 0.8 * steel : steel,
-    resistivityOhmM: rho,
-    pipeResistanceMicroOhmPerFt: microOhmPerFt,
-    argument,
-  };
+}): number {
+  if (!(input.conductorRdcMicroOhmPerFt > 0) || !(input.conduitInsideDiameterIn > 0)) return 0;
+  const row = WALL_LOSS[input.layout];
+  const at60 = Math.max(0, row.s * input.spacingIn + row.d * input.conduitInsideDiameterIn);
+  return (at60 * (input.frequencyHz / 60) ** 1.5) / input.conductorRdcMicroOhmPerFt;
 }

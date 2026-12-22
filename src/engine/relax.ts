@@ -194,7 +194,7 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
       // Mean of the inner and outer duct-wall faces. The through-wall drop
       // uses the heat that crosses from the cables. Loss generated in the
       // wall is not given its own rise; at the steel default that rise is
-      // negligible next to the air gap. ρ(T) for conduit loss uses this mean.
+      // negligible next to the air gap. Reported only.
       const tWall = tInner - 0.5 * field.qGap * field.rduct;
       if (Number.isFinite(tWall)) {
         conduit.wallTempC = conduit.wallTempC + DAMP * (tWall - conduit.wallTempC);

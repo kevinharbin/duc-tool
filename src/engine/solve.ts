@@ -13,7 +13,7 @@
 
 import { fillerExampleReason } from "./filler.ts";
 import type { ThermalField } from "./heat.ts";
-import { STEEL_RESISTIVITY_ALPHA_PER_K, STEEL_RESISTIVITY_OHM_M, STEEL_RESISTIVITY_SOURCE } from "./pipe.ts";
+import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxResult } from "./relax.ts";
 import {
@@ -491,12 +491,12 @@ function finish(
         reason: fillerExampleReason(pipe.coreAssembly),
       });
     }
-    if (snap.yp > 0 && pipe.pipeLossOverride == null && pipe.src.magnetic && !exampleData.some((flag) => flag.quantity === "yp" && flag.where === pipe.src.id)) {
+    if (pipe.src.magnetic && !pipe.directBuried && !exampleData.some((flag) => flag.quantity === "steelConduitLoss" && flag.where === pipe.src.id)) {
       exampleData.push({
-        quantity: "yp",
+        quantity: "steelConduitLoss",
         where: pipe.src.id,
         label: "EXAMPLE DATA",
-        reason: `Wall electrical resistivity is ${STEEL_RESISTIVITY_OHM_M} Ω·m at 20 °C, ρ(T) = ρ20·[1 + ${STEEL_RESISTIVITY_ALPHA_PER_K}·(T − 20)]. ${STEEL_RESISTIVITY_SOURCE} The 1.7 and 0.8 multipliers have no recorded source and remain EXAMPLE DATA.`,
+        reason: STEEL_CONDUIT_UNCHECKED,
       });
     }
     let b8: B8Report | null = null;

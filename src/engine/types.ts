@@ -92,6 +92,8 @@ export interface NormalizedCircuit {
   /** Fraction of the solid-bonded circulating loss kept when cross-bonded. */
   minorSectionImbalance: number | null;
   arrangement: Arrangement;
+  /** False when the file left the arrangement out and equilateral was assumed. */
+  arrangementEntered?: boolean;
   /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
   phaseSpacingM: number | null;
   construction: Construction;

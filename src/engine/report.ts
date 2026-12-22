@@ -124,7 +124,7 @@ export interface ConduitReport {
   effectiveDiameterM: number;
   gapMeanC: number;
   /**
-   * Mean duct-wall temperature used for the steel electrical resistivity, °C.
+   * Mean duct-wall temperature, °C. Reported only.
    * Equal to ambient when the conduit is not a magnetic steel duct.
    */
   wallTempC: number;
