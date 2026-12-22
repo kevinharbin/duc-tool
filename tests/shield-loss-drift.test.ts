@@ -77,7 +77,9 @@ function bankFor(input: {
   return {
     method: "neher-mcgrath",
     solveMode: "B",
-    concreteRho: "80 Ccm/W",
+    // The frozen solver predates the concrete term in mutual heating (2026-12-22).
+    // Equal resistivities make that term zero, so split layouts still compare shield loss bit for bit.
+    concreteRho: input.layout === "trefoil" ? "80 Ccm/W" : `${input.earthRho} Ccm/W`,
     earthRho: `${input.earthRho} Ccm/W`,
     installation: "duct-bank",
     envelope: {

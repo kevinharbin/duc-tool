@@ -153,13 +153,16 @@ which is the external part of AmpCalc Ex1a's Rcap on each row. With no concrete 
 
 ## 5. Mutual heating (Core §5 equation 3)
 
-Between conduit centres, per total watt of the source conduit, `d` the centre spacing and `d′` the distance to that conduit's image above the ground surface:
+Between conduit centres in one concrete envelope, per total watt of the source conduit, `d` the centre spacing and `d′` the distance to that conduit's image above the ground surface:
 
 ```
-Rmutual = 0.012 · ρe · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
+Rmutual = 0.012 · [ ρc · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
+                  + μ · (ρe − ρc) · Gb ]
 ```
 
-`dsplit = max(d, Dx)`. At `μ = 1` this is `0.012 ρe log10(d′ / d)`, which is equation (3) in inch units. `ρ` in equation (3) is taken as the earth resistivity. The concrete correction stays on the self term through `Gb`.
+`dsplit = max(d, Dx)`. The `Gb` term is the same envelope correction the self term carries in section 4, because the heat of every conduit crosses the concrete and then the earth. With no concrete envelope, `ρc` is replaced by `ρe` and the `Gb` term is omitted; at `μ = 1` that is `0.012 ρe log10(d′ / d)`. A heat source outside the envelope would use that form too. This is equation (3) in inch units. Kevin Harbin, 2026-12-22: before that date the engine used `ρe` for the whole mutual path.
+
+`tests/mutual-envelope.test.ts` compares the external resistance of the hottest conduit (self plus mutual) with a 2D finite-volume conduction solution. The two agree within 2% on 3×3 and 4×4 banks at ρe/ρc of 120/60 and 60/100 °C·cm/W. AmpCalc Ex1a, at 90/85, cannot separate the two forms.
 
 `μ` is the source conduit's loss factor. If several circuits share a conduit, the engine uses the larger `μ` (more of the heat treated as continuous).
 
@@ -176,10 +179,10 @@ unless the circuit supplies `lossFactor`. `LF` is a fraction. `LF = 1` is steady
 ```
 flat, equally spaced     Xm = 52.92 · (f/60) · log10(2 S / DSM)
 equilateral / triplex    Xm = 52.92 · (f/60) · log10(2 S / DSM)
-cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM)^6 · sqrt(1 − (S / (DP − S))²) )
+cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM) · (1 − (S / (DP − S))²)^(1/6) )
 ```
 
-`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. If the cradled expression is not real, the flat expression is used and the result says so.
+`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. The cradled expression is `2 · GMD / DSM` for three cables lying on the conduit wall: centres on a circle of diameter `DP − S`, neighbours `S` apart, and the outer pair `2 S · sqrt(1 − (S / (DP − S))²)` apart. 2.52 is the rounded `2 · 2^(1/3)`. When `S / (DP − S)` is above `√3 / 2` the outer pair would overlap; the cables are then a triangle, the equilateral expression is used and the result says so. Corrected with Kevin Harbin's approval, 2026-12-22; the earlier sixth power gave about six times the reactance.
 
 ```
 Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²)
@@ -188,7 +191,7 @@ I2 / I1 = sqrt( (1 + Yc) / (1 + Yc + Ysc) )
 
 `Ysc` is included for both-ends bonding. Single-point bonding uses `Ysc = 0` and factor 1. Cross-bonded uses `Ysc = imbalance · Ysc,solid` in the full method, and factor 1 in the B.8 check. If `imbalance` is omitted it is taken as 0 and a warning is set; that omits circulating loss and is not conservative.
 
-When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
+When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. Cradled cables enter the matrix at the cradle positions above, in the order they are listed, with the second at the bottom. A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
 
 Ducts that are collinear and equally spaced, in any direction, use the flat formula with `S` equal to that pitch. A vertical column is flat. Spacing that is not equal within 5%, or a set that is not within 5% of a straight line, keeps the geometric-mean spacing in the equilateral expression and is flagged approximate.
 

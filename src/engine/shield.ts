@@ -21,7 +21,7 @@ export const XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ = 52.92;
 export interface XmResult {
   microOhmPerFt: MicroOhmPerFt;
   ohmPerM: number;
-  /** True when the cradled expression was not real and the flat expression was used. */
+  /** True when the cables cannot lie in a cradle and 2S/DSM was used. */
   fellBack: boolean;
   note: string | null;
 }
@@ -65,16 +65,20 @@ export function shieldMutualReactance(input: {
   }
   const radial = s / (dp - s);
   const under = 1 - radial * radial;
-  if (!(under > 0)) {
+  // Below a third-cable distance of S the cables cannot lie in a cradle of
+  // pitch S. They close into a triangle at S / (DP − S) = √3 / 2.
+  if (under < 0.25 - 1e-9) {
     const xm = asMicroOhmPerFt(scale * Math.log10((2 * s) / dsm));
     return {
       microOhmPerFt: xm,
       ohmPerM: microOhmPerFtToOhmPerM(xm),
       fellBack: true,
-      note: "Cradled Xm expression is not real for this spacing and conduit diameter. The flat expression was used.",
+      note: "The conduit is too small for a cradle at this spacing, so the cables close into a triangle. The equilateral expression was used.",
     };
   }
-  const arg = (2.52 * s / dsm) ** 6 * Math.sqrt(under);
+  // Geometric mean of the three centre distances S, S and 2 S √under, times 2 / DSM.
+  // 2.52 is the rounded 2 · 2^(1/3).
+  const arg = (2.52 * s / dsm) * under ** (1 / 6);
   if (!(arg > 0)) {
     throw new Error("Cradled Xm argument is not positive.");
   }
