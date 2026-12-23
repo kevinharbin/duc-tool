@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import type { HelpKey } from "../library/help.ts";
-  import type { PickerLevel } from "../library/picker.ts";
+  import { FAMILY_NAMES, type PickerChoice, type PickerLevel } from "../library/picker.ts";
   import "../commands/register-cables.ts";
   import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
 
@@ -51,16 +51,21 @@
   function choose(level: string, value: string) {
     const order = view.picker?.levels.map((item) => item.level) ?? [];
     const next: Record<string, string> = {};
+    // The levels below are chosen again. An empty value clears this one too.
     for (const key of order) {
-      if (key === level) {
-        next[key] = value;
-        break;
-      }
+      if (key === level) break;
       const kept = selection[key];
       if (kept) next[key] = kept;
     }
-    if (!(level in next)) next[level] = value;
+    if (value) next[level] = value;
     selection = next;
+  }
+
+  /** "500 kcmil (4 rows, 2 EXAMPLE DATA)" */
+  function choiceText(level: PickerLevel, { value, count, exampleDataCount }: PickerChoice): string {
+    const name = level === "family" && FAMILY_NAMES[value] ? `${value} · ${FAMILY_NAMES[value]}` : value;
+    const example = exampleDataCount === 0 ? "" : exampleDataCount === count ? ", EXAMPLE DATA" : `, ${exampleDataCount} EXAMPLE DATA`;
+    return `${name} (${count} ${count === 1 ? "row" : "rows"}${example})`;
   }
 
   function resetPicker() {
@@ -89,16 +94,6 @@
   }
 </script>
 
-{#snippet choiceLabel(choice: { value: string; count: number; exampleDataCount: number })}
-  <span class="choice-value">{choice.value}</span>
-  <span class="count">{choice.count}</span>
-  {#if choice.exampleDataCount === choice.count}
-    <span class="flag">EXAMPLE DATA</span>
-  {:else if choice.exampleDataCount > 0}
-    <span class="flag">{choice.exampleDataCount} EXAMPLE DATA</span>
-  {/if}
-{/snippet}
-
 <section class="picker" aria-label="Cable picker">
   <h3>Cable picker</h3>
   <p>
@@ -112,24 +107,13 @@
   {#if view.picker}
     <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>
     {#each view.picker.levels as level (level.level)}
-      <fieldset>
-        <legend data-tip={LEVEL_HELP[level.level]}>
-          {level.label}{level.extra ? " — needed to reach one row" : ""}
-        </legend>
-        <div class="choices">
-          {#each level.choices as choice (choice.value)}
-            {#if level.selected === choice.value}
-              <button type="button" class="pressed" aria-pressed="true" onclick={() => choose(level.level, choice.value)}>
-                {@render choiceLabel(choice)}
-              </button>
-            {:else}
-              <button type="button" aria-pressed="false" onclick={() => choose(level.level, choice.value)}>
-                {@render choiceLabel(choice)}
-              </button>
-            {/if}
-          {/each}
-        </div>
-      </fieldset>
+      <label class="level" data-tip={LEVEL_HELP[level.level]}>
+        <span class="tip">{level.label}{level.extra ? " (needed to reach one row)" : ""}</span>
+        <select value={level.selected ?? ""} onchange={(event) => choose(level.level, event.currentTarget.value)}>
+          <option value="">Choose from {level.choices.length}</option>
+          {#each level.choices as choice (choice.value)}<option value={choice.value}>{choiceText(level.level, choice)}</option>{/each}
+        </select>
+      </label>
     {/each}
     {#if view.picker.note}
       <p class="note">{view.picker.note}</p>
@@ -196,20 +180,16 @@
   .match {
     font-weight: 650;
   }
-  fieldset {
-    border: 1px solid #d9d2c5;
-    border-radius: 0.4rem;
-    margin: 0 0 0.8rem;
-    padding: 0.6rem 0.7rem 0.7rem;
+  .level {
+    margin: 0 0 0.7rem;
   }
-  legend {
-    padding: 0 0.3rem;
-    font-weight: 650;
-  }
-  .choices {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
+  select {
+    font: inherit;
+    width: 100%;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid #c9c0b2;
+    border-radius: 0.3rem;
+    background: #fff;
   }
   button {
     font: inherit;
@@ -220,18 +200,6 @@
     padding: 0.35rem 0.55rem;
     text-align: left;
     max-width: 100%;
-  }
-  button.pressed {
-    background: #1c1915;
-    color: #f4f1ea;
-    border-color: #1c1915;
-  }
-  .choice-value {
-    margin-right: 0.4rem;
-  }
-  .count {
-    font-variant-numeric: tabular-nums;
-    opacity: 0.75;
   }
   .flag,
   .flag-line {
