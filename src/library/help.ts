@@ -274,6 +274,8 @@ export const ABOUT = {
   /** On the page, on every page of a report and in the table files, until the tool is released. */
   alpha: "Alpha build",
   alphaText: "Alpha build. This tool is still being tested and its results are not yet reliable. Do not use them for design without an independent check.",
+  /** For a drawing, where there is less room. */
+  alphaShort: "Alpha build. Not for design without an independent check.",
   disclaimer: "The results support a qualified engineer and do not replace one. The engineer of record is responsible for the inputs, the soil values and the use of the results, and must check them against the codes that apply.",
   /** Third-party code built into the page whose licence asks for a notice. */
   notices: "Excel files are written with SheetJS Community Edition, © SheetJS LLC, under the Apache License 2.0.",

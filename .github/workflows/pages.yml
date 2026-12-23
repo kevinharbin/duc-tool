@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Publishes the webpage in site/, and nothing else. The tool itself is not published here.
+# Publishes the webpage in site/, with the tool built from main at app/. Nothing goes out unless the tests and the offline check pass.
 # Settings > Pages > Source has to be "GitHub Actions".
 name: pages
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,8 +24,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run check:offline
+      - run: mkdir -p _site/app && cp -r site/. _site/ && cp dist/duc-tool.html _site/app/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

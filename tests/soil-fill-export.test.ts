@@ -213,6 +213,7 @@ describe("drawing.export", () => {
     expect(svg).toMatch(/id="concrete" x="0" y="0" width="30" height="24"/);
     expect(svg).toMatch(/cx="16" cy="8" r="2\.7815"/);
     expect(svg).toContain("D1 · C1");
+    expect(svg).toContain("Alpha build.");
     expect(svg.match(/data-cable="phase"/g)).toHaveLength(3);
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
   });

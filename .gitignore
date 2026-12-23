@@ -16,3 +16,4 @@ dist-cli/
 *.tsbuildinfo
 coverage/
 .vite/
+_site/

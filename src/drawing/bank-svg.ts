@@ -45,11 +45,11 @@ export function showLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
 }
 
-export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null, overlay: SvgOverlay | null = null): BankSvg | null {
-  const first = drawSheet(layout, units, projectName, overlay);
+export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null, overlay: SvgOverlay | null = null, notice = ""): BankSvg | null {
+  const first = drawSheet(layout, units, projectName, overlay, notice);
   if (!first) return null;
   if (!below) return first;
-  const second = drawSheet(below, units, projectName);
+  const second = drawSheet(below, units, projectName, null, notice);
   if (!second) return first;
   const gap = 0.4;
   const widthIn = Math.max(first.widthIn, second.widthIn);
@@ -63,7 +63,7 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
   return { svg, widthIn, heightIn };
 }
 
-function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, overlay: SvgOverlay | null = null): BankSvg | null {
+function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, overlay: SvgOverlay | null = null, notice = ""): BankSvg | null {
   if (!layout.envelope && layout.conduits.length === 0) return null;
   const extras = drawingExtent(layout);
   const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), extras.right, 0);
@@ -202,7 +202,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
   say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
-  if (layout.drawingNotes) say(0, barY + text * 3.1, layout.drawingNotes, "", text * 0.8);
+  if (notice) say(0, barY + text * 3.1, notice, "", text * 0.8);
+  if (layout.drawingNotes) say(0, barY + text * (notice ? 4.3 : 3.1), layout.drawingNotes, "", text * 0.8);
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;
   return { svg, widthIn: box.w, heightIn: box.h };

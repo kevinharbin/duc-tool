@@ -30,6 +30,7 @@ import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
 import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
 import { soilWarnings } from "../schema/soil.ts";
+import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
 import { bankBlocks, blocksDxf, DXF_OPTIONS, type BankDxfInput, type DxfOption } from "../drawing/bank-dxf.ts";
@@ -711,11 +712,11 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
   const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
   const notDrawn = missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : [];
   if (format === "dxf") return exportDxf(session, request, found!, layout, options, summary, notDrawn);
-  const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "");
+  const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "", null, null, ABOUT.alphaShort);
   if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
   const reinforcedLayout = bankLayout(session.document?.raw, found!.id, "reinforced");
   const stacked = reinforcedLayout?.variant === "reinforced" && reinforcedLayout.envelope
-    ? bankSvg(layout, units, session.parsed?.project?.name ?? "", reinforcedLayout)
+    ? bankSvg(layout, units, session.parsed?.project?.name ?? "", reinforcedLayout, null, ABOUT.alphaShort)
     : drawn;
   return {
     ...base(session, command, true, [], notDrawn),
