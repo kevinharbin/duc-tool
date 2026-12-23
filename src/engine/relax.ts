@@ -4,19 +4,27 @@
  */
 
 import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField } from "./heat.ts";
+import { DEFAULT_MAX_ITERATIONS } from "./limits.ts";
 import { evaluate, type Snapshot } from "./losses.ts";
 import type { Prepared } from "./prepare.ts";
 
-const MAX_ITERATIONS = 200;
 const TEMP_TOL_C = 0.001;
 export const AMP_TOL_A = 0.001;
 const DAMP = 0.45;
+
+export interface RelaxControl {
+  deadlineMs: number;
+  maxIterations?: number;
+  onIteration?: (progress: { iterations: number; residualC: number; residualA: number }) => void;
+  shouldCancel?: () => boolean;
+}
 
 export interface RelaxResult {
   iterations: number;
   residualC: number;
   residualA: number;
   converged: boolean;
+  cancelled: boolean;
   snap: Map<string, Snapshot>;
   fields: Map<string, ThermalField>;
   mutuals: Map<string, MutualRise>;
@@ -121,7 +129,8 @@ function linearSolve(matrix: number[][], rhs: number[]): number[] {
   return a.map((row) => row[n] ?? 0);
 }
 
-function relax(prep: Prepared, deadlineMs: number): RelaxResult {
+function relax(prep: Prepared, control: RelaxControl): RelaxResult {
+  const maxIterations = control.maxIterations ?? DEFAULT_MAX_ITERATIONS;
   let snap = evaluate(prep, false);
   let fields = fieldOf(prep, snap);
   let mutuals = mutualRise(prep, fields);
@@ -129,8 +138,13 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
   let residualC = Infinity;
   let residualA = Infinity;
   let converged = false;
+  let cancelled = false;
   let runaway = false;
-  while (iterations < MAX_ITERATIONS && Date.now() < deadlineMs && !runaway) {
+  while (iterations < maxIterations && Date.now() < control.deadlineMs && !runaway) {
+    if (control.shouldCancel?.()) {
+      cancelled = true;
+      break;
+    }
     iterations += 1;
     snap = evaluate(prep, false);
     fields = fieldOf(prep, snap);
@@ -200,6 +214,7 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
         conduit.wallTempC = conduit.wallTempC + DAMP * (tWall - conduit.wallTempC);
       }
     }
+    control.onIteration?.({ iterations, residualC, residualA });
     if (residualC < TEMP_TOL_C && residualA < AMP_TOL_A) {
       converged = true;
       break;
@@ -208,12 +223,13 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
   snap = evaluate(prep, false);
   fields = fieldOf(prep, snap);
   mutuals = mutualRise(prep, fields);
-  return { iterations, residualC, residualA, converged, snap, fields, mutuals };
+  return { iterations, residualC, residualA, converged, cancelled, snap, fields, mutuals };
 }
 
-export function safeRelax(prep: Prepared, deadlineMs: number): RelaxResult {
+export function safeRelax(prep: Prepared, control: RelaxControl | number): RelaxResult {
+  const opts: RelaxControl = typeof control === "number" ? { deadlineMs: control } : control;
   try {
-    const result = relax(prep, deadlineMs);
+    const result = relax(prep, opts);
     for (const work of prep.conductors.values()) {
       if (!Number.isFinite(work.tempC) || !Number.isFinite(work.currentA)) {
         return { ...result, converged: false, residualC: Number.POSITIVE_INFINITY };
@@ -226,6 +242,7 @@ export function safeRelax(prep: Prepared, deadlineMs: number): RelaxResult {
       residualC: Number.POSITIVE_INFINITY,
       residualA: Number.POSITIVE_INFINITY,
       converged: false,
+      cancelled: false,
       snap: new Map(),
       fields: new Map(),
       mutuals: new Map(),

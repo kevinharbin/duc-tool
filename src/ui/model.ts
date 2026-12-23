@@ -175,7 +175,7 @@ export function shellView(input: {
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {
     drawing,
-    rows: iec || !input.bank || !input.report ? null : circuitRows(input.bank, input.report),
+    rows: iec || !input.bank || !input.report || !input.report.final ? null : circuitRows(input.bank, input.report),
     iec,
     notice: iec ? IEC_NOTICE : null,
     exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,
