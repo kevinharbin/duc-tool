@@ -269,13 +269,24 @@ function envelopeOf(units: "us" | "si", envelope: NonNullable<EditorRequest["env
 
 function geometrySet(ctx: Context, request: EditorRequest): Write[] {
   const next = request.envelope;
+  // Conduits keep their place in the concrete, so an absolute depth would be left behind.
+  const moved = next?.topDepth === undefined ? [] : settleDepths(ctx);
   if (!next) throw new Refusal("ENVELOPE", "Give the envelope width, height or top depth.");
   if (!isRaw(ctx.bank.envelope)) return [{ path: `${ctx.path}.envelope`, value: envelopeOf(ctx.units, next) }];
   const writes: Write[] = [];
   if (next.width !== undefined) writes.push({ path: `${ctx.path}.envelope.width`, value: length(next.width, "width", ctx.units, "positive") });
   if (next.height !== undefined) writes.push({ path: `${ctx.path}.envelope.height`, value: length(next.height, "height", ctx.units, "positive") });
   if (next.topDepth !== undefined) writes.push({ path: `${ctx.path}.envelope.topDepth`, value: length(next.topDepth, "top depth", ctx.units, "zero-up") });
-  return writes;
+  return [...writes, ...moved];
+}
+
+/** Replaces each absolute conduit depth by the y it stands for. */
+function settleDepths(ctx: Context): Write[] {
+  if (!isRaw(ctx.bank.envelope)) return [];
+  return (bankLayout(ctx.root, ctx.bankId)?.conduits ?? []).filter((conduit) => ctx.conduits[conduit.index]?.depth != null).flatMap((conduit) => [
+    { path: `${ctx.path}.conduits[${conduit.index}].y`, value: written(conduit.yM, ctx.units) },
+    { path: `${ctx.path}.conduits[${conduit.index}].depth`, value: undefined },
+  ]);
 }
 
 /** Sizes the envelope to the default cover. The conduits keep their spacing; the top depth stays as entered. */
@@ -347,6 +358,8 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const current = ctx.conduits[index]!;
   const fields = conduitFields(ctx, request.conduit ?? {});
   const writes: Write[] = [];
+  // A new y in the concrete replaces an absolute depth.
+  if (fields.y != null && fields.depth === undefined && current.depth != null && isRaw(ctx.bank.envelope)) fields.depth = undefined;
   // Entered diameters replace a built-in type, so the type name must not stay behind.
   const resized = ["innerDiameter", "outerDiameter", "wallThickness", "metallic", "magnetic"].some((key) => request.conduit?.[key] !== undefined);
   if (resized && !request.conduit?.typeId && current.typeId != null) fields.typeId = undefined;

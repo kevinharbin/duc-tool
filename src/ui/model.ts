@@ -65,6 +65,11 @@ export interface CircuitResultRow {
   temperatureC: number | null;
   emergencyAmpacityA: number | null;
   emergencyTemperatureC: number | null;
+  /** The current was entered, so it is a load and not a solved ampacity. */
+  loadEntered: boolean;
+  /** Limit the conductor is over, or null. */
+  overLimitC: number | null;
+  emergencyOverLimitC: number | null;
 }
 
 export interface ExampleFlag {
@@ -125,14 +130,19 @@ export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
 export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
   if (report.method === "iec-style" || !report.normal) return [];
   return report.normal.circuits.map((circuit) => {
-    const emergency = report.emergency?.circuits.find((item) => item.id === circuit.id);
+    const emergency = report.emergency?.final ? report.emergency.circuits.find((item) => item.id === circuit.id) : undefined;
+    // A solve that did not finish has no result to show. Its error says why.
+    const final = report.normal!.final;
     return {
       circuitId: circuit.id,
       conduitIds: conduitIdsFor(bank, circuit.id),
-      ampacityA: circuit.currentA,
-      temperatureC: circuit.temperatureC,
+      ampacityA: final ? circuit.currentA : null,
+      temperatureC: final ? circuit.temperatureC : null,
       emergencyAmpacityA: emergency?.currentA ?? null,
       emergencyTemperatureC: emergency?.temperatureC ?? null,
+      loadEntered: circuit.role === "fixed-current" || (circuit.role === "solve-for" && report.solveMode === "C"),
+      overLimitC: final && circuit.overLimit ? circuit.limitC : null,
+      emergencyOverLimitC: emergency?.overLimit ? emergency.limitC : null,
     };
   });
 }

@@ -700,10 +700,10 @@
                     </button>
                   </td>
                   <td>{row.conduitIds.join(", ") || "—"}</td>
-                  <td>{formatResultNumber(row.ampacityA)}</td>
-                  <td>{formatResultNumber(row.temperatureC)}</td>
+                  <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
+                  <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
                   <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
-                  <td>{formatResultNumber(row.emergencyTemperatureC)}</td>
+                  <td class:over={row.emergencyOverLimitC != null}>{formatResultNumber(row.emergencyTemperatureC)}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
                 </tr>
               {/each}
             </tbody>
@@ -797,6 +797,7 @@
   .offline {
     margin: 1rem 0;
   }
+  td.over { color: #a11d1d; font-weight: 650; }
   .file-input {
     display: none;
   }
