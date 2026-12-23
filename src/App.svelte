@@ -402,8 +402,12 @@
 
   function chooseConduit(id: string, extend = false) {
     if (extend && picked?.kind === "conduit") {
-      const ids = [...new Set([...(picked.ids ?? [picked.id]), id])];
-      picked = { kind: "conduit", id, ids };
+      // From the conduit chosen first to this one, in table order.
+      const order = layout?.conduits.map((item) => item.id) ?? [];
+      const held = picked.ids ?? [picked.id];
+      const from = order.indexOf(picked.id === held[0] ? held[held.length - 1]! : held[0]!);
+      const to = order.indexOf(id);
+      picked = { kind: "conduit", id, ids: order.slice(Math.min(from, to), Math.max(from, to) + 1) };
       return;
     }
     picked = { kind: "conduit", id };

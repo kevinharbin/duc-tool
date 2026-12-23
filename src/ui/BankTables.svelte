@@ -35,7 +35,7 @@
       <button type="button" class:pressed={kind === item.id} aria-pressed={kind === item.id} onclick={() => (kind = item.id)}>{item.label}</button>
     {/each}
   </div>
-  {#key kind}
+  {#key `${bankId}|${kind}`}
     <SpreadsheetTable {kind} {rows} {units} {locked} {ctx} {drawing} {circuits} {dryRun} {commit} {ondrawing} />
   {/key}
 </section>

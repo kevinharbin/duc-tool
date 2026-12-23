@@ -5,7 +5,9 @@
    * Cell edits, paste and fill-down go through the command core.
    */
   import type { CommandRequest } from "../commands/dispatch.ts";
+  import { tick } from "svelte";
   import {
+    cableDraft,
     choicesFor,
     commitCell,
     commitWrites,
@@ -15,6 +17,7 @@
     rangeOf,
     selectCell,
     sheetRowsFromDrawing,
+    unchanged,
     type CellError,
     type DryRun,
     type SheetContext,
@@ -47,22 +50,30 @@
   let errors = $state<CellError[]>([]);
   let fillTo = $state<string | null>(null);
   let drawingKey = $state("");
-  let pending = $state<Record<string, { material?: string; size?: string }>>({});
+  /** Dropdown choices that do not make a whole conduit or cable yet, by row. Nothing is written until they do. */
+  let pending = $state<Record<string, Record<string, string>>>({});
   let sheet = $state<HTMLDivElement | null>(null);
 
   let range = $derived(rangeOf(selection, shown, columns));
+  let linked = $derived(sheetRowsFromDrawing(kind, drawing, rows, circuits));
+
+  const keyOf = (item: Selection | null) => (item ? `${item.kind}:${item.id}:${(item.ids ?? [item.id]).join(",")}` : "");
 
   $effect(() => {
-    const ids = sheetRowsFromDrawing(kind, drawing, rows, circuits);
-    const key = `${drawing?.kind ?? ""}:${(drawing?.ids ?? (drawing ? [drawing.id] : [])).join(",")}`;
+    const key = keyOf(drawing);
     if (key === drawingKey) return;
     drawingKey = key;
-    if (ids.length === 0) return;
+    if (linked.length === 0) return;
+    const active = drawing && linked.includes(drawing.id) ? drawing.id : linked[linked.length - 1]!;
+    // Rows that are not next to each other here stay highlighted, but only one is selected for paste and fill.
+    const places = linked.map((id) => shown.findIndex((row) => row.id === id));
+    const together = !places.includes(-1) && Math.max(...places) - Math.min(...places) === places.length - 1;
+    const far = active === linked[0] ? linked[linked.length - 1]! : linked[0]!;
     const columnId = selection.active?.columnId ?? columns[0]?.id ?? "id";
     selection = {
       table: kind,
-      active: { rowId: ids[ids.length - 1]!, columnId },
-      anchor: { rowId: ids[0]!, columnId },
+      active: { rowId: active, columnId },
+      anchor: { rowId: together ? far : active, columnId },
     };
   });
 
@@ -74,14 +85,16 @@
 
   function pick(rowId: string, columnId: string, extend: boolean) {
     selection = selectCell(kind, { rowId, columnId }, extend, selection);
-    drawingKey = "";
-    ondrawing(drawingSelectionFromSheet(kind, rangeOf(selection, shown, columns).rowIds));
+    const next = drawingSelectionFromSheet(kind, rangeOf(selection, shown, columns).rowIds, rowId);
+    // The drawing hands this back, and it must not replace the cell range.
+    drawingKey = keyOf(next);
+    ondrawing(next);
     errors = [];
   }
 
   function startEdit(row: SheetRow, column: SheetColumn) {
     if (locked || !column.editable || column.select) return;
-    editing = { rowId: row.id, columnId: column.id, text: row.values[column.id] ?? "" };
+    editing = { rowId: row.id, columnId: column.id, text: valueOf(row, column.id) };
   }
 
   function focusEdit(node: HTMLInputElement) {
@@ -93,27 +106,65 @@
     if (!editing) return;
     const { rowId, columnId, text } = editing;
     editing = null;
+    const row = rows.find((item) => item.id === rowId);
+    if (kind === "cables" && pending[rowId]) {
+      draft(rowId, { ...pending[rowId], [columnId]: text });
+      return;
+    }
+    if (unchanged(row, columnId, text)) return;
     apply(commitCell(kind, rowId, columnId, text, ctx, dryRun), "Edit table cell");
   }
 
-  function choose(row: SheetRow, column: SheetColumn, value: string) {
-    pick(row.id, column.id, false);
-    if (column.select === "material" || column.select === "size") {
-      const next = { ...pending[row.id], [column.id]: value };
-      const size = next.size ?? row.values.size ?? "";
-      const material = next.material ?? row.values.material ?? "";
-      pending = { ...pending, [row.id]: next };
-      const sizeReady = normalizeSize(size) != null;
-      const materialReady = normalizeMaterial(material) != null;
-      if (!sizeReady || !materialReady) {
-        errors = [{ rowId: row.id, columnId: column.id, message: "Choose a built-in size and material." }];
-        return;
-      }
-      pending = { ...pending, [row.id]: {} };
-      apply(commitWrites(kind, row.id, { size, material }, ctx, dryRun), "Edit table cell");
+  function valueOf(row: SheetRow, columnId: string): string {
+    return pending[row.id]?.[columnId] ?? row.values[columnId] ?? "";
+  }
+
+  function withPending(row: SheetRow): SheetRow {
+    return pending[row.id] ? { ...row, values: { ...row.values, ...pending[row.id] } } : row;
+  }
+
+  function discard(rowId: string) {
+    const { [rowId]: _, ...rest } = pending;
+    pending = rest;
+    errors = [];
+  }
+
+  function pendingHint(rowId: string): string {
+    const held = pending[rowId]!;
+    if (kind !== "cables") return "Choose a built-in size and material.";
+    if (held.libraryId) return "";
+    const next = columns.find((column) => column.select && column.id !== "libraryId" && !held[column.id]);
+    return next ? `Choose ${next.header.toLowerCase()}.` : "More than one library row fits, so choose the library id.";
+  }
+
+  /** Writes a dropdown choice once it names one conduit type or one cable, and holds it until then. */
+  function draft(rowId: string, next: Record<string, string>) {
+    const ready = kind === "cables" ? Boolean(next.libraryId) : normalizeSize(next.size) != null && normalizeMaterial(next.material) != null;
+    const writes = kind === "cables" ? Object.fromEntries(Object.entries(next).filter(([key]) => ["libraryId", "insulationRho", "jacketRho", "shieldRdc20"].includes(key))) : next;
+    errors = [];
+    const planned = ready ? commitWrites(kind, rowId, writes, ctx, dryRun) : null;
+    if (planned?.ok) {
+      discard(rowId);
+      apply(planned, "Edit table cell");
       return;
     }
-    apply(commitCell(kind, row.id, column.id, value, ctx, dryRun), "Edit table cell");
+    pending = { ...pending, [rowId]: next };
+    if (planned) errors = planned.errors;
+  }
+
+  async function choose(row: SheetRow, column: SheetColumn, node: HTMLSelectElement) {
+    const { value } = node;
+    pick(row.id, column.id, false);
+    if (column.select === "material" || column.select === "size") {
+      draft(row.id, { size: valueOf(row, "size"), material: valueOf(row, "material"), [column.id]: value });
+    } else if (kind === "cables") {
+      const next = cableDraft(withPending(row), column.id, value);
+      if (next) draft(row.id, { ...pending[row.id], ...next });
+    } else apply(commitCell(kind, row.id, column.id, value, ctx, dryRun), "Edit table cell");
+    // The list goes back to what the project holds when the choice is refused.
+    await tick();
+    const now = rows.find((item) => item.id === row.id);
+    if (now && node.isConnected) node.value = selectValue(now, column);
   }
 
   function apply(planned: { ok: true; commands: CommandRequest[] } | { ok: false; errors: CellError[] }, summary: string) {
@@ -121,12 +172,19 @@
       errors = planned.errors;
       return;
     }
+    if (planned.commands.length === 0) {
+      errors = [];
+      return;
+    }
     const reason = commit(planned.commands, summary);
     errors = reason ? [{ rowId: selection.active?.rowId ?? "", columnId: selection.active?.columnId ?? "", message: reason }] : [];
   }
 
+  /** Text typed or pasted into a filter or an open cell belongs to that box, not to the cells. */
+  const inTextBox = (event: Event) => event.target instanceof HTMLInputElement;
+
   function onPaste(event: ClipboardEvent) {
-    if (locked) return;
+    if (locked || inTextBox(event)) return;
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!text) return;
     event.preventDefault();
@@ -139,7 +197,8 @@
   }
 
   function onKey(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+    if (inTextBox(event) && !editing) return;
+    if (!editing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
       event.preventDefault();
       fillDown();
       return;
@@ -155,7 +214,8 @@
       }
       return;
     }
-    if (!selection.active) return;
+    // Dropdowns and buttons use these keys themselves.
+    if (!selection.active || event.target instanceof HTMLSelectElement || event.target instanceof HTMLButtonElement) return;
     const rowIds = shown.map((row) => row.id);
     const columnIds = columns.map((column) => column.id);
     let r = rowIds.indexOf(selection.active.rowId);
@@ -173,6 +233,12 @@
     } else return;
     event.preventDefault();
     pick(rowIds[r]!, columnIds[c]!, event.shiftKey);
+  }
+
+  /** A new order or filter would change which rows lie between two cells, so only the active cell stays selected. */
+  function setView(next: SheetViewState) {
+    view = next;
+    selection = { ...selection, anchor: selection.active };
   }
 
   function filterValue(columnId: string): string {
@@ -207,15 +273,14 @@
   }
 
   function selectValue(row: SheetRow, column: SheetColumn): string {
-    const pendingValue = column.select === "material" || column.select === "size" ? pending[row.id]?.[column.select] : undefined;
-    const current = pendingValue ?? row.values[column.id] ?? "";
+    const current = valueOf(row, column.id);
     if (column.select === "material") {
       if (current === "Entered size") return "Entered size";
-      const match = choicesFor(column, row, ctx).find((choice) => choice.label === current || choice.value === current);
+      const match = choicesFor(column, withPending(row), ctx).find((choice) => choice.label === current || choice.value === current);
       return match?.value ?? current;
     }
     if (column.select === "size") {
-      const match = choicesFor(column, row, ctx).find((choice) => choice.label === current || choice.value === current);
+      const match = choicesFor(column, withPending(row), ctx).find((choice) => choice.label === current || choice.value === current);
       return match?.value ?? current;
     }
     return current;
@@ -237,13 +302,13 @@
         <tr>
           {#each columns as column (column.id)}
             <th>
-              <button type="button" class="sort" onclick={() => (view = { ...view, sorting: cycleSort(view.sorting, column.id) })}>
+              <button type="button" class="sort" onclick={() => setView({ ...view, sorting: cycleSort(view.sorting, column.id) })}>
                 {column.header}{sortMark(column.id)}
               </button>
               <input
                 aria-label={`Filter ${column.header}`}
                 value={filterValue(column.id)}
-                oninput={(event) => (view = { ...view, columnFilters: setFilter(view.columnFilters, column.id, event.currentTarget.value) })}
+                oninput={(event) => setView({ ...view, columnFilters: setFilter(view.columnFilters, column.id, event.currentTarget.value) })}
               />
             </th>
           {/each}
@@ -251,7 +316,7 @@
       </thead>
       <tbody>
         {#each shown as row (row.id)}
-          <tr class:selected={range.rowIds.includes(row.id)}>
+          <tr class:selected={range.rowIds.includes(row.id) || linked.includes(row.id)} class:pending={pending[row.id] != null}>
             {#each columns as column (column.id)}
               {@const active = selection.active?.rowId === row.id && selection.active?.columnId === column.id}
               {@const problem = errorAt(row.id, column.id)}
@@ -262,7 +327,10 @@
                 role="gridcell"
                 aria-selected={inRange(row.id, column.id)}
                 onclick={(event) => {
+                  // Clicks inside an open box or a dropdown belong to it.
+                  if (event.target instanceof HTMLInputElement) return;
                   pick(row.id, column.id, event.shiftKey);
+                  if (event.target instanceof HTMLSelectElement) return;
                   sheet?.focus({ preventScroll: true });
                 }}
                 ondblclick={() => startEdit(row, column)}
@@ -274,11 +342,11 @@
                   <select
                     aria-label={`${row.id} ${column.header}`}
                     value={selectValue(row, column)}
-                    onchange={(event) => choose(row, column, event.currentTarget.value)}
+                    onchange={(event) => void choose(row, column, event.currentTarget)}
                   >
                     {#if selectValue(row, column) === "Entered size"}<option value="Entered size">Entered size</option>{/if}
                     {#if !selectValue(row, column)}<option value="">Choose</option>{/if}
-                    {#each choicesFor(column, { ...row, values: { ...row.values, size: pending[row.id]?.size ?? row.values.size, material: pending[row.id]?.material ?? row.values.material } }, ctx) as choice (choice.value)}
+                    {#each choicesFor(column, withPending(row), ctx) as choice (choice.value)}
                       <option value={choice.value}>{choice.label}</option>
                     {/each}
                   </select>
@@ -292,7 +360,7 @@
                     onblur={finishEdit}
                   />
                 {:else}
-                  <span>{row.values[column.id] || "—"}</span>
+                  <span>{valueOf(row, column.id) || "—"}</span>
                 {/if}
                 {#if active && !locked}
                   <button type="button" class="fill" aria-label="Fill down" onpointerdown={(event) => beginFill(event, row.id)}></button>
@@ -304,6 +372,9 @@
       </tbody>
     </table>
   </div>
+  {#each Object.keys(pending) as id (id)}
+    <p class="hint" role="status">{id}: this choice is not complete, so nothing has changed yet. {pendingHint(id)} <button type="button" onclick={() => discard(id)}>Discard</button></p>
+  {/each}
   {#if shown.length === 0}<p class="note">No rows match this filter.</p>{/if}
   {#each errors as item, i (`${item.rowId}:${item.columnId}:${i}`)}
     <p class="problem" role="alert">{item.rowId ? `${item.rowId} ${item.columnId}: ` : ""}{item.message}</p>
@@ -320,6 +391,7 @@
   td { position: relative; min-width: 4.5rem; cursor: cell; }
   td.range { background: #f3e2d4; }
   td.active { outline: 2px solid #1f5a7a; outline-offset: -2px; }
+  tr.pending select { border-style: dashed; }
   td.invalid { background: #fbe3df; }
   td input, td select { font: inherit; width: 100%; min-width: 8.5rem; }
   td select { min-width: 9.5rem; }

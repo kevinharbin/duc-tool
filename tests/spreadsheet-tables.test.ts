@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { highlightedIds } from "../src/ui/model.ts";
-import { materialChoices, resolveConduitType, sizeChoices } from "../src/ui/tables/cascade.ts";
+import { cableLevelChoices, cableRowsFor, chooseCableLevel, cableSelectionOf, materialChoices, resolveConduitType, sizeChoices, usableCables, type CableLevel } from "../src/ui/tables/cascade.ts";
 import { rowsFor } from "../src/ui/tables/rows.ts";
 import {
+  cableDraft,
   commandsForWrites,
   drawingSelectionFromSheet,
   planFillDown,
@@ -210,5 +211,79 @@ describe("spreadsheet tables", () => {
     const bank = executeCommand(session, { command: "bank.get", bankId: "B" }).bank!;
     expect(highlightedIds(bank, { kind: "conduit", id: "D2", ids: ["D1", "D2"] }).conduits).toEqual(["D1", "D2"]);
     expect(highlightedIds(bank, { kind: "circuit", id: "C2", ids: ["C1", "C2"] }).circuits).toEqual(["C1", "C2"]);
+  });
+
+  function sheet(session: Session, kind: "positions" | "circuits" | "cables") {
+    const ctx = ctxOf(session);
+    return { ctx, columns: columnsFor(kind, "us"), rows: rowsFor(kind, { conduits: ctx.conduits, circuits: ctx.circuits, layout: bankLayout(session.document!.raw, "B"), units: "us", unvalidatedPaths: [] }) };
+  }
+  const cable = (session: Session, i = 0) => ctxOf(session).circuits[i]!.cable as Raw;
+
+  it("keeps a cable's own limits when only its thermal values are edited", () => {
+    const session = start();
+    must(session, { command: "document.set", path: "banks[0].circuits[0].cable.tempNormalC", value: 75 });
+    const before = structuredClone(cable(session));
+    const { ctx } = sheet(session, "cables");
+    const planned = commandsForWrites("cables", "C1", { insulationRho: "349", jacketRho: "400" }, ctx);
+    if (!planned.ok) throw new Error(planned.message);
+    must(session, { command: "batch", commands: planned.commands });
+    expect(cable(session)).toEqual({ ...before, insulationRho: "349 Ccm/W", jacketRho: "400 Ccm/W" });
+    // Naming the cable it already has changes nothing.
+    expect(commandsForWrites("cables", "C1", { libraryId: LV.id }, ctx)).toEqual({ ok: true, commands: [] });
+    for (const [values, code] of [[{ insulationRho: "" }, "CABLE"], [{ insulationRho: "-1" }, null], [{ shieldRdc20: "5" }, "SHIELD"], [{ tempNormalC: 90 }, null]] as const) {
+      const refused = executeCommand(session, { command: "circuit.update", id: "C1", cableValues: values as object });
+      expect(refused.ok, JSON.stringify(values)).toBe(false);
+      if (code) expect(refused.errors[0]!.code).toBe(code);
+    }
+  });
+
+  it("edits the thermal values of a cable that is not from the library", () => {
+    const session = start();
+    must(session, { command: "document.set", path: "banks[0].circuits[0].cable.libraryId", value: undefined });
+    const planned = commandsForWrites("cables", "C1", { insulationRho: "300" }, ctxOf(session));
+    if (!planned.ok) throw new Error(planned.message);
+    must(session, { command: "batch", commands: planned.commands });
+    expect(cable(session).insulationRho).toBe("300 Ccm/W");
+  });
+
+  it("pastes from the top left of the selection, and one cell into all of it", () => {
+    const session = start();
+    for (const y of ["18", "26"]) must(session, { command: "conduit.add", conduit: { ...PVC5, x: "8", y } });
+    const { ctx, rows, columns } = sheet(session, "positions");
+    const picked = { table: "positions" as const, anchor: { rowId: "D1", columnId: "x" }, active: { rowId: "D2", columnId: "x" } };
+    const two = planPaste("positions", rows, columns, picked, "9\n17", ctx, dry(session));
+    expect(two.ok && two.commands.map((item) => [item.id, item.conduit!.x])).toEqual([["D1", "9"], ["D2", "17"]]);
+    const one = planPaste("positions", rows, columns, { ...picked, active: { rowId: "D3", columnId: "x" } }, "9", ctx, dry(session));
+    expect(one.ok && one.commands.map((item) => item.id)).toEqual(["D1", "D2", "D3"]);
+    // Cells that already hold the value are not written.
+    expect(planPaste("positions", rows, columns, picked, "8\n16", ctx, dry(session))).toEqual({ ok: true, commands: [] });
+  });
+
+  it("offers only cable choices that lead to a cable", () => {
+    const columnOf: Record<CableLevel, string> = { family: "family", voltageLevel: "voltageLevel", material: "cableMaterial", configuration: "configuration", size: "cableSize" };
+    const levels = Object.keys(columnOf) as CableLevel[];
+    const families = [...new Map(usableCables.map((row) => [JSON.stringify(cableSelectionOf(row)), row])).values()];
+    for (const row of families.filter((_, i) => i % 7 === 0)) {
+      const selection = cableSelectionOf(row);
+      for (const level of levels) {
+        for (const choice of cableLevelChoices(selection, level)) {
+          let next = chooseCableLevel(selection, level, choice.value)!;
+          for (const open of levels.filter((item) => !next[item])) next = next[open] ? next : chooseCableLevel(next, open, cableLevelChoices(next, open)[0]!.value)!;
+          expect(cableRowsFor(next).length, `${row.id} ${level} ${choice.value}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("holds a cable choice until one row is left", () => {
+    const session = start();
+    const { rows } = sheet(session, "cables");
+    const family = cableDraft(rows[0]!, "family", "M1")!;
+    expect(family).toMatchObject({ family: "M1", libraryId: "" });
+    expect(cableDraft(rows[0]!, "family", "nothing")).toBeNull();
+    const size = cableDraft(rows[0]!, "cableSize", "750 kcmil")!;
+    expect(size.libraryId).not.toBe("");
+    const planned = commandsForWrites("cables", "C1", { libraryId: size.libraryId! }, ctxOf(session));
+    expect(planned.ok && planned.commands[0]!.cableRow).toMatchObject({ id: size.libraryId, insulationRho: "350 Ccm/W" });
   });
 });

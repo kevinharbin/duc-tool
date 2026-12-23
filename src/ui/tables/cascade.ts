@@ -6,8 +6,12 @@
  */
 
 import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../../library/conduits.ts";
+import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
+import { cableFromRow } from "../../library/to-cable.ts";
 import { levelValue, pickRows, SPEC_LEVELS, type PickerLevel } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
+
+export type CableLevel = (typeof SPEC_LEVELS)[number];
 
 export const ENTERED_SIZE = "Entered size";
 
@@ -48,40 +52,66 @@ export function conduitTypeParts(typeId: string | null): { size: string; materia
   return { size: type.tradeSize, material: type.material, materialLabel: type.materialLabel };
 }
 
-export function cableLevelChoices(
-  rows: readonly CableRow[],
-  selection: Record<string, string>,
-  level: PickerLevel,
-  checkedIds: ReadonlySet<string>,
-): Choice[] {
-  const view = pickRows(rows, selection, checkedIds);
-  const found = view.levels.find((item) => item.level === level);
-  if (found) return found.choices.map((choice) => ({ value: choice.value, label: choice.value }));
+/** Rows the engine can calculate. A row whose sheet leaves out a needed dimension is not offered. */
+export const usableCables: readonly CableRow[] = builtinCables.filter((row) => cableFromRow(row, { insulationRho: "1", shieldRdc20: "1" }).ok);
+
+type CableSelection = Partial<Record<PickerLevel, string>>;
+
+const levelCache = new Map<string, Choice[]>();
+
+/** Values one level can take, given the levels before it. Empty until those are chosen. */
+export function cableLevelChoices(selection: CableSelection, level: CableLevel): Choice[] {
   const prior: Record<string, string> = {};
   for (const item of SPEC_LEVELS) {
     if (item === level) break;
-    if (selection[item]) prior[item] = selection[item]!;
+    const value = selection[item];
+    if (!value) return [];
+    prior[item] = value;
   }
-  const next = pickRows(rows, prior, checkedIds);
-  return (next.levels.find((item) => item.level === level)?.choices ?? []).map((choice) => ({ value: choice.value, label: choice.value }));
+  const key = JSON.stringify([level, prior]);
+  let choices = levelCache.get(key);
+  if (!choices) {
+    choices = (pickRows(usableCables, prior, checkedCableIds).levels.find((item) => item.level === level)?.choices ?? []).map((choice) => ({ value: choice.value, label: choice.value }));
+    levelCache.set(key, choices);
+  }
+  return choices;
 }
 
-export function cableSelectionOf(row: CableRow | undefined): Record<string, string> {
+/** Library rows that fit all five levels. Empty until all five are chosen. */
+export function cableRowsFor(selection: CableSelection): CableRow[] {
+  if (SPEC_LEVELS.some((level) => !selection[level])) return [];
+  return usableCables.filter((row) => SPEC_LEVELS.every((level) => levelValue(row, level) === selection[level]));
+}
+
+/**
+ * Sets one level. Levels after it are kept while they still exist, filled in
+ * when only one value is left, and cleared from the first one that needs a choice.
+ * Null when the value is not offered.
+ */
+export function chooseCableLevel(selection: CableSelection, level: CableLevel, value: string): CableSelection | null {
+  if (!cableLevelChoices(selection, level).some((choice) => choice.value === value)) return null;
+  const next: CableSelection = {};
+  let after = false;
+  for (const item of SPEC_LEVELS) {
+    if (item === level) {
+      next[item] = value;
+      after = true;
+    } else if (!after) next[item] = selection[item];
+    else {
+      const choices = cableLevelChoices(next, item);
+      const kept = choices.find((choice) => choice.value === selection[item]) ?? (choices.length === 1 ? choices[0] : undefined);
+      if (!kept) break;
+      next[item] = kept.value;
+    }
+  }
+  return next;
+}
+
+export function cableSelectionOf(row: CableRow | undefined): CableSelection {
   if (!row) return {};
-  const selection: Record<string, string> = {};
+  const selection: CableSelection = {};
   for (const level of SPEC_LEVELS) selection[level] = levelValue(row, level);
   return selection;
-}
-
-export function resolveCableRow(
-  rows: readonly CableRow[],
-  selection: Record<string, string>,
-  checkedIds: ReadonlySet<string>,
-): { ok: true; id: string } | { ok: false; message: string } {
-  const view = pickRows(rows, selection, checkedIds);
-  if (view.resolvedId) return { ok: true, id: view.resolvedId };
-  if (view.matchCount === 0) return { ok: false, message: "No cable matches those picker values." };
-  return { ok: false, message: "Choose the remaining cable levels until one library row remains." };
 }
 
 export function normalizeSize(text: string | null | undefined): string | null {

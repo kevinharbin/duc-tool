@@ -6,20 +6,21 @@
  */
 
 import type { CommandRequest } from "../../commands/dispatch.ts";
-import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
+import { builtinCables } from "../../library/builtin.ts";
 import { findRow } from "../../library/picker.ts";
 import { isRaw, type Raw } from "../../schema/layout.ts";
 import { shown } from "../edit-types.ts";
 import type { Selection } from "../model.ts";
 import {
   cableLevelChoices,
+  cableRowsFor,
   cableSelectionOf,
+  chooseCableLevel,
   conduitTypeParts,
   ENTERED_SIZE,
   materialChoices,
   normalizeMaterial,
   normalizeSize,
-  resolveCableRow,
   resolveConduitType,
   sizeChoices,
   type Choice,
@@ -85,10 +86,10 @@ export function rangeOf(selection: SheetSelection, rows: SheetRow[], columns: Sh
   };
 }
 
-export function drawingSelectionFromSheet(kind: TableKind, rowIds: string[]): Selection | null {
+export function drawingSelectionFromSheet(kind: TableKind, rowIds: string[], activeId?: string): Selection | null {
   if (rowIds.length === 0) return null;
   const drawingKind = kind === "circuits" || kind === "cables" ? "circuit" : "conduit";
-  return { kind: drawingKind, id: rowIds[rowIds.length - 1]!, ids: rowIds };
+  return { kind: drawingKind, id: activeId ?? rowIds[rowIds.length - 1]!, ids: rowIds };
 }
 
 export function sheetRowsFromDrawing(kind: TableKind, selection: Selection | null, rows: SheetRow[], circuits: Raw[]): string[] {
@@ -127,20 +128,38 @@ export function choicesFor(column: SheetColumn, row: SheetRow, ctx: SheetContext
       { value: "none", label: "None" },
     ];
   }
-  if (column.select === "libraryId") {
-    return withCurrent(builtinCables.map((item) => ({ value: item.id, label: item.id })), row.values.libraryId);
+  if (!column.select) return [];
+  const selection = cableSelectionOfRow(row);
+  const choices = column.select === "libraryId"
+    ? cableRowsFor(selection).map((item) => ({ value: item.id, label: item.id }))
+    : cableLevelChoices(selection, CABLE_LEVEL[column.select]!);
+  return withCurrent(choices, row.values[column.id]);
+}
+
+/** The picker levels a cable row shows, up to the first one that is not chosen. */
+function cableSelectionOfRow(row: SheetRow): ReturnType<typeof cableSelectionOf> {
+  const selection: ReturnType<typeof cableSelectionOf> = {};
+  for (const [columnId, level] of Object.entries(CABLE_LEVEL)) {
+    if (!row.values[columnId]) break;
+    selection[level] = row.values[columnId];
   }
-  const level = column.select ? CABLE_LEVEL[column.select] : undefined;
-  if (!level) return [];
-  const circuit = circuitOf(ctx.circuits, row.id);
-  const current = cableSelectionOf(findRow(builtinCables, shown(isRaw(circuit?.cable) ? circuit.cable.libraryId : "")));
-  const selection = { ...current };
-  if (row.values.family) selection.family = row.values.family;
-  if (row.values.voltageLevel) selection.voltageLevel = row.values.voltageLevel;
-  if (row.values.cableMaterial) selection.material = row.values.cableMaterial;
-  if (row.values.configuration) selection.configuration = row.values.configuration;
-  if (row.values.cableSize) selection.size = row.values.cableSize;
-  return withCurrent(cableLevelChoices(builtinCables, selection, level, checkedCableIds), row.values[column.id]);
+  return selection;
+}
+
+/**
+ * The cable cells after one dropdown choice. The library id is blank until one
+ * row is left, so nothing is written before the choice is complete.
+ */
+export function cableDraft(row: SheetRow, columnId: string, value: string): Record<string, string> | null {
+  if (columnId === "libraryId") return { ...draftOf(cableSelectionOfRow(row)), libraryId: value };
+  const next = chooseCableLevel(cableSelectionOfRow(row), CABLE_LEVEL[columnId]!, value);
+  if (!next) return null;
+  const rows = cableRowsFor(next);
+  return { ...draftOf(next), libraryId: rows.length === 1 ? rows[0]!.id : "" };
+}
+
+function draftOf(selection: ReturnType<typeof cableSelectionOf>): Record<string, string> {
+  return Object.fromEntries(Object.entries(CABLE_LEVEL).map(([columnId, level]) => [columnId, selection[level] ?? ""]));
 }
 
 function withCurrent(choices: Choice[], current: string | undefined): Choice[] {
@@ -163,13 +182,20 @@ export function planPaste(
   ctx: SheetContext,
   dryRun: DryRun,
 ): { ok: true; commands: CommandRequest[] } | { ok: false; errors: CellError[] } {
-  const grid = parseTsv(text);
+  let grid = parseTsv(text);
   if (grid.length === 0) return { ok: false, errors: [{ rowId: "", columnId: "", message: "The clipboard has no cells to paste." }] };
   if (!selection.active) return { ok: false, errors: [{ rowId: "", columnId: "", message: "Select a cell before pasting." }] };
   const rowIds = rows.map((row) => row.id);
   const columnIds = columns.map((column) => column.id);
-  const startRow = rowIds.indexOf(selection.active.rowId);
-  const startCol = columnIds.indexOf(selection.active.columnId);
+  // A paste starts at the top left of the selection, wherever the last click was.
+  const range = rangeOf(selection, rows, columns);
+  const startRow = rowIds.indexOf(range.rowIds[0] ?? selection.active.rowId);
+  const startCol = columnIds.indexOf(range.columnIds[0] ?? selection.active.columnId);
+  // One copied cell fills the whole selection.
+  if (grid.length === 1 && grid[0]!.length === 1) {
+    const [value] = grid[0]!;
+    grid = range.rowIds.map(() => range.columnIds.map(() => value!));
+  }
   if (startRow < 0 || startCol < 0) return { ok: false, errors: [{ rowId: selection.active.rowId, columnId: selection.active.columnId, message: "The active cell is not in this table." }] };
   const errors: CellError[] = [];
   const byRow = new Map<string, Record<string, string>>();
@@ -177,7 +203,7 @@ export function planPaste(
     const line = grid[r]!;
     const row = rows[startRow + r];
     if (!row) {
-      errors.push({ rowId: "", columnId: "", message: `The paste has ${grid.length} rows and only ${rows.length - startRow} rows remain from the active cell.` });
+      errors.push({ rowId: "", columnId: "", message: `The paste has ${grid.length} rows and only ${rows.length - startRow} rows remain from the first selected cell.` });
       break;
     }
     for (let c = 0; c < line.length; c++) {
@@ -190,6 +216,7 @@ export function planPaste(
         errors.push({ rowId: row.id, columnId: column.id, message: `${column.header} cannot be edited.` });
         continue;
       }
+      if (unchanged(row, column.id, line[c]!)) continue;
       const writes = byRow.get(row.id) ?? {};
       writes[column.id] = line[c]!;
       byRow.set(row.id, writes);
@@ -227,9 +254,10 @@ export function planFillDown(
         errors.push({ rowId, columnId, message: `${column?.header ?? columnId} cannot be edited.` });
         continue;
       }
-      writes[columnId] = source.values[columnId] ?? "";
+      const value = source.values[columnId] ?? "";
+      if (!unchanged(rows.find((row) => row.id === rowId), columnId, value)) writes[columnId] = value;
     }
-    byRow.set(rowId, writes);
+    if (Object.keys(writes).length > 0) byRow.set(rowId, writes);
   }
   return finishPlan(kind, byRow, ctx, dryRun, errors);
 }
@@ -255,6 +283,11 @@ export function commitWrites(
   return finishPlan(kind, new Map([[rowId, writes]]), ctx, dryRun, []);
 }
 
+/** A cell that already shows this text is not written, so rounding on screen never reaches the file. */
+export function unchanged(row: SheetRow | undefined, columnId: string, text: string): boolean {
+  return row != null && (row.values[columnId] ?? "").trim() === text.trim();
+}
+
 function finishPlan(
   kind: TableKind,
   byRow: Map<string, Record<string, string>>,
@@ -276,7 +309,6 @@ function finishPlan(
     }
   }
   if (errors.length > 0) return { ok: false, errors };
-  if (commands.length === 0) return { ok: false, errors: [{ rowId: "", columnId: "", message: "Nothing to write." }] };
   return { ok: true, commands };
 }
 
@@ -346,28 +378,27 @@ function cableCommands(
   if (!circuit) return { ok: false, message: `Circuit ${rowId} is not in this bank.`, columnId: "id" };
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const shield = isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null;
-  let libraryId = writes.libraryId ?? shown(cable.libraryId);
-  const pickerTouched = ["family", "voltageLevel", "cableMaterial", "configuration", "cableSize"].some((key) => writes[key] != null);
-  if (pickerTouched && writes.libraryId == null) {
-    const current = cableSelectionOf(findRow(builtinCables, shown(cable.libraryId)));
-    const selection = { ...current };
-    if (writes.family != null) selection.family = writes.family;
-    if (writes.voltageLevel != null) selection.voltageLevel = writes.voltageLevel;
-    if (writes.cableMaterial != null) selection.material = writes.cableMaterial;
-    if (writes.configuration != null) selection.configuration = writes.configuration;
-    if (writes.cableSize != null) selection.size = writes.cableSize;
-    const resolved = resolveCableRow(builtinCables, selection, checkedCableIds);
-    if (!resolved.ok) return { ok: false, message: resolved.message, columnId: Object.keys(writes).find((key) => CABLE_LEVEL[key]) ?? "libraryId" };
-    libraryId = resolved.id;
+  const current = shown(cable.libraryId);
+  let libraryId = writes.libraryId ?? current;
+  const touched = Object.keys(CABLE_LEVEL).filter((key) => writes[key] != null);
+  if (touched.length > 0 && writes.libraryId == null) {
+    let selection = cableSelectionOf(findRow(builtinCables, current));
+    for (const key of touched) {
+      const next = chooseCableLevel(selection, CABLE_LEVEL[key]!, writes[key]!);
+      if (!next) return { ok: false, message: `The library has no such cable with '${writes[key]}'.`, columnId: key };
+      selection = next;
+    }
+    const found = cableRowsFor(selection);
+    if (found.length !== 1) return { ok: false, message: found.length === 0 ? "Choose the remaining cable levels." : `${found.length} library rows fit. Give the library id.`, columnId: touched[0]! };
+    libraryId = found[0]!.id;
   }
-  if (!libraryId) return { ok: false, message: "Choose a cable down to one library row.", columnId: "libraryId" };
-  if (!findRow(builtinCables, libraryId)) return { ok: false, message: `There is no built-in cable '${libraryId}'.`, columnId: "libraryId" };
-  const cableRow = {
-    id: libraryId,
-    insulationRho: writes.insulationRho ?? shown(cable.insulationRho),
-    jacketRho: writes.jacketRho ?? shown(cable.jacketRho),
-    shieldRdc20: writes.shieldRdc20 ?? shown(shield?.rdc20),
-  };
+  const given = Object.fromEntries(["insulationRho", "jacketRho", "shieldRdc20"].filter((key) => writes[key] != null).map((key) => [key, writes[key]]));
+  // The same cable keeps its own values. Loading the row again would reset them.
+  if (libraryId === current && writes.libraryId !== "") {
+    return { ok: true, commands: Object.keys(given).length === 0 ? [] : [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableValues: given }] };
+  }
+  if (!findRow(builtinCables, libraryId)) return { ok: false, message: libraryId ? `There is no built-in cable '${libraryId}'.` : "Choose a cable down to one library row.", columnId: "libraryId" };
+  const cableRow = { id: libraryId, insulationRho: shown(cable.insulationRho), jacketRho: shown(cable.jacketRho), shieldRdc20: shown(shield?.rdc20), ...given };
   return { ok: true, commands: [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableRow }] };
 }
 
