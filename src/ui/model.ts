@@ -2,7 +2,7 @@
 /**
  * Editor shell view model. Core spec section 9.
  * Drawing and results are derived from a normalised bank and calc.run.
- * Rebar is not drawn here and is not an input to the result.
+ * Rebar is drawn on the Reinforced view and is not an input to the result.
  */
 
 import type { BankSolveReport } from "../engine/report.ts";
