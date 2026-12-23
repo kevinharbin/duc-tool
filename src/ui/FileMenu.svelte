@@ -17,6 +17,9 @@
     onsaveas: () => void;
     onrevert: () => void;
     onautosaves: () => void;
+    /** Prints the report of the open bank. */
+    onreport: () => void;
+    hasBank: boolean;
   }
   let p: Props = $props();
   let menu = $state<HTMLDetailsElement | null>(null);
@@ -50,6 +53,7 @@
     <button type="button" disabled={!p.hasProject} onclick={() => pick(p.onsaveas)}>{p.savesInPlace ? "Save As…" : "Download copy"}</button>
     <button type="button" disabled={!p.canRevert || !p.unsaved} onclick={() => pick(p.onrevert)}>Revert</button>
     <button type="button" onclick={() => pick(p.onautosaves)}>Restore autosave…</button>
+    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(p.onreport)}>Export report (this bank)…</button>
     <p class="heading">Open recent</p>
     {#if p.recent.length === 0}
       <p class="none">No recent files.</p>

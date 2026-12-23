@@ -184,6 +184,7 @@ export const HELP = {
   resultTemperature: "Temperature of the hottest conductor in the circuit.",
   emergencyAmpacity: "The current allowed for short emergencies, at the cable's higher emergency temperature. n/a means the cable has no emergency limit.",
   emergencyTemperature: "Conductor temperature at the emergency ampacity.",
+  reportPositions: "Prints the intermediate values for every conduit a circuit is in. Without this the report gives only each circuit's hottest position.",
   heatMap: "Colours each conduit by its hottest conductor, from the soil temperature up to the highest limit in the bank.",
   emergencyLimitCheck: "The cable's emergency temperature limit, and whether the temperature at the entered load is within it.",
   ratingPicker: "Normal is for all the time. Emergency is for short periods, at the cable's higher limit.",

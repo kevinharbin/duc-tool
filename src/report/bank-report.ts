@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * The printed report of one bank, as one HTML document. Core spec section 10.
+ * The browser prints it to PDF. It names no other bank, holds no change
+ * history and no spacer data, and cites standards by [N#] only.
+ */
+
+import { bankSvg, showLength } from "../drawing/bank-svg.ts";
+import type { BankSolveReport, CircuitReport } from "../engine/report.ts";
+import type { Issue, NormalizedBank, NormalizedCircuit } from "../engine/types.ts";
+import { IN_PER_M } from "../engine/units.ts";
+import type { DuctCheck } from "../library/duct-checks.ts";
+import { ABOUT } from "../library/help.ts";
+import { rowLabel, sourceTag } from "../library/picker.ts";
+import type { ConduitType } from "../library/conduits.ts";
+import type { CableRow } from "../library/types.ts";
+import { ductLabel, heatColour, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
+import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
+import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
+import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
+import { diffusivityMm2PerS } from "../schema/soil.ts";
+import { isSplit, placesText, setCountOf } from "../schema/split.ts";
+import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
+import { overrideLines, type StandardsOverride } from "../standards/values.ts";
+import { REPORT_STYLE } from "./print-style.ts";
+
+export interface BankReportInput {
+  project: ProjectHeader;
+  bank: NormalizedBank;
+  /** The bank as it stands in the file. */
+  raw: Raw;
+  /** Where the bank is in the file, such as banks[0]. */
+  path: string;
+  layout: BankLayout;
+  /** Null for a bank that is not calculated, which is an IEC-style one. */
+  run: { result: BankSolveReport; summary: ResultsSummary; warnings: Issue[]; inputHash: string } | null;
+  /** The bank solved at its entered loads, by circuit. Null when it was not. */
+  atLoad: BankSolveReport | null;
+  /** Why there is no temperature at the entered loads. */
+  atLoadNote: string | null;
+  checks: DuctCheck[];
+  provenance: ProvenanceEntry[];
+  unvalidatedPaths: string[];
+  ownCables: { row: CableRow; approved: boolean }[];
+  /** The built-in cable library, or null where it is not loaded, as in the headless solver. */
+  library: { row(id: string): CableRow | undefined; checked: ReadonlySet<string> } | null;
+  conduitTypes: readonly ConduitType[];
+  override: StandardsOverride | null;
+  hasReinforced: boolean;
+  /** ISO time of the report. */
+  at: string;
+  allPositions: boolean;
+}
+
+const EXAMPLE = '<span class="example">EXAMPLE DATA</span>';
+const IEC_LABEL = "IEC-style, unverified";
+const DASH = "—";
+/** A table with no more rows than this is kept on one page. */
+const KEEP_ROWS = 20;
+
+export function esc(value: unknown): string {
+  return String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+const one = (value: number | null | undefined) => (value == null || !Number.isFinite(value) ? DASH : value.toFixed(1));
+const neat = (value: number, digits = 6) => String(Number(value.toPrecision(digits)));
+const text = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value).trim() : "");
+
+/** Cells are HTML already. `head` is plain text. */
+function table(caption: string, head: string[], rows: string[][], attribute = ""): string {
+  // A short table is kept on one page. A long one repeats its head.
+  return `<table class="data${rows.length <= KEEP_ROWS ? " keep" : ""}"${attribute}>${caption ? `<caption>${caption}</caption>` : ""}<thead><tr>${head.map((item) => `<th>${esc(item)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+const list = (items: string[]) => `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
+
+/** "250 kcmil", "#4", "2/0". */
+function sizeText(value: unknown): string {
+  const size = text(value).replace(/\s*AWG$/i, "");
+  if (/^#?\d{1,2}$/.test(size)) return `#${size.replace("#", "")}`;
+  return /^\d{3,4}$/.test(size) ? `${size} kcmil` : size;
+}
+
+function groundText(ground: Raw): string {
+  const bare = ground.bare === true || ground.insulated === false ? " (bare)" : ground.insulated === true || ground.bare === false ? " (ins.)" : "";
+  return `${text(ground.count) || 1} × ${[sizeText(ground.size), text(ground.material), "EGC"].filter(Boolean).join(" ")}${bare}`;
+}
+
+export function reportDate(at: string): string {
+  return at.slice(0, 10);
+}
+
+export function bankReport(input: BankReportInput): { title: string; html: string } {
+  const { project, bank, raw, layout, run, summary: shown } = { ...input, summary: input.run?.summary ?? null };
+  const units = project.units;
+  const us = units === "us";
+  const iec = bank.method === "iec-style";
+  const lengthUnit = us ? "in" : "mm";
+  const length = (metres: number) => `${showLength(metres * IN_PER_M, units)} ${lengthUnit}`;
+  const rho = (value: number) => (us ? `${neat(value * 100)} °C·cm/W` : `${neat(value)} K·m/W`);
+  const caption = iec ? `${IEC_LABEL} · no calculation is run` : `Basic · ${shown!.caption}`;
+  const example = shown ? shown.exampleData : input.unvalidatedPaths.length > 0;
+  const mark = example ? ` ${EXAMPLE}` : "";
+  const circuits = rawList(raw.circuits);
+  const conduits = rawList(raw.conduits);
+  const normalOf = new Map(bank.circuits.map((circuit) => [circuit.id, circuit]));
+  const basic = shown?.variants.find((item) => item.variant === "basic") ?? null;
+  const rating = basic?.normal ?? null;
+
+  const tagAt = (path: string) => input.provenance.find((entry) => entry.path === path)?.tag;
+  /** The first of the names a field may have in the file. */
+  const fieldPath = (holder: Raw, at: string, ...names: string[]) => `${at}.${names.find((name) => holder[name] != null) ?? names[0]}`;
+  const sourceOf = (path: string, note = "") => [sourceText(tagAt(path)), note].filter(Boolean).map(esc).join(", ");
+  const flagged = (path: string) => (input.unvalidatedPaths.includes(path) ? ` ${EXAMPLE}` : "");
+
+  // ---- cables
+  const checked = input.library?.checked ?? new Set<string>();
+  const cableOf = (circuit: Raw) => {
+    const cable = isRaw(circuit.cable) ? circuit.cable : {};
+    const id = text(cable.libraryId);
+    const own = input.ownCables.find((item) => item.row.id === id);
+    const row = id ? input.library?.row(id) ?? own?.row : undefined;
+    return { cable, id, own, row };
+  };
+  const cableText = (circuit: Raw) => {
+    const { cable, row } = cableOf(circuit);
+    const size = sizeText(row?.cond_size) || (cable.sizeKcmil != null ? `${text(cable.sizeKcmil)} kcmil` : "");
+    const build = row?.cores != null ? `${row.cores}/C` : circuit.construction === "3/C" ? "3/C" : "1/C";
+    return [`${size} ${row?.cond_material ?? text(cable.material)}`.trim(), build, row?.ins_material, row?.voltage_rating].filter(Boolean).join(", ");
+  };
+  const conduitsText = (circuit: Raw) => (isSplit(circuit) ? placesText(circuit).replace(/ · /g, "; ") : text(circuit.conduitId) || placesText(circuit));
+
+  // ---- 1. Case basis and inputs
+  const soil = (names: string[], note: unknown) => {
+    const path = fieldPath(raw, input.path, ...names);
+    return { source: sourceOf(path, text(note)), flag: flagged(path) };
+  };
+  const ambient = soil(["ambientEarthC", "ambientC"], raw.ambientSource);
+  const earth = soil(["earthRho", "earthRhoKmPerW"], raw.earthRhoSource);
+  const concrete = soil(["concreteRho", "concreteRhoKmPerW"], raw.concreteRhoSource);
+  const geometry = run?.result.normal?.geometry;
+  const inputs: string[][] = [
+    ["Ambient earth temperature", `${neat(bank.ambientEarthC)} °C${ambient.flag}`, ambient.source],
+    ["Earth thermal resistivity ρ", rho(bank.earthRhoKmPerW) + earth.flag, earth.source],
+    ...(bank.envelope ? [
+      ["Concrete thermal resistivity ρ", rho(bank.concreteRhoKmPerW) + concrete.flag, concrete.source],
+      ["Depth to top of concrete", length(bank.envelope.topDepthM), sourceOf(`${input.path}.envelope.topDepth`)],
+      ["Concrete envelope, width × height", `${length(bank.envelope.widthM)} × ${length(bank.envelope.heightM)}`, sourceOf(`${input.path}.envelope.width`)],
+    ] : []),
+    ["Frequency", `${neat(bank.frequencyHz)} Hz`, sourceOf(`${input.path}.frequencyHz`)],
+    ...(geometry ? [
+      ["Soil thermal diffusivity", `${us ? `${neat(geometry.diffusivityIn2PerHour, 4)} in²/h` : `${neat(diffusivityMm2PerS(geometry.diffusivityIn2PerHour), 4)} mm²/s`}${flagged(`${input.path}.diffusivity.alphaIn2PerHour`)}`, geometry.diffusivityMode === "from-rho" ? "worked out from the earth ρ" : "constant"],
+      ["Fictitious diameter Dx", length(geometry.fictitiousDiameterM), "worked out from the diffusivity"],
+    ] : []),
+  ];
+  const circuitInputs = bank.circuits.map((circuit) => {
+    const index = circuits.findIndex((item) => text(item.id) === circuit.id);
+    const item = circuits[index] ?? {};
+    const phase = bank.conductors.find((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase");
+    const path = `${input.path}.circuits[${index}]`;
+    const mu = circuit.lossFactor ?? 0.3 * circuit.loadFactor + 0.7 * circuit.loadFactor ** 2;
+    return [
+      esc(circuit.id), `${neat(circuit.loadFactor * 100, 4)}%`, `${neat(mu, 4)}${circuit.lossFactor != null ? " (entered)" : ""}`,
+      phase ? `${neat(phase.tempNormalC)} °C` : DASH,
+      phase?.tempEmergC != null ? `${neat(phase.tempEmergC)} °C` : "n/a",
+      esc(emergencySource(phase?.tempEmergC != null, phase?.tempEmergSource ?? null, cableOf(item).row)),
+      phase ? `${rho(phase.insulationRhoKmPerW)}${flagged(`${path}.cable.insulationRho`)}<br>${phase.jacketOuterDiameterM > phase.jacketInnerDiameterM ? `${rho(phase.jacketRhoKmPerW)}${flagged(`${path}.cable.jacketRho`)}` : "no jacket"}` : DASH,
+    ];
+  });
+  const basis: string[][] = [
+    ["Duct bank", esc(layout.name)],
+    ["Method", iec ? IEC_LABEL : esc(bank.method === "neher-mcgrath" ? "Neher-McGrath, steady state [N1]" : bank.method)],
+    ...(shown && !iec ? [["Solve mode", esc(modeText(shown))]] : []),
+    ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)"],
+    ...(input.hasReinforced ? [["Reinforced variant", "This bank has a Reinforced (road crossing) variant. Its results are not in this report."]] : []),
+  ];
+  const sections: string[] = [];
+  /** A heading stays with the first part, unless that is a long table or list. */
+  const section = (title: string, ...given: string[]) => {
+    const [first = "", ...rest] = given.filter(Boolean);
+    const heading = `<h2>${sections.length + 1}. ${esc(title)}</h2>`;
+    const short = (first.match(/<tr>/g) ?? []).length <= KEEP_ROWS + 1 && (first.match(/<li>/g) ?? []).length <= 8;
+    sections.push((short ? `<div class="keep">${heading}${first}</div>` : heading + first) + rest.join(""));
+  };
+  section("Case basis and inputs",
+    `<table class="head"><tbody>${basis.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join("")}</tbody></table>`,
+    iec ? `<p class="notice">${IEC_LABEL}. No calculation is run for this method, so this report has no results. Neher-McGrath is the validated reference.</p>` : "",
+    table("Inputs", ["Input", "Value", "Source"], inputs),
+    table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs));
+
+  // ---- 2. Summary
+  if (run && rating) section("Summary", summaryTable(input, bank, circuits, rating, caption + mark, cableText, conduitsText));
+
+  // ---- 3. Warnings
+  const warnings = run?.warnings.map((issue) => issue.message) ?? [];
+  const generic = [...new Set(circuits.flatMap((circuit) => {
+    const { row } = cableOf(circuit);
+    return row && rowLabel(row, checked) === "Generic" ? [`Circuit ${text(circuit.id)} uses a generic cable row, not a cited vendor product.`] : [];
+  }))];
+  const hot = (input.atLoad?.normal?.final ? input.atLoad.normal.circuits : []).filter((circuit) => circuit.overLimit)
+    .map((circuit) => `At the entered loads circuit ${circuit.id} reaches ${one(circuit.temperatureC)} °C, over its ${one(circuit.limitC)} °C limit.`);
+  const notes = [...hot, ...warnings, ...generic];
+  const flags = shown?.exampleFlags ?? [];
+  if (notes.length > 0 || flags.length > 0) section("Warnings",
+    notes.length > 0 ? list(notes) : "",
+    flags.length > 0 ? `<p>${EXAMPLE} Values with no published check in this build:</p>${list(groupFlags(flags))}` : "");
+
+  // ---- Shielded circuits
+  if (rating && rating.shields.length > 0) {
+    const scale = us ? 1 : 1 / 0.3048;
+    section("Shielded circuits, B.8 check [N22] [N24]", table(caption + mark,
+      ["Circuit", "Bonding", `Xm (${us ? "µΩ/ft" : "µΩ/m"})`, "Ysc", "B.8 factor", "Full result (A per conductor)", "B.8 result (A per conductor)", "Standing voltage (V)", "Notes"],
+      rating.shields.map((row) => [
+        esc(row.circuitId), BONDING[row.bonding] ?? esc(row.bonding), `${(row.xmMicroOhmPerFt * scale).toFixed(2)}${row.approximate ? " approx." : ""}`, row.ysc.toFixed(4), row.factor.toFixed(4), one(row.currentA),
+        `${one(row.correctedCurrentA)}${row.fullLessConservativeThanB8 ? '<span class="tag over">more than 2% below the full result</span>' : ""}`, one(row.standingVoltageV), esc([row.geometry, row.note].filter(Boolean).join(". ")),
+      ])));
+  }
+
+  // ---- 4. Heat map
+  if (basic?.heatMap && rating) {
+    const scale = heatScale(rating, bank.ambientEarthC);
+    const over = rating.conduits.some((duct) => duct.overLimit);
+    const ducts = Object.fromEntries(rating.conduits.map((duct) => [duct.conduitId, { label: ductLabel(duct, true), fill: duct.temperatureC == null ? null : heatColour(duct.temperatureC, scale), over: duct.overLimit }]));
+    const map = bankSvg(layout, units, "", null, { ducts, title: "heat map", note: "Hottest conductor in each conduit, °C. Normal rating." });
+    if (map) section("Heat map", `<div class="figure"><p><strong>${esc(caption)}</strong>${mark} · hottest conductor in each conduit, normal rating</p>${map.svg}<div class="legend">${legend(scale)}</div>${over ? `<p class="foot">${OVER_MARK} and a heavy ring: over the limit of its hottest conductor.</p>` : ""}</div>`);
+  }
+
+  // ---- 5. Schedules
+  const sizeOf = (conduit: Raw, index: number) => {
+    const type = input.conduitTypes.find((item) => item.id === text(conduit.typeId));
+    const place = layout.conduits.find((item) => item.index === index);
+    return {
+      type,
+      place,
+      size: type ? `${type.tradeSize} in` : place ? `${length(place.innerDiameterM)} ID` : DASH,
+      material: type?.materialLabel ?? (conduit.metallic === false ? "Nonmetallic" : conduit.magnetic === false ? "Metallic, nonmagnetic" : "Metallic"),
+    };
+  };
+  const buried = bank.installation === "direct-buried-cable";
+  const groundsIn = (conduit: Raw) => rawList(conduit.grounds).map(groundText);
+  if (conduits.length > 0 && !buried) section("Conduit schedule", table(`Conduits${mark}`, ["ID", "Size", "Material", "Contents", "Fill [N11]", "Jam ratio [N12]", "Comment"], conduits.map((conduit, index) => {
+    const { place, size, material } = sizeOf(conduit, index);
+    const check = input.checks.find((item) => item.conduitId === text(conduit.id));
+    const contents = [...(place?.contents ?? []).map((item) => contentText(item)), ...groundsIn(conduit)];
+    return [
+      esc(conduit.id), esc(size), esc(material), esc(contents.join("; ")) || "Empty",
+      check && check.cableCount > 0 ? `${check.fillPercent.toFixed(1)}%${check.fillOver ? ` <span class="over">over ${check.fillLimitPercent}%</span>` : ""}` : DASH,
+      check?.jamRatio != null ? `<span${check.jamInBand ? ' class="over"' : ""}>${check.jamInBand ? "BAD" : "OK"} ${check.jamRatio.toFixed(2)}</span>` : "n/a",
+      comment(conduit.comment),
+    ];
+  })));
+  const resultHead = shown?.solveMode === "C" ? "Result (°C at load)" : "Result (A)";
+  if (circuits.length > 0) section("Circuit schedule",
+    table(iec ? `Circuits${mark}` : caption + mark, ["ID", "Conduit", "Cable", "Sets per phase", "Neutral", "Grounds", "Load (A)", ...(rating ? [resultHead] : []), "Comment"], circuits.map((circuit) => {
+      const id = text(circuit.id);
+      const sets = setCountOf(circuit);
+      const solved = run?.result.normal?.circuits.find((item) => item.id === id);
+      const load = normalOf.get(id)?.currentA;
+      const { row } = cableOf(circuit);
+      const grounds = rawList(circuit.grounds).map((ground) => `${groundText(ground)}${text(ground.conduitId) && isSplit(circuit) ? ` in ${text(ground.conduitId)}` : ""}`);
+      if (row?.cores === 3 && row.ground_size) grounds.push(`${sizeText(row.ground_size)} EGC (in cable)`);
+      return [
+        `${esc(id)}${isSplit(circuit) ? '<span class="tag">split</span>' : ""}`, esc(conduitsText(circuit)) || DASH, esc(cableText(circuit)), String(sets),
+        esc(neutralText(circuit, sets)), esc(grounds.join("; ")) || DASH, load == null ? DASH : one(load * sets),
+        ...(rating ? [one(shown?.solveMode === "C" ? solved?.temperatureC : solved?.currentA == null ? null : solved.currentA * sets)] : []), comment(circuit.comment),
+      ];
+    })),
+    `<p class="foot">Currents are totals for all parallel sets. Grounds carry 0 A.${circuits.some(isSplit) ? " All conduits of a split circuit are nonmetallic [N29]." : ""}</p>`);
+
+  // ---- 7. Intermediate values
+  if (rating) section("Intermediate values", ...positionTables(rating, units, input.allPositions, caption + mark));
+
+  // ---- 8. Data used
+  const cableRows = circuits.map((circuit, index) => {
+    const { cable, id, own, row } = cableOf(circuit);
+    const label = row ? (own ? null : rowLabel(row, checked)) : null;
+    const phase = bank.conductors.find((conductor) => conductor.circuitId === text(circuit.id) && conductor.kind === "phase");
+    const example = (row != null && (own ? !own.approved : label === "EXAMPLE DATA")) || (id !== "" && !row);
+    return [
+      esc(circuit.id), esc(cableText(circuit)), phase ? `${[phase.conductorDiameterM, phase.insulationOuterDiameterM, phase.jacketOuterDiameterM].map((item) => showLength(item * IN_PER_M, units)).join(" / ")} ${lengthUnit}` : DASH,
+      `${row ? esc(sourceTag(row, "vendor")) : id ? `library row ${esc(id)}` : esc(`entered dimensions (${sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))})`)}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
+      esc(text(cable.libraryId)) || DASH,
+    ];
+  });
+  const conduitRows = conduits.map((conduit, index) => {
+    const { type, place, size, material } = sizeOf(conduit, index);
+    const wall = bank.conduits.find((item) => item.id === text(conduit.id));
+    const wallPath = fieldPath(conduit, `${input.path}.conduits[${index}]`, "wallRho", "wallThermalResistivity");
+    return [
+      esc(conduit.id), esc(`${size} ${material}`), place ? `${length(place.innerDiameterM)} / ${length(place.outerDiameterM)}` : DASH, place ? `${length(place.xM)}, ${length(place.yM)}` : DASH,
+      wall && !wall.metallic ? `${rho(wall.wallRhoKmPerW)}${flagged(wallPath)}` : DASH, type ? "library" : sourceOf(`${input.path}.conduits[${index}].innerDiameter`),
+    ];
+  });
+  section("Cable and conduit data used",
+    circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
+    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", "Centre x, y from the top left of the concrete", "Wall ρ", "Source"], conduitRows) : "");
+
+  // ---- end matter
+  const everything = sections.join("");
+  const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
+  section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
+  section("Assumptions and limitations", list([
+    ...(iec ? [] : ["Steady state, with daily load variation by the load-factor method."]),
+    `One soil thermal resistivity for the whole site${bank.envelope ? ", plus the concrete envelope" : ""}.`,
+    ...(circuits.some(isSplit) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
+    ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets share the current equally."] : []),
+    "Voltage drop and charging current are not included.",
+    "Grounds carry 0 A. A neutral makes heat only when it is set as current-carrying.",
+    "Data marked Generic or EXAMPLE DATA has no cited source. The inputs and the thermal resistivities are the user's responsibility.",
+    ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
+  ]));
+  section("Record", `<table class="head"><tbody>${[
+    ["Code edition", project.codeEdition],
+    ["Standards data", `${STANDARDS_MODULE} ${STANDARDS_MODULE_VERSION}${input.override ? `, replaced in part by ${input.override.name} (${input.override.source}): ${overrideLines(input.override).join("; ") || "values equal the built-in ones"}` : ""}`],
+    ...(run ? [["Input hash", run.inputHash]] : []),
+    ["File schema", String(SCHEMA_VERSION)],
+    ["Licence", ABOUT.licence],
+  ].map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table><p>${esc(ABOUT.disclaimer)}</p>`);
+
+  // ---- front page
+  const date = reportDate(input.at);
+  const drawing = bankSvg(layout, units, project.name);
+  const flagLine = [
+    ...(iec ? [IEC_LABEL] : []),
+    ...(example ? ["EXAMPLE DATA: a value used here has no cited source"] : []),
+    ...(notes.length > 0 ? [`${notes.length} ${notes.length === 1 ? "warning" : "warnings"}`] : []),
+    ...(input.override ? ["Replaced standards values in use"] : []),
+  ].join(" · ") || "None";
+  const front = `<div class="front"><h1>${esc(layout.name)} ${iec ? "duct bank" : "ampacity"} report</h1>
+<table class="head"><tbody>${[
+    ["Project", [project.number, project.name].filter((item) => item.trim()).join(" · ")],
+    ["Engineer", project.engineer],
+    ["Method", iec ? IEC_LABEL : shown!.caption],
+    ["App version", `${ABOUT.name} ${ABOUT.appVersion}`],
+    ["Report date", date],
+    ["Flags", flagLine],
+  ].filter(([, value]) => value!.trim()).map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>
+<div class="figure">${drawing?.svg ?? ""}</div>
+<p class="signoff">Reviewed by: <span class="line"></span>Date: <span class="line short"></span></p></div>`;
+  const running = `<div class="running">${project.number.trim() ? `<span>${esc(project.number)}</span>` : ""}<span>${esc(project.name)}</span><span><strong>${esc(layout.name)}</strong>${iec ? ` · ${IEC_LABEL}` : ""}</span><span class="when">${date}</span></div>`;
+  const title = [project.number.trim(), layout.name, "report", date].filter(Boolean).join(" ");
+  const body = `<div class="duc-report"><table class="duc-sheet"><thead><tr><td>${running}</td></tr></thead><tbody><tr><td>${front}</td></tr>${sections.map((item) => `<tr><td>${item}</td></tr>`).join("")}</tbody></table></div>`;
+  return { title, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_STYLE}</style></head><body>${body}</body></html>\n` };
+}
+
+const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
+const comment = (value: unknown) => (text(value) ? `<span class="comment">${esc(value)}</span>` : DASH);
+const contentText = (item: string) => item.replace(/^(.*) \((.*)\)$/, "$1: phase $2, split");
+const modeText = (summary: ResultsSummary) => summary.caption.split(" · ").slice(1).join(" · ").replace(/^mode/, "Mode");
+
+function sourceText(tag: ProvenanceTag | undefined): string {
+  if (tag === "user" || tag == null) return "user entry";
+  return tag === "library" ? "library" : tag === "import" ? "imported" : tag === "default" ? "default" : tag;
+}
+
+function emergencySource(has: boolean, source: string | null, row: CableRow | undefined): string {
+  if (!has) return "no emergency rating";
+  if (source === "default-standard") return "default standard (ICEA S-95-658 / NEMA WC 70)";
+  if (source === "datasheet") return `datasheet${row ? ` (${[row.vendor, row.product_line, row.spec_number].filter(Boolean).join(", ")})` : ""}`;
+  return "user entry";
+}
+
+function neutralText(circuit: Raw, sets: number): string {
+  const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
+  if (!neutral) return DASH;
+  const fraction = text(neutral.currentFraction);
+  return `${sets} × ${[sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${neutral.currentCarrying === true ? `current-carrying${fraction ? ` at ${fraction} of phase current` : ""}` : "0 A"}`;
+}
+
+/** The same flag on many conductors is one line. */
+function groupFlags(flags: ResultsSummary["exampleFlags"]): string[] {
+  const groups = new Map<string, string[]>();
+  for (const { quantity, where, reason } of flags) {
+    const key = `${quantity}. ${reason}`;
+    groups.set(key, [...(groups.get(key) ?? []), where]);
+  }
+  return [...groups].map(([what, where]) => `${what} At: ${where.join(", ")}.`);
+}
+
+function summaryTable(input: BankReportInput, bank: NormalizedBank, circuits: Raw[], rating: RatingSummary, caption: string, cableText: (circuit: Raw) => string, conduitsText: (circuit: Raw) => string): string {
+  const { result } = input.run!;
+  const mode = result.solveMode;
+  const normal = new Map(result.normal!.circuits.map((item) => [item.id, item]));
+  const emergency = new Map((result.emergency?.circuits ?? []).map((item) => [item.id, item]));
+  const settled = result.emergency?.final === true;
+  const atLoad = new Map((input.atLoad?.normal?.final ? input.atLoad.normal.circuits : []).map((item) => [item.id, item]));
+  const applies = (id: string) => emergency.get(id)?.emergencyNotApplicable === false;
+  const anyEmergency = bank.circuits.some((circuit) => applies(circuit.id));
+  const head = [
+    "Circuit ID", "Conduit(s)", "Cable", "Sets per phase", "Load (A) and LF",
+    mode === "A" ? "Uniform ampacity (A)" : mode === "C" ? "Temperature at load (°C)" : "Ampacity, Basic (A)",
+    mode === "A" ? "Max conductor temp at load (°C)" : mode === "C" ? "Temperature limit (°C)" : "Max conductor temp, Basic (°C)",
+    ...(anyEmergency ? [mode === "A" ? "Uniform emergency ampacity (A)" : mode === "C" ? "Emergency limit (°C)" : "Emergency rating (A)"] : []),
+    "Limiting position",
+  ];
+  const over = (value: CircuitReport | undefined) => (value?.overLimit ? `<span class="tag over">over its ${one(value.limitC)} limit</span>` : "");
+  const rows = bank.circuits.map((circuit) => {
+    const raw = circuits.find((item) => text(item.id) === circuit.id) ?? {};
+    const sets = setCountOf(raw);
+    const solved = normal.get(circuit.id);
+    const total = (value: number | null | undefined) => (value == null ? DASH : one(value * sets));
+    const tags = [
+      ...(isSplit(raw) ? ["split-phase"] : []),
+      ...(mode === "D" ? [circuit.role === "solve-for" ? "solve-for" : circuit.role === "fixed-current" ? "fixed load" : "fixed temp"] : circuit.role === "fixed-current" && mode !== "C" ? ["fixed load"] : circuit.role === "fixed-temperature" && mode !== "C" ? ["fixed temp"] : []),
+    ];
+    const fixed = circuit.role === "fixed-current" && mode !== "C";
+    const position = rating.positions.find((item) => item.circuitId === circuit.id && item.hottest);
+    const emerg = emergency.get(circuit.id);
+    const limit = atLoad.get(circuit.id);
+    return [
+      `${esc(circuit.id)}${tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}`,
+      esc(conduitsText(raw)) || DASH, esc(cableText(raw)), String(sets),
+      `${total(circuit.currentA)}${fixed ? " (fixed)" : ""}<span class="tag">LF ${neat(circuit.loadFactor * 100, 4)}%</span>`,
+      mode === "C" ? `${one(solved?.temperatureC)}${over(solved)}` : fixed ? `${DASH} (fixed load)` : `${total(solved?.currentA)}${circuit.role === "fixed-temperature" ? " (fixed temp)" : ""}`,
+      mode === "C" ? one(solved?.limitC) : `${one(limit?.temperatureC)}${over(limit)}`,
+      ...(anyEmergency ? [!applies(circuit.id) ? "n/a" : !settled ? DASH : mode === "C" ? `${one(emerg?.limitC)}, ${(solved?.temperatureC ?? 0) > (emerg?.limitC ?? Infinity) + 1e-6 ? '<span class="over">over</span>' : "within"}` : fixed ? `${DASH} (fixed load)` : total(emerg?.currentA)] : []),
+      position ? `Conduit ${esc(position.conduitId)}${position.conductor.phase ? `, phase ${esc(position.conductor.phase)}` : ""}` : DASH,
+    ];
+  });
+  const lead = [...rating.positions].filter((item) => item.hottest).sort((a, b) => margin(a.conductor) - margin(b.conductor))[0];
+  const feet = [
+    lead ? `Limiting position of the bank: conduit ${lead.conduitId}, circuit ${lead.circuitId}, at ${one(lead.conductor.temperatureC)} °C${lead.conductor.limitC == null ? "" : ` against its ${one(lead.conductor.limitC)} °C limit`}.` : "",
+    mode === "C" ? "" : input.atLoadNote ?? "Max conductor temperature is at the entered loads, with every circuit loaded together.",
+    bank.circuits.some((circuit) => setCountOf(circuits.find((item) => text(item.id) === circuit.id) ?? {}) > 1) ? "Loads and ampacities are totals for all parallel sets of a circuit." : "",
+    anyEmergency && bank.circuits.some((circuit) => !applies(circuit.id)) ? "n/a: the cable has no emergency limit." : "",
+    anyEmergency && !settled ? "The emergency rating did not settle, so it has no result." : "",
+  ].filter(Boolean);
+  return table(caption, head, rows, ' data-report="summary"') + feet.map((item) => `<p class="foot">${esc(item)}</p>`).join("");
+}
+
+const margin = (conductor: { limitC: number | null; temperatureC: number | null }) => (conductor.limitC ?? Infinity) - (conductor.temperatureC ?? -Infinity);
+
+/** Quantities down the side and positions across, because there are more quantities than a page is wide. */
+function positionTables(rating: RatingSummary, units: "us" | "si", all: boolean, caption: string): string[] {
+  const positions = rating.positions.filter((item) => all || item.hottest);
+  const columns = positionColumns(units, positions);
+  const ACROSS = 6;
+  const out: string[] = [];
+  for (let i = 0; i < positions.length; i += ACROSS) {
+    const part = positions.slice(i, i + ACROSS);
+    out.push(table(i === 0 ? `${caption} · normal rating` : `${caption} · normal rating, continued`, ["Quantity", ...part.map((item) => `${item.circuitId}${item.conductor.kind === "neutral" ? " neutral" : ""}, conduit ${item.conduitId}`)],
+      columns.map((column) => [`${esc(column.label)}${column.unit ? ` (${esc(column.unit)})` : ""}`, ...part.map((item) => {
+        const value = column.value(item.conductor);
+        return value == null || !Number.isFinite(value) ? DASH : value.toFixed(column.digits);
+      })])));
+  }
+  return [`<p>${all ? "The hottest conductor of each circuit in each conduit." : "The hottest conductor of each circuit."} I is the current in one conductor. T is its temperature.</p>${out[0] ?? ""}`, ...out.slice(1)];
+}
+
+function legend(scale: { lowC: number; highC: number }): string {
+  const stops = [0, 1 / 3, 2 / 3, 1].map((at) => `<stop offset="${at}" stop-color="${heatColour(scale.lowC + at * (scale.highC - scale.lowC), scale)}"/>`).join("");
+  return `<svg viewBox="0 0 460 34" font-family="Arial, Helvetica, sans-serif" font-size="11"><defs><linearGradient id="duc-heat">${stops}</linearGradient></defs><rect x="0.5" y="2" width="459" height="12" fill="url(#duc-heat)" stroke="#1c1915"/><text x="0" y="28">${scale.lowC.toFixed(0)} °C ambient</text><text x="460" y="28" text-anchor="end">${scale.highC.toFixed(0)} °C, highest limit</text></svg>`;
+}
+
+/** The bank with every circuit held at its entered load, or why that cannot be done. The Emergency rating is not needed. */
+export function loadedBank(bank: NormalizedBank): { bank: NormalizedBank } | { note: string } {
+  const open: NormalizedCircuit[] = bank.circuits.filter((circuit) => circuit.role === "solve-for" && circuit.currentA == null);
+  if (open.length > 0) return { note: `No max conductor temperature at load: enter a load for ${open.map((circuit) => circuit.id).join(", ")}.` };
+  return {
+    bank: {
+      ...bank,
+      solveMode: "D",
+      circuits: bank.circuits.map((circuit) => (circuit.role === "solve-for" ? { ...circuit, role: "fixed-current" as const } : circuit)),
+      conductors: bank.conductors.map((conductor) => ({ ...conductor, tempEmergC: null })),
+    },
+  };
+}

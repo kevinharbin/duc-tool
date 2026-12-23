@@ -24,14 +24,15 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
-import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
-import { allSpacers } from "../library/project-library.ts";
+import { bankLayout, isRaw, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { allConduitTypes, allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
-import { checkVendorRow, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
+import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import { bankReport, loadedBank } from "../report/bank-report.ts";
 import { unvalidatedThermalPaths } from "../results/example-data.ts";
 import { summarize, type ResultsSummary } from "../results/summary.ts";
 import { overrideOf, valuesFor } from "../standards/values.ts";
@@ -65,7 +66,9 @@ export interface CommandRequest extends EditorRequest {
   /** review.accept, review.revert, review.done: place of the revision in the log, and of the change in it. */
   entry?: number;
   change?: number;
-  /** drawing.export */
+  /** report.export: intermediate values for every position, not only the hottest of each circuit. */
+  allPositions?: boolean;
+  /** drawing.export, report.export */
   scope?: string;
   format?: string;
   layers?: string[];
@@ -138,6 +141,8 @@ export interface CommandResponse {
   libraryChanges?: LibraryChange[];
   /** results.check with dryRun: ids of the banks whose saved results are still to be solved again. */
   savedResults?: string[];
+  /** report.export: a complete HTML page laid out for Letter paper. Print it to make the PDF. */
+  report?: { format: "html"; title: string; fileName: string; html: string };
   /** results.get: the last run per conduit, per position and per shielded circuit. */
   results?: ResultsSummary & { bankId: string; stale: boolean };
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
@@ -353,11 +358,73 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   if (command === "results.check") return checkResults(session, request);
   if (command === "drawing.export") return exportDrawing(session, request);
+  if (command === "report.export") return exportReport(session, request);
   if (command === "results.get") return getResults(session, request);
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.get, results.check, library.changes, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.get, report.export, results.check, library.changes, drawing.export.`,
   }]);
+}
+
+/** Codes of notes that are about the spacers, the Reinforced variant or the size of the model, not about this case. */
+const NOT_IN_REPORT = /^(SPACER_|REDUCER_|REINFORCED|REBAR_|LARGE_MODEL|COMMENT_LENGTH|SCHEMA_)/;
+
+/** One bank's report. It is made only from a finished run of the inputs as they stand, so a signed page never mixes two cases. */
+function exportReport(session: Session, request: CommandRequest): CommandResponse {
+  const command = request.command;
+  const refuse = (code: string, message: string, errors: Issue[] = []) => base(session, command, false, [{ code, message }, ...errors]);
+  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "This build reports one bank at a time.");
+  if ((request.format ?? "html") !== "html") return refuse("FORMAT", "The report is a page for the browser to print to PDF. Ask for html here.");
+  const document = session.document;
+  const root = document?.raw;
+  const banks = rawBanks(root);
+  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  const project = session.parsed?.project;
+  const layout = found ? bankLayout(root, found.id) : null;
+  if (!document || !found || !project || !layout) return refuse("BANK", "Bank not found.");
+  const problems = bankInputErrors(session, found.id);
+  const bank = findBank(session, found.id);
+  if (problems.length > 0 || !bank) return refuse("INPUTS", `Bank ${found.name} has inputs that are missing or cannot be read. Complete them, then export the report.`, problems);
+  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found));
+  const iec = bank.method === "iec-style";
+  const last = iec ? undefined : session.runs.get(found.id);
+  if (!iec) {
+    if (!last?.response.result) return refuse("NO_RESULTS", `Bank ${found.name} has no results. Run it, then export the report.`);
+    if (last.inputHash !== inputHash(root, found.bank)) return refuse("RESULTS_STALE", `The inputs of bank ${found.name} changed after its last run. Run it again, then export the report.`);
+    if (!last.response.result.normal?.final) return refuse("NOT_FINAL", `The last run of bank ${found.name} did not finish, so it has no results to report.`, last.response.result.errors);
+  }
+  const result = last?.response.result;
+  const loads = !result || result.solveMode === "C" ? null : loadedBank(bank);
+  const atLoad = loads && "bank" in loads ? solveBank(loads.bank, { ...solveOptions(request), b8Comparison: false }) : null;
+  const atLoadNote = loads && "note" in loads ? loads.note : atLoad && !atLoad.normal?.final ? "No max conductor temperature at load: that calculation did not settle at the entered loads." : null;
+  const seen = new Set<string>();
+  const warnings = (last?.response.warnings ?? []).filter((issue) => {
+    const elsewhere = /^banks\[(\d+)\]/.exec(issue.path ?? "");
+    if (NOT_IN_REPORT.test(issue.code) || issue.message.startsWith("Reinforced") || (elsewhere && Number(elsewhere[1]) !== found.index) || seen.has(issue.message)) return false;
+    seen.add(issue.message);
+    return true;
+  });
+  const page = bankReport({
+    project, bank, raw: found.bank, path: found.path, layout,
+    run: last && result ? { result, summary: summarize(result, null, unvalidatedPaths.length > 0), warnings, inputHash: last.inputHash } : null,
+    atLoad, atLoadNote,
+    checks: bank.installation === "direct-buried-cable" ? [] : ductChecks(layout, valuesFor(root)),
+    provenance: document.provenance,
+    unvalidatedPaths,
+    ownCables: pickerCables(root, true),
+    library: editorLibrary(),
+    conduitTypes: allConduitTypes(root),
+    override: overrideOf(root).override,
+    hasReinforced: isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true,
+    at: session.now(),
+    allPositions: request.allPositions === true,
+  });
+  return {
+    ...base(session, command, true),
+    method: bank.method,
+    verified: !iec,
+    report: { format: "html", title: page.title, fileName: `${fileSafe(page.title)}.html`, html: page.html },
+  };
 }
 
 /** The last run of a bank. Inputs changed since are said, and a run that did not settle has no numbers. */

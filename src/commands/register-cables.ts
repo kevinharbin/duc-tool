@@ -34,6 +34,7 @@ registerEditorLibrary({
     return check.usable ? cableFromRow(toCableRow(own), entry) : { ok: false, message: `${id} is retired.` };
   },
   row: (id) => findRow(builtinCables, id),
+  checked: checkedCableIds,
   build: cableFromRow,
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
 });
