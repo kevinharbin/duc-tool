@@ -50,7 +50,28 @@ export interface SolveJobCancelled {
   revisionId: number;
 }
 
-export type SolveJobReply = SolveJobProgress | SolveJobDone | SolveJobCancelled;
+export interface SolveJobFailed {
+  type: "error";
+  id: number;
+  bankId: string;
+  revisionId: number;
+  message: string;
+}
+
+export type SolveJobReply = SolveJobProgress | SolveJobDone | SolveJobCancelled | SolveJobFailed;
+
+export type WorkerSolveOutcome =
+  | { status: "done"; result: BankSolveReport }
+  | { status: "cancelled" }
+  | { status: "error"; message: string };
+
+/** Maps a worker reply to the outcome the UI should show. */
+export function outcomeFromReply(reply: SolveJobReply): WorkerSolveOutcome | null {
+  if (reply.type === "progress") return null;
+  if (reply.type === "cancelled") return { status: "cancelled" };
+  if (reply.type === "error") return { status: "error", message: reply.message };
+  return { status: "done", result: reply.result };
+}
 
 export function runSolveJob(
   request: SolveJobRequest,

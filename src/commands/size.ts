@@ -24,6 +24,7 @@ export function projectOverCap(root: unknown): { bankId: string; size: ModelSize
   });
 }
 
+/** Used when an opened file is already over the cap. */
 export function overCapIssue(root: unknown): Issue | null {
   const over = projectOverCap(root);
   if (over.length === 0) return null;
@@ -32,6 +33,18 @@ export function overCapIssue(root: unknown): Issue | null {
     code: "MODEL_CAP",
     path: first.bankId,
     message: `${hardCapMessage(first.size)} The file is open for reading only, and runs are blocked.`,
+  };
+}
+
+/** Used when an edit would push a normal file past the cap. */
+export function refuseCapIssue(root: unknown): Issue | null {
+  const over = projectOverCap(root);
+  if (over.length === 0) return null;
+  const first = over[0]!;
+  return {
+    code: "MODEL_CAP",
+    path: first.bankId,
+    message: hardCapMessage(first.size),
   };
 }
 

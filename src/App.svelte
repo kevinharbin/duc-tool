@@ -22,7 +22,7 @@
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { runEstimate } from "./ui/estimate.ts";
   import { debounceLatest, LIVE_DEBOUNCE_MS } from "./ui/live.ts";
-  import { displayRun, markStale, type HeldRun, type RunTicket } from "./ui/run-state.ts";
+  import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
   import { solveInWorker, type WorkerSolveHandle } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
@@ -116,7 +116,12 @@
   let controls = $derived(historyButtons({ running, undoSteps, redoSteps }));
 
   let bankIndex = $derived(Math.max(0, banks.findIndex((item) => item.id === selectedBankId)));
-  let shownRun = $derived(displayRun({ bankId: selectedBankId, held: selectedBankId ? heldByBank[selectedBankId] ?? null : null, runnable: Boolean(selectedBankId) && !readOnly }));
+  let shownRun = $derived(displayRun({
+    bankId: selectedBankId,
+    held: selectedBankId ? heldByBank[selectedBankId] ?? null : null,
+    runnable: Boolean(selectedBankId) && !readOnly,
+    fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
+  }));
   let view = $derived(
     shellView({
       bank,
@@ -278,6 +283,7 @@
       bankId: selectedBankId,
       held: selectedBankId ? heldByBank[selectedBankId] ?? null : null,
       runnable: bankCanRun(),
+      fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
     });
     run = shown.response;
     stale = shown.stale;
@@ -309,7 +315,7 @@
     const ready = executeCommand(session, { command: "calc.run", bankId: selectedBankId, dryRun: true });
     heldByBank = {
       ...heldByBank,
-      [selectedBankId]: { ticket: activeTicket!, response: ready, stale: false },
+      [selectedBankId]: { ticket: activeTicket!, response: ready, stale: false, fingerprint: bankFingerprint(raw, selectedBankId) },
     };
     syncDisplayed();
   }
@@ -376,6 +382,7 @@
     provenance = session.document?.provenance ?? [];
     raw = session.document?.raw ?? null;
     fileErrors = session.parsed?.errors ?? [];
+    heldByBank = reconcileHeld(heldByBank, raw);
     syncHistory();
   }
 
@@ -452,6 +459,13 @@
         status = "The run was cancelled. The last good results stay on screen, marked stale.";
         return;
       }
+      if (outcome.status === "error") {
+        const held = heldByBank[ticket.bankId] ?? null;
+        if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
+        syncDisplayed();
+        status = `The solve failed. ${outcome.message}`;
+        return;
+      }
       const parsed = session.parsed?.warnings ?? [];
       const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
       const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks);
@@ -461,6 +475,7 @@
           ticket,
           response,
           stale: outcome.result.method !== "iec-style" && !outcome.result.final,
+          fingerprint: bankFingerprint(raw, ticket.bankId),
         },
       };
       syncDisplayed();
@@ -485,6 +500,7 @@
 
   function undoEdit() {
     if (controls.undoDisabled) return;
+    stopSolve();
     executeCommand(session, { command: "undo" });
     applyDocumentView();
     refreshBank();
@@ -494,6 +510,7 @@
 
   function redoEdit() {
     if (controls.redoDisabled) return;
+    stopSolve();
     executeCommand(session, { command: "redo" });
     applyDocumentView();
     refreshBank();
@@ -534,7 +551,6 @@
       targetTag: event.target instanceof Element ? event.target.tagName : "",
     });
     if (!action) return;
-    if (running && action !== "save") return;
     event.preventDefault();
     if (action === "save") void save(false);
     else if (action === "undo") undoEdit();

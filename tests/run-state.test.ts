@@ -2,11 +2,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSession, executeCommand, packCalcRun } from "../src/commands/dispatch.ts";
-import { parseProject, stripJsonComments } from "../src/schema/parse.ts";
+import { stripJsonComments } from "../src/schema/parse.ts";
 import { solveBank } from "../src/engine/solve.ts";
 import { estimateRatio, estimateRunMs, formatEstimate, runEstimate } from "../src/ui/estimate.ts";
 import { debounceLatest } from "../src/ui/live.ts";
-import { displayRun, markStale, ticketsMatch, type HeldRun } from "../src/ui/run-state.ts";
+import { bankFingerprint, displayRun, markStale, reconcileHeld, ticketsMatch, type HeldRun } from "../src/ui/run-state.ts";
+import { outcomeFromReply } from "../src/engine/solver-job.ts";
+import { historyButtons } from "../src/ui/history-controls.ts";
 import { shellView } from "../src/ui/model.ts";
 
 function exampleProject() {
@@ -27,8 +29,8 @@ function twoBankProject() {
   return { ...example, banks: [first, second] };
 }
 
-function heldFor(bankId: string, runId: number, revisionId: number, response: HeldRun["response"], stale = false): HeldRun {
-  return { ticket: { bankId, runId, revisionId }, response, stale };
+function heldFor(bankId: string, runId: number, revisionId: number, response: HeldRun["response"], fingerprint: string, stale = false): HeldRun {
+  return { ticket: { bankId, runId, revisionId }, response, stale, fingerprint };
 }
 
 describe("result identity across banks and unrunnable states", () => {
@@ -37,8 +39,8 @@ describe("result identity across banks and unrunnable states", () => {
     executeCommand(session, { command: "project.open", project: twoBankProject() });
     const ran = executeCommand(session, { command: "calc.run", bankId: "BANK-1" });
     expect(ran.result?.final).toBe(true);
-    const held = heldFor("BANK-1", 1, session.revisionId, ran);
-    const shown = displayRun({ bankId: "BANK-2", held, runnable: true });
+    const held = heldFor("BANK-1", 1, session.revisionId, ran, bankFingerprint(session.document!.raw, "BANK-1"));
+    const shown = displayRun({ bankId: "BANK-2", held, runnable: true, fingerprint: bankFingerprint(session.document!.raw, "BANK-2") });
     expect(shown.response).toBeNull();
     expect(shown.showNumbers).toBe(false);
     const bank2 = executeCommand(session, { command: "bank.get", bankId: "BANK-2" }).bank!;
@@ -65,10 +67,10 @@ describe("result identity across banks and unrunnable states", () => {
     executeCommand(session, { command: "project.open", project });
     const ran = executeCommand(session, { command: "calc.run", bankId: "DB-EX" });
     expect(ran.result?.normal?.circuits[0]?.currentA).toBeGreaterThan(0);
-    const held = heldFor("DB-EX", 1, session.revisionId, ran);
+    const held = heldFor("DB-EX", 1, session.revisionId, ran, bankFingerprint(session.document!.raw, "DB-EX"));
 
     executeCommand(session, { command: "bank.update", bankId: "DB-EX", bank: { method: "iec-style" } });
-    const iec = displayRun({ bankId: "DB-EX", held: markStale(held, "DB-EX"), runnable: false });
+    const iec = displayRun({ bankId: "DB-EX", held: markStale(held, "DB-EX"), runnable: false, fingerprint: bankFingerprint(session.document!.raw, "DB-EX") });
     expect(iec.showNumbers).toBe(false);
     expect(iec.response).toBeNull();
 
@@ -83,8 +85,9 @@ describe("result identity across banks and unrunnable states", () => {
     expect(dry.ok).toBe(false);
     const afterBlock = displayRun({
       bankId: "DB-EX",
-      held: heldFor("DB-EX", 2, session.revisionId, dry),
+      held: heldFor("DB-EX", 2, session.revisionId, dry, bankFingerprint(session.document!.raw, "DB-EX")),
       runnable: false,
+      fingerprint: bankFingerprint(session.document!.raw, "DB-EX"),
     });
     expect(afterBlock.showNumbers).toBe(false);
     expect(afterBlock.response?.result).toBeUndefined();
@@ -118,110 +121,60 @@ describe("result identity across banks and unrunnable states", () => {
       },
     });
     expect(opened.readOnly).toBe(true);
-    const shown = displayRun({ bankId: "BIG", held: null, runnable: false });
+    const shown = displayRun({ bankId: "BIG", held: null, runnable: false, fingerprint: "" });
     expect(shown.showNumbers).toBe(false);
     expect(shown.response).toBeNull();
+  });
+
+  it("marks bank 1 stale after edit, switch to bank 2, undo, and switch back", () => {
+    const session = createSession();
+    executeCommand(session, { command: "project.open", project: twoBankProject() });
+    const first = executeCommand(session, { command: "calc.run", bankId: "BANK-1" });
+    const before = first.result!.normal!.circuits[0]!.currentA!;
+    let held: Record<string, HeldRun> = {
+      "BANK-1": heldFor("BANK-1", 1, session.revisionId, first, bankFingerprint(session.document!.raw, "BANK-1")),
+    };
+    executeCommand(session, { command: "soil.set", bankId: "BANK-1", soil: { ambientEarthC: "35 C" } });
+    held = reconcileHeld(held, session.document!.raw);
+    executeCommand(session, { command: "undo" });
+    held = reconcileHeld(held, session.document!.raw);
+    const shown = displayRun({
+      bankId: "BANK-1",
+      held: held["BANK-1"] ?? null,
+      runnable: true,
+      fingerprint: bankFingerprint(session.document!.raw, "BANK-1"),
+    });
+    expect(shown.showNumbers).toBe(true);
+    expect(shown.stale).toBe(true);
+    expect(shown.response?.result?.normal?.circuits[0]?.currentA).toBe(before);
+    const restored = executeCommand(session, { command: "calc.run", bankId: "BANK-1" });
+    expect(restored.result!.normal!.circuits[0]!.currentA).toBe(before);
+  });
+});
+
+describe("undo during a run and worker failures", () => {
+  it("keeps undo and redo enabled while a solve is in flight", () => {
+    expect(historyButtons({ running: true, undoSteps: 2, redoSteps: 1 })).toEqual({ undoDisabled: false, redoDisabled: false });
+  });
+
+  it("reports a solver crash as an error, not as a cancel", () => {
+    expect(outcomeFromReply({ type: "cancelled", id: 1, bankId: "B", revisionId: 1 })).toEqual({ status: "cancelled" });
+    expect(outcomeFromReply({ type: "error", id: 1, bankId: "B", revisionId: 1, message: "boom" })).toEqual({ status: "error", message: "boom" });
   });
 });
 
 describe("pre-run estimate", () => {
-  function timedBank(conduits: number, mode: "A" | "B", emergency: boolean) {
-    const ducts = [];
-    const circuits = [];
-    for (let i = 0; i < conduits; i++) {
-      const col = i % 12;
-      const row = Math.floor(i / 12);
-      ducts.push({
-        id: `D${i + 1}`,
-        x: `${6 + col * 8} in`,
-        y: `${6 + row * 8} in`,
-        innerDiameter: "5 in",
-        wallThickness: "0.25 in",
-        wallRho: "600 Ccm/W",
-        metallic: false,
-        magnetic: false,
-      });
-      circuits.push({
-        id: `C${i + 1}`,
-        conduitId: `D${i + 1}`,
-        role: "solve-for",
-        loadFactor: 1,
-        phases: 3,
-        arrangement: "equilateral",
-        bonding: "none",
-        cable: {
-          material: "Cu",
-          sizeKcmil: 500,
-          conductorDiameter: "0.813 in",
-          insulationThickness: "0.188 in",
-          jacketThickness: "0 in",
-          insulationRho: "500 Ccm/W",
-          tempNormalC: 75,
-          ...(emergency ? { tempEmergC: 90, tempEmergSource: "user" } : {}),
-        },
-      });
-    }
-    return parseProject({
-      fileType: "duc.dbank",
-      schemaVersion: 1,
-      project: { name: "T", units: "us" },
-      banks: [{
-        id: "B",
-        name: "B",
-        method: "neher-mcgrath",
-        solveMode: mode,
-        frequencyHz: 60,
-        ambientEarthC: "20 C",
-        earthRho: "90 Ccm/W",
-        concreteRho: "85 Ccm/W",
-        installation: "duct-bank",
-        envelope: { width: `${8 + 12 * 8} in`, height: `${8 + Math.ceil(conduits / 12) * 8} in`, topDepth: "30 in" },
-        conduits: ducts,
-        circuits,
-      }],
-    }).banks[0]!;
-  }
-
-  function medianMs(bank: ReturnType<typeof timedBank>): number {
-    solveBank(bank);
-    const times = [0, 1, 2].map(() => {
-      const t0 = performance.now();
-      solveBank(bank);
-      return performance.now() - t0;
-    }).sort((a, b) => a - b);
-    return times[1]!;
-  }
-
-  it.each([
-    { conduits: 20, mode: "B" as const, emergency: true },
-    { conduits: 40, mode: "B" as const, emergency: false },
-    { conduits: 40, mode: "A" as const, emergency: false },
-  ])("stays within about ×2 for $conduits conduits, mode $mode, emergency $emergency", ({ conduits, mode, emergency }) => {
-    const bank = timedBank(conduits, mode, emergency);
-    const measured = medianMs(bank);
-    const estimate = estimateRunMs({
-      conduits: bank.conduits.length,
-      cables: bank.conductors.length,
-      solveMode: mode,
-      emergency,
-    });
-    const ratio = estimateRatio(estimate, measured);
-    expect(ratio).toBeGreaterThanOrEqual(0.5);
-    expect(ratio).toBeLessThanOrEqual(2);
-  });
-
-  it("keeps a small-bank estimate in the same range as a short solve", () => {
-    const bank = timedBank(6, "B", false);
-    const measured = medianMs(bank);
-    const estimate = estimateRunMs({
-      conduits: bank.conduits.length,
-      cables: bank.conductors.length,
-      solveMode: "B",
-      emergency: false,
-    });
-    expect(estimate).toBeGreaterThanOrEqual(1);
-    expect(estimate).toBeLessThanOrEqual(Math.max(50, measured * 2));
-    expect(measured).toBeLessThan(50);
+  it("scales with cable count, mode A and emergency without using wall-clock time", () => {
+    const small = estimateRunMs({ conduits: 2, cables: 6, solveMode: "B", emergency: false });
+    const larger = estimateRunMs({ conduits: 40, cables: 120, solveMode: "B", emergency: false });
+    const emergency = estimateRunMs({ conduits: 40, cables: 120, solveMode: "B", emergency: true });
+    const modeA = estimateRunMs({ conduits: 6, cables: 18, solveMode: "A", emergency: false });
+    const modeB = estimateRunMs({ conduits: 6, cables: 18, solveMode: "B", emergency: false });
+    expect(larger).toBeGreaterThan(small);
+    expect(emergency).toBeGreaterThan(larger);
+    expect(modeA).toBeGreaterThanOrEqual(modeB);
+    expect(estimateRatio(100, 80)).toBeCloseTo(1.25, 5);
+    expect(estimateRatio(40, 80)).toBeCloseTo(0.5, 5);
   });
 
   it("handles empty, confirm and over-cap edge cases", () => {

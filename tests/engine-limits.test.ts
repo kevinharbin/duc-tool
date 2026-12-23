@@ -190,6 +190,9 @@ describe("size safeguards", () => {
     });
     expect(added.ok).toBe(false);
     expect(added.errors[0]?.code).toBe("MODEL_CAP");
+    expect(added.errors[0]?.message).toMatch(/hard cap is 500 conduits or 1500 cables/);
+    expect(added.errors[0]?.message).not.toMatch(/read-only|reading only/);
+    expect(session.readOnly).toBe(false);
     expect(JSON.stringify(session.document!.raw)).toBe(before);
     expect(rawBankSize((session.document!.raw as { banks: { conduits: unknown[] }[] }).banks[0]!).conduits).toBe(500);
   });

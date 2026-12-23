@@ -12,9 +12,11 @@ export interface HistoryControlState {
 }
 
 export function historyButtons(state: HistoryControlState): { undoDisabled: boolean; redoDisabled: boolean } {
+  // A run does not lock Undo or Redo. Editing stays available while the worker solves.
+  void state.running;
   return {
-    undoDisabled: state.running || state.undoSteps === 0,
-    redoDisabled: state.running || state.redoSteps === 0,
+    undoDisabled: state.undoSteps === 0,
+    redoDisabled: state.redoSteps === 0,
   };
 }
 

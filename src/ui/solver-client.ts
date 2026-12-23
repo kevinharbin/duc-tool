@@ -6,8 +6,10 @@
 
 import SolverWorker from "../engine/solver.worker.ts?worker&inline";
 import type { NormalizedBank } from "../engine/types.ts";
-import type { BankSolveReport, SolveProgress } from "../engine/solve.ts";
-import type { SolveJobReply, SolveJobRequest } from "../engine/solver-job.ts";
+import type { SolveProgress } from "../engine/solve.ts";
+import type { SolveJobReply, SolveJobRequest, WorkerSolveOutcome } from "../engine/solver-job.ts";
+
+export type { WorkerSolveOutcome };
 
 export interface WorkerSolveOptions {
   bankId: string;
@@ -19,7 +21,7 @@ export interface WorkerSolveOptions {
 
 export interface WorkerSolveHandle {
   id: number;
-  promise: Promise<{ status: "done"; result: BankSolveReport } | { status: "cancelled" }>;
+  promise: Promise<WorkerSolveOutcome>;
   cancel: () => void;
 }
 
@@ -29,9 +31,16 @@ let pending: {
   id: number;
   bankId: string;
   revisionId: number;
-  resolve: (value: { status: "done"; result: BankSolveReport } | { status: "cancelled" }) => void;
+  resolve: (value: WorkerSolveOutcome) => void;
   onProgress?: (progress: SolveProgress) => void;
 } | null = null;
+
+function failPending(message: string) {
+  if (!pending) return;
+  const current = pending;
+  pending = null;
+  current.resolve({ status: "error", message });
+}
 
 function ensureWorker(): Worker {
   if (worker) return worker;
@@ -47,13 +56,14 @@ function ensureWorker(): Worker {
     const current = pending;
     pending = null;
     if (reply.type === "cancelled") current.resolve({ status: "cancelled" });
+    else if (reply.type === "error") current.resolve({ status: "error", message: reply.message });
     else current.resolve({ status: "done", result: reply.result });
   };
-  worker.onerror = () => {
-    if (!pending) return;
-    const current = pending;
-    pending = null;
-    current.resolve({ status: "cancelled" });
+  worker.onerror = (event) => {
+    failPending(event.message || "The solver worker stopped with an error.");
+  };
+  worker.onmessageerror = () => {
+    failPending("The solver worker sent a reply that could not be read.");
   };
   return worker;
 }
@@ -66,7 +76,7 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
     pending = null;
   }
   const id = nextId++;
-  const promise = new Promise<{ status: "done"; result: BankSolveReport } | { status: "cancelled" }>((resolve) => {
+  const promise = new Promise<WorkerSolveOutcome>((resolve) => {
     pending = { id, bankId: options.bankId, revisionId: options.revisionId, resolve, onProgress: options.onProgress };
   });
   const request: SolveJobRequest = {
@@ -93,4 +103,3 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
     },
   };
 }
-

@@ -17,9 +17,19 @@ addEventListener("message", (event: MessageEvent<SolveJobMessage>) => {
   if (message.type !== "solve") return;
   activeId = message.id;
   cancelledId = 0;
-  runSolveJob(
-    message,
-    (reply) => postMessage(reply),
-    () => cancelledId === activeId,
-  );
+  try {
+    runSolveJob(
+      message,
+      (reply) => postMessage(reply),
+      () => cancelledId === activeId,
+    );
+  } catch (err) {
+    postMessage({
+      type: "error",
+      id: message.id,
+      bankId: message.bankId,
+      revisionId: message.revisionId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
 });

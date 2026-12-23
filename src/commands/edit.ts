@@ -14,7 +14,7 @@ import {
   type RevisionEntry,
 } from "../schema/document.ts";
 import { commentProblem, expandEditorCommand, isEditorCommand, type EditorRequest } from "./editor.ts";
-import { overCapIssue } from "./size.ts";
+import { refuseCapIssue } from "./size.ts";
 
 export interface WriteCommand extends EditorRequest {
   path?: string;
@@ -81,7 +81,7 @@ export function applyWrites(
   if (changes.length === 0) {
     return { ok: true, changes: [], revisionEntry: null, document: source, committed: false };
   }
-  const cap = overCapIssue(doc.raw);
+  const cap = refuseCapIssue(doc.raw);
   if (cap) {
     return { ok: false, code: "MODEL_CAP", message: cap.message, path: cap.path };
   }
