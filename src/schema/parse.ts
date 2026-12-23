@@ -105,6 +105,7 @@ export function parseProject(input: unknown): ParseResult {
     return { ok: false, errors, warnings, assumptions, banks: [], project: header };
   }
   const seen = new Set<string>();
+  const ids = new Set<string>();
   const banks: NormalizedBank[] = [];
   banksRaw.forEach((raw, index) => {
     const parsed = parseBank(raw, index, unitSystem, errors, warnings, assumptions);
@@ -114,6 +115,8 @@ export function parseProject(input: unknown): ParseResult {
       errors.push({ code: "BANK_NAME", message: `Bank name '${parsed.name}' is duplicated.`, path: `banks[${index}].name` });
     }
     seen.add(key);
+    if (ids.has(parsed.id)) errors.push({ code: "BANK_ID", message: `Two banks have the id '${parsed.id}'. Give each its own.`, path: `banks[${index}].id` });
+    ids.add(parsed.id);
     banks.push(parsed);
   });
   return { ok: errors.length === 0, errors, warnings, assumptions, banks, project: header };
@@ -167,6 +170,23 @@ export function parseProjectText(text: string): ParseResult {
   }
 }
 
+/** An entered number that has no physical meaning blocks the run of its bank. Null values were reported when they were read. */
+function mustBe(errors: Issue[], value: number | null | undefined, rule: "positive" | "zero-up" | "fraction", name: string, path: string): void {
+  if (value == null) return;
+  if (rule === "positive" ? value > 0 : rule === "zero-up" ? value >= 0 : value >= 0 && value <= 1) return;
+  const say = { positive: "above zero", "zero-up": "zero or more", fraction: "from 0 to 1" }[rule];
+  errors.push({ code: "RANGE", message: `The ${name} must be ${say}.`, path });
+}
+
+/**
+ * Conduit centre below the top of the envelope, metres, or below grade when there is no envelope.
+ * A depth stands in for a missing y, so the drawing and the calculation use one position.
+ */
+export function conduitY(yM: number | null, depthM: number | null, topDepthM: number | null): number {
+  if (depthM != null && (yM == null || topDepthM == null)) return depthM - (topDepthM ?? 0);
+  return yM ?? 0;
+}
+
 function parseBank(
   raw: unknown,
   index: number,
@@ -206,11 +226,18 @@ function parseBank(
     ? requiredQuantity(concreteGiven, `${path}.concreteRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.concreteRho`))
     : earthRho;
 
+  mustBe(errors, frequency, "positive", "frequency", `${path}.frequencyHz`);
+  mustBe(errors, earthRho, "positive", "earth thermal resistivity", `${path}.earthRho`);
+  if (concreteGiven != null) mustBe(errors, concreteRho, "positive", "concrete thermal resistivity", `${path}.concreteRho`);
+
   let envelope: NormalizedBank["envelope"] = null;
   if (isRecord(raw.envelope)) {
     const width = requiredLength(raw.envelope.width, `${path}.envelope.width`, units, LENGTH_SECTION, errors);
     const height = requiredLength(raw.envelope.height, `${path}.envelope.height`, units, LENGTH_SECTION, errors);
     const topDepth = requiredLength(raw.envelope.topDepth, `${path}.envelope.topDepth`, units, LENGTH_SECTION, errors);
+    mustBe(errors, width, "positive", "envelope width", `${path}.envelope.width`);
+    mustBe(errors, height, "positive", "envelope height", `${path}.envelope.height`);
+    mustBe(errors, topDepth, "zero-up", "top depth", `${path}.envelope.topDepth`);
     if (width != null && height != null && topDepth != null) envelope = { widthM: width, heightM: height, topDepthM: topDepth };
   } else if (installation === "duct-bank") {
     errors.push({ code: "ENVELOPE", message: "A duct bank needs an envelope (width, height, topDepth).", path: `${path}.envelope` });
@@ -224,6 +251,7 @@ function parseBank(
     else if (diffRaw.mode === "constant" || diffRaw.mode == null) diffMode = "constant";
     else errors.push({ code: "DIFFUSIVITY", message: "diffusivity.mode must be 'constant' or 'from-rho'.", path: `${path}.diffusivity.mode` });
     if (diffRaw.alphaIn2PerHour != null) alpha = numberAt(diffRaw.alphaIn2PerHour, `${path}.diffusivity.alphaIn2PerHour`, errors);
+    mustBe(errors, alpha, "positive", "soil diffusivity", `${path}.diffusivity.alphaIn2PerHour`);
   }
 
   const conduits: NormalizedConduit[] = [];
@@ -232,8 +260,12 @@ function parseBank(
     errors.push({ code: "CONDUITS", message: "A bank needs at least one conduit.", path: `${path}.conduits` });
   }
   conduitRaw.forEach((item, i) => {
-    const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, errors, warnings, assumptions);
-    if (parsed) conduits.push(parsed);
+    const parsed = parseConduit(item, `${path}.conduits[${i}]`, units, installation, envelope?.topDepthM ?? null, errors, warnings, assumptions);
+    if (!parsed) return;
+    if (conduits.some((other) => other.id === parsed.id)) {
+      errors.push({ code: "CONDUIT_ID", message: `Two conduits have the id '${parsed.id}'. Give each its own.`, path: `${path}.conduits[${i}].id` });
+    }
+    conduits.push(parsed);
   });
 
   const circuits: NormalizedCircuit[] = [];
@@ -241,7 +273,21 @@ function parseBank(
   const circuitRaw = Array.isArray(raw.circuits) ? raw.circuits : [];
   if (circuitRaw.length === 0) errors.push({ code: "CIRCUITS", message: "A bank needs at least one circuit.", path: `${path}.circuits` });
   circuitRaw.forEach((item, i) => {
-    parseCircuit(item, `${path}.circuits[${i}]`, units, installation, conduits, errors, assumptions, circuits, conductors);
+    const at = `${path}.circuits[${i}]`;
+    const before = circuits.length;
+    parseCircuit(item, at, units, installation, conduits, errors, assumptions, circuits, conductors);
+    const added = circuits[before];
+    if (!added) return;
+    if (circuits.slice(0, before).some((other) => other.id === added.id)) {
+      errors.push({ code: "CIRCUIT_ID", message: `Two circuits have the id '${added.id}'. Give each its own.`, path: `${at}.id` });
+    }
+    // One message names a conduit that does not exist, however many conductors are in it.
+    const lost = new Set(conductors.filter((item) => item.circuitId === added.id && !conduits.some((conduit) => conduit.id === item.conduitId)).map((item) => item.conduitId));
+    for (const conduitId of lost) if (conduitId) errors.push({ code: "CONDUIT_REF", message: `Circuit ${added.id} is in conduit '${conduitId}', which is not in this bank.`, path: `${at}.conduitId` });
+    const limit = conductors.find((item) => item.circuitId === added.id)?.tempNormalC;
+    if (limit != null && ambient != null && limit <= ambient) {
+      errors.push({ code: "TEMP_LIMIT", message: `The normal temperature of circuit ${added.id} (${limit} °C) must be above the ambient earth temperature (${ambient} °C).`, path: `${at}.cable.tempNormalC` });
+    }
   });
 
   if (ambient == null || earthRho == null || concreteRho == null || frequency == null) return null;
@@ -268,6 +314,7 @@ function parseConduit(
   path: string,
   units: UnitSystem,
   installation: Installation,
+  topDepthM: number | null,
   errors: Issue[],
   warnings: Issue[],
   assumptions: string[],
@@ -279,13 +326,21 @@ function parseConduit(
   const id = typeof raw.id === "string" ? raw.id : "";
   if (!id) errors.push({ code: "CONDUIT_ID", message: "Conduit id is required.", path: `${path}.id` });
   const x = requiredLength(raw.x, `${path}.x`, units, LENGTH_SECTION, errors);
-  const y = requiredLength(raw.y ?? 0, `${path}.y`, units, LENGTH_SECTION, errors);
+  const yGiven = raw.y == null ? null : requiredLength(raw.y, `${path}.y`, units, LENGTH_SECTION, errors);
   const depth = raw.depth == null ? null : requiredLength(raw.depth, `${path}.depth`, units, LENGTH_SECTION, errors);
   const inner = requiredLength(raw.innerDiameter ?? raw.idIn, `${path}.innerDiameter`, units, LENGTH_SECTION, errors);
   const wall = raw.wallThickness == null ? null : requiredLength(raw.wallThickness, `${path}.wallThickness`, units, LENGTH_SECTION, errors);
   const outerExplicit = raw.outerDiameter == null ? null : requiredLength(raw.outerDiameter, `${path}.outerDiameter`, units, LENGTH_SECTION, errors);
   const outer = outerExplicit ?? (inner != null && wall != null ? inner + 2 * wall : null);
   if (outer == null) errors.push({ code: "CONDUIT_OD", message: "Conduit needs outerDiameter or wallThickness.", path });
+  const y = conduitY(yGiven, depth, topDepthM);
+  if (yGiven != null && depth != null && topDepthM != null && Math.abs(depth - topDepthM - yGiven) > 1e-4) {
+    errors.push({ code: "CONDUIT_DEPTH", message: `Conduit ${id} has a y and a depth that give two different positions. Remove one of them.`, path: `${path}.depth` });
+  }
+  mustBe(errors, inner, "positive", "conduit inside diameter", `${path}.innerDiameter`);
+  if (inner != null && outer != null && outer < inner) {
+    errors.push({ code: "CONDUIT_OD", message: `Conduit ${id} has an outside diameter smaller than its inside diameter.`, path });
+  }
   // A missing metallic flag is treated as metallic [N29].
   const metallic = raw.metallic == null ? true : Boolean(raw.metallic);
   const magnetic = raw.magnetic == null ? metallic : Boolean(raw.magnetic);
@@ -312,7 +367,9 @@ function parseConduit(
   } else if (magnetic || metallic) ductMedium = "metallic";
   else if (installation === "direct-buried-conduit") ductMedium = "nonmetallic-in-concrete";
   const pipe = raw.pipeLossFactor == null ? null : numberAt(raw.pipeLossFactor, `${path}.pipeLossFactor`, errors);
-  if (x == null || y == null || inner == null || outer == null || wallRho == null) return null;
+  mustBe(errors, wallRho, installation === "direct-buried-cable" ? "zero-up" : "positive", "duct wall thermal resistivity", `${path}.wallRho`);
+  mustBe(errors, pipe, "zero-up", "conduit loss factor", `${path}.pipeLossFactor`);
+  if (x == null || (raw.y != null && yGiven == null) || inner == null || outer == null || wallRho == null) return null;
   return {
     id: id || path,
     xM: x,
@@ -359,6 +416,9 @@ function parseCircuit(
     ? null
     : numberAt(raw.lossFactor ?? raw.mu, `${path}.lossFactor`, errors);
   const share = raw.share == null ? 1 : numberAt(raw.share, `${path}.share`, errors) ?? 1;
+  mustBe(errors, current, "zero-up", "current", `${path}.currentA`);
+  mustBe(errors, lossFactor, "fraction", "loss factor", `${path}.lossFactor`);
+  mustBe(errors, share, "positive", "share", `${path}.share`);
   const bonding = parseBonding(raw.bonding, path, errors);
   const runLength = raw.runLength == null ? null : requiredLength(raw.runLength, `${path}.runLength`, units, LENGTH_RUN, errors);
   const imbalance = raw.minorSectionImbalance == null ? null : numberAt(raw.minorSectionImbalance, `${path}.minorSectionImbalance`, errors);
@@ -370,6 +430,11 @@ function parseCircuit(
   if (!home && installation !== "direct-buried-cable") {
     errors.push({ code: "CONDUIT_REF", message: `Circuit ${id} needs a conduitId.`, path });
   }
+
+  mustBe(errors, runLength, "zero-up", "run length", `${path}.runLength`);
+  mustBe(errors, imbalance, "fraction", "minor-section imbalance", `${path}.minorSectionImbalance`);
+  mustBe(errors, phaseSpacing, "positive", "phase spacing", `${path}.phaseSpacing`);
+  mustBe(errors, overall, "positive", "overall diameter", `${path}.overallDiameter`);
 
   const cable = isRecord(raw.cable) ? raw.cable : null;
   if (!cable) {
@@ -443,7 +508,32 @@ function parseCircuit(
     : jacketInner == null ? null : jacketInner + 2 * jacketThickness;
   if (conductorDiameter == null || insulationOuter == null || jacketInner == null || jacketOuterResolved == null || insRho == null || jacketRho == null || tempNormal == null) return;
 
-  const phaseCount = raw.phases == null ? 3 : Math.round(numberAt(raw.phases, `${path}.phases`, errors) ?? 3);
+  const at = (key: string) => `${path}.cable.${key}`;
+  mustBe(errors, sizeKcmil, "positive", "conductor size", at("sizeKcmil"));
+  mustBe(errors, layFactor, "positive", "lay factor", at("layFactor"));
+  mustBe(errors, ks, "zero-up", "ks", at("ks"));
+  mustBe(errors, kp, "zero-up", "kp", at("kp"));
+  mustBe(errors, alpha, "positive", "conductor temperature coefficient", at("alphaPerC"));
+  mustBe(errors, rdc20, "positive", "conductor DC resistance", at("rdc20"));
+  mustBe(errors, insRho, "positive", "insulation thermal resistivity", at("insulationRho"));
+  mustBe(errors, jacketRho, "positive", "jacket thermal resistivity", at("jacketRho"));
+  mustBe(errors, conductorDiameter, "positive", "conductor diameter", at("conductorDiameter"));
+  mustBe(errors, jacketThickness, "zero-up", "jacket thickness", at("jacketThickness"));
+  mustBe(errors, shield?.rdc20OhmPerM, "positive", "shield DC resistance", at("shield.rdc20"));
+  mustBe(errors, shield?.meanDiameterM, "positive", "shield mean diameter", at("shield.meanDiameter"));
+  if (insulationOuter <= conductorDiameter) {
+    errors.push({ code: "INSULATION", message: `The insulation of circuit ${id} must be larger across than its conductor.`, path: at("insulationOuterDiameter") });
+  }
+  // The outside of a 3/C cable is its overall diameter, so the core has no jacket of its own to compare.
+  if (construction === "1/C" && jacketOuterResolved < insulationOuter - 1e-6) {
+    errors.push({ code: "JACKET", message: `The jacket of circuit ${id} is smaller across than its insulation.`, path: at("jacketOuterDiameter") });
+  }
+
+  const phaseCount = raw.phases == null ? 3 : numberAt(raw.phases, `${path}.phases`, errors) ?? 3;
+  if (!Number.isInteger(phaseCount) || phaseCount < 1) {
+    errors.push({ code: "PHASES", message: "phases must be a whole number of 1 or more.", path: `${path}.phases` });
+    return;
+  }
   const placements = Array.isArray(raw.placements) ? raw.placements : null;
   const sets = raw.sets == null ? 1 : numberAt(raw.sets, `${path}.sets`, errors) ?? 1;
   if (!Number.isInteger(sets) || sets < 1) {
@@ -467,6 +557,7 @@ function parseCircuit(
     return;
   }
   const dielectricWPerM = parseWattsPerMetre(raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
+  mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
   let neutralFraction = 0;
   if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
     neutralFraction = raw.neutral.currentFraction == null ? 1 : numberAt(raw.neutral.currentFraction, `${path}.neutral.currentFraction`, errors) ?? 1;
@@ -652,15 +743,10 @@ function parseArrangement(value: unknown, path: string, errors: Issue[]): Arrang
 }
 
 function parseLoadFactor(value: unknown, path: string, errors: Issue[]): number | null {
-  if (typeof value === "string" && value.trim().endsWith("%")) {
-    const n = Number(value.trim().slice(0, -1));
-    if (!Number.isFinite(n)) {
-      errors.push({ code: "LOAD_FACTOR", message: "Load factor percent is not a number.", path });
-      return null;
-    }
-    return n / 100;
-  }
-  const n = numberAt(value, path, errors);
+  const text = typeof value === "string" ? value.trim() : "";
+  const percent = text.endsWith("%");
+  const read = numberAt(percent ? text.slice(0, -1).trim() || null : value, path, errors);
+  const n = read != null && percent ? read / 100 : read;
   if (n == null) return null;
   if (n < 0 || n > 1) {
     errors.push({ code: "LOAD_FACTOR", message: "Load factor must be a fraction from 0 to 1, or a percent string such as '75%'.", path });

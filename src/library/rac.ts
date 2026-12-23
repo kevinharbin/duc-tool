@@ -12,6 +12,7 @@
 
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../engine/electrical.ts";
 import type { CableRow } from "./types.ts";
+import { cellNumber } from "./vendor-csv.ts";
 
 export interface RacOptions {
   temperatureC?: number;
@@ -52,10 +53,12 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
   const temperatureProvenance = options.temperatureC != null ? "user" : temperatureFromRow != null ? "library" : "default";
   const frequencyHz = options.frequencyHz ?? 60;
   const frequencyProvenance = options.frequencyHz != null ? "user" : "default";
-  const ks = options.ks ?? 1;
-  const kp = options.kp ?? 1;
-  const ksProvenance = options.ks != null ? "user" : "default";
-  const kpProvenance = options.kp != null ? "user" : "default";
+  const ksRow = row.vendorRow ? cellNumber(row.vendorRow, "ks") : null;
+  const kpRow = row.vendorRow ? cellNumber(row.vendorRow, "kp") : null;
+  const ks = options.ks ?? ksRow ?? 1;
+  const kp = options.kp ?? kpRow ?? 1;
+  const ksProvenance = (options.ks ?? ksRow) != null ? "user" : "default";
+  const kpProvenance = (options.kp ?? kpRow) != null ? "user" : "default";
   if (row.rdc_source?.vendor_data === false) flags.push("Rdc is not vendor data");
   if (row.cond_od_source?.vendor_data === false) flags.push("Conductor OD is not vendor data");
   if (row.ins_od_source?.vendor_data === false) flags.push("Insulation OD is not vendor data");

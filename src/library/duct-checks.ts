@@ -78,6 +78,7 @@ function check(layout: BankLayout, conduit: LayoutConduit): DuctCheck {
 
 function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[]): { size: DuctCheck["suggestedSize"]; reason: string | null } {
   const current = findConduitType(conduit.typeId ?? "");
+  if (!current && conduit.typeId) return { size: null, reason: "This conduit is a project type, so no trade size is suggested." };
   if (!current) return { size: null, reason: "This conduit has an entered size, so no trade size is suggested." };
   const next = CONDUIT_TYPES.find((type) => {
     if (type.material !== current.material || type.odIn <= current.odIn) return false;

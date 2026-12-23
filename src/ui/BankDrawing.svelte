@@ -22,7 +22,7 @@
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
     locked: boolean;
-    onselect: (id: string) => void;
+    onselect: (id: string, extend?: boolean) => void;
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
     /** Why one cable may not go to a conduit, or null when it may. */
@@ -42,6 +42,9 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
   let pad = $derived(span * 0.17);
+  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
+  let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
+  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0) ? 1.8 : 1));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
@@ -65,7 +68,7 @@
 
   function press(event: PointerEvent, id: string) {
     if (placingM != null || event.button !== 0) return;
-    onselect(id);
+    onselect(id, event.shiftKey);
     const point = at(event);
     const conduit = layout.conduits.find((item) => item.id === id);
     if (locked || !point || !conduit) return;
@@ -152,7 +155,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad} ${-pad * 0.55} ${width + pad * 2} ${height + pad * 1.6}`}
+  viewBox={`${-pad} ${viewTop} ${width + pad + viewRight} ${height + pad * 1.9 - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}`}
   onpointermove={move}
@@ -164,8 +167,15 @@
   {#if layout.envelope}
     <rect x="0" y="0" {width} {height} class="concrete" />
     <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
-      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
+      {layout.variant === "reinforced" ? "Reinforced · " : ""}Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
     </text>
+  {/if}
+
+  {#if layout.variant === "reinforced" && layout.cage && !layout.hideRebar}
+    <rect x={layout.cage.x0M * IN_PER_M} y={layout.cage.y0M * IN_PER_M} width={(layout.cage.x1M - layout.cage.x0M) * IN_PER_M} height={(layout.cage.y1M - layout.cage.y0M) * IN_PER_M} class="tie" />
+    {#each layout.bars ?? [] as bar (bar.id)}
+      <circle data-bar={bar.id} cx={bar.xM * IN_PER_M} cy={bar.yM * IN_PER_M} r={(bar.diameterM / 2) * IN_PER_M} class="bar" />
+    {/each}
   {/if}
 
   {#each columns as x, i (x)}
@@ -232,10 +242,24 @@
     {:else}
       {@const from = cover.face === "top" ? 0 : cy + r}
       <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
-      <text data-cover={cover.face} x={cx + r * 0.6 + text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text}>{show(gap)}</text>
+      <text data-cover={cover.face} x={cx + r * 0.6 - text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {/if}
   {/each}
 
+  {#each layout.bareGrounds ?? [] as ground (ground.id)}
+    {@const cx = ground.xM * IN_PER_M}
+    {@const cy = ground.yM * IN_PER_M}
+    {@const r = (ground.diameterM / 2) * IN_PER_M}
+    <circle data-bare-ground={ground.id} {cx} {cy} {r} class="bare" />
+    <text x={cx} y={cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45} font-size={text * 0.75} text-anchor="middle">{ground.id} 0 A</text>
+  {/each}
+  {#if tapeY != null}
+    <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
+    <text x="0" y={tapeY - text * 0.35} font-size={text * 0.75}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
+  {/if}
+  {#if layout.drawingNotes}
+    <text x="0" y={height + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
+  {/if}
   {#if carry?.moved}
     <circle cx={carry.x * IN_PER_M} cy={carry.y * IN_PER_M} r={(carry.cable.diameterM / 2) * IN_PER_M} class="ghost" />
   {/if}
@@ -268,4 +292,8 @@
   .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .ghost { fill: #1f5a7a33; stroke: #1f5a7a; vector-effect: non-scaling-stroke; pointer-events: none; }
   .tag { font-weight: 650; paint-order: stroke; stroke: #e7e1d6; stroke-width: 4; vector-effect: non-scaling-stroke; }
+  .bar { fill: #5a4632; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tie { fill: none; stroke: #5a4632; vector-effect: non-scaling-stroke; }
+  .bare { fill: #4d8b57; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tape { stroke: #c45c12; stroke-width: 2; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; }
 </style>

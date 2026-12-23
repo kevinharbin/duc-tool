@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { bankLayout, rawList, type Raw } from "../src/schema/layout.ts";
+import { choicesFor, commandsForWrites } from "../src/ui/tables/sheet.ts";
+import { columnsFor, rowsFor } from "../src/ui/tables/rows.ts";
 import { placesText } from "../src/schema/split.ts";
 
 const LV = { id: "SW-10000-500", insulationRho: "350" };
@@ -163,5 +165,39 @@ describe("placements given at once", () => {
     expect(run(session, { command: "circuit.update", id: "C1", circuit: { sets: 2 } }).errors[0]?.code).toBe("PLACEMENTS");
     const added = run(session, { command: "circuit.add", conduitId: "D1", cableRow: LV, circuit: { placements: [{ phase: "A", conduitId: "D1" }, { phase: "B", conduitId: "R1" }, { phase: "C", conduitId: "D1" }] } });
     expect(added.errors[0]?.code).toBe("SPLIT_METALLIC");
+  });
+});
+
+describe("split circuits with the tables and the Reinforced variant", () => {
+  const input = (session: Session) => {
+    const bank = (session.document!.raw as { banks: Raw[] }).banks[0]!;
+    return { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: bankLayout(session.document!.raw, "B"), units: "us" as const, unvalidatedPaths: [] };
+  };
+
+  it("lists every conduit in the circuits table, and one conduit there puts it back together", () => {
+    const session = start();
+    must(session, move("B", "D2"));
+    const row = rowsFor("circuits", input(session))[0]!;
+    expect(row.values.conduit).toBe("D1 A, C · D2 B");
+    const ctx = { bankId: "B", ...input(session), conduitIds: ["D1", "D2", "D3"] };
+    expect(choicesFor(columnsFor("circuits", "us").find((column) => column.id === "conduit")!, row, ctx).map((item) => item.value).sort()).toEqual(["D1", "D1 A, C · D2 B", "D2", "D3"]);
+    expect(commandsForWrites("circuits", "C1", { conduit: row.values.conduit! }, ctx)).toEqual({ ok: true, commands: [] });
+    const planned = commandsForWrites("circuits", "C1", { conduit: "D1" }, ctx);
+    if (!planned.ok) throw new Error(planned.message);
+    must(session, { command: "batch", commands: planned.commands });
+    expect(circuit(session).placements).toBeUndefined();
+    expect(rowsFor("circuits", input(session))[0]!.values.conduit).toBe("D1");
+  });
+
+  it("solves both variants with the cables apart, and moves one ground of a circuit", () => {
+    const session = start();
+    must(session, move("B", "D2"));
+    must(session, { command: "circuit.update", id: "C1", circuit: { grounds: [{ count: 1, size: "2 AWG", material: "Cu", bare: true }] } });
+    must(session, { command: "circuit.move", id: "C1", phase: "ground", groundEntry: 1, conduitId: "D2" });
+    expect(rawList(circuit(session).grounds)[0]!.conduitId).toBe("D2");
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    const done = must(session, { command: "calc.run" });
+    expect(done.reinforcedResult!.normal!.conductors.map((item) => item.conduitId)).toEqual(["D1", "D2", "D1"]);
+    expect(done.reinforcedResult!.final).toBe(true);
   });
 });

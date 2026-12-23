@@ -148,12 +148,12 @@ export function placesToFields(circuit: Raw, places: Place[]): Raw {
 }
 
 /** The circuit with one cable in another conduit, or a sentence saying why there is no such cable. */
-export function movedCable(circuit: Raw, cable: { phase: string; set?: number; ground?: number }, conduitId: string): Raw | string {
+export function movedCable(circuit: Raw, cable: { phase: string; set?: number; groundEntry?: number }, conduitId: string): Raw | string {
   const id = String(circuit.id ?? "");
   if (circuit.construction === "3/C") return `Circuit ${id} is a 3/C cable. It cannot be split across conduits.`;
   if (buried(circuit)) return `Circuit ${id} is buried without conduit. Move its cables by their own x, y and depth.`;
   const places = circuitPlaces(circuit);
-  const ground = cable.phase === "ground" ? (cable.ground ?? 1) - 1 : null;
+  const ground = cable.phase === "ground" ? (cable.groundEntry ?? 1) - 1 : null;
   const at = places.findIndex((place) => place.phase === cable.phase && place.ground === ground && (ground != null || place.set === (cable.set ?? 1)));
   if (at < 0) return `Circuit ${id} has no ${ground != null ? `ground ${ground + 1}` : cable.phase === "N" ? "neutral" : `phase ${cable.phase}`}${ground == null && cable.set != null ? ` in set ${cable.set}` : ""}.`;
   const lead = places.find((place) => place.phase === "A" && place.set === 1) ?? places[0]!;
