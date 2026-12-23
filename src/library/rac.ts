@@ -2,9 +2,9 @@
 /**
  * Rac for one library row. Core spec section 3: Rac = Rdc(T) · (1 + Ycs + Ycp).
  * Vendor sheets store Rdc at 25 °C. Ycs and Ycp use the engine's skin and
- * proximity factors. ks and kp default to 1, the same default the project
- * parser uses when a cable omits them. The signed spec says stranding sets
- * those defaults and does not list the numbers.
+ * proximity factors. ks and kp default to 1 for round solid and stranded
+ * conductors, Cu or Al (Kevin Harbin, 2026-12-02, issue #109). No built-in
+ * row is segmental; a segmental conductor needs its own ks and kp.
  *
  * Ycp needs a phase spacing. A library row does not carry one, so Ycp is 0
  * and flagged until the caller supplies a spacing.
@@ -56,9 +56,6 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
   const kp = options.kp ?? 1;
   const ksProvenance = options.ks != null ? "user" : "default";
   const kpProvenance = options.kp != null ? "user" : "default";
-  if (ksProvenance === "default" || kpProvenance === "default") {
-    flags.push("ks and kp use the parser default 1; the signed spec does not tabulate stranding defaults");
-  }
   if (row.rdc_source?.vendor_data === false) flags.push("Rdc is not vendor data");
   if (row.cond_od_source?.vendor_data === false) flags.push("Conductor OD is not vendor data");
   if (row.ins_od_source?.vendor_data === false) flags.push("Insulation OD is not vendor data");

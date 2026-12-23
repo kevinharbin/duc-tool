@@ -31,6 +31,9 @@ for fp in sorted(glob.glob(DATA+'/*.json')):
         for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
             v=r.get(k)
             cs=r.get(k[:-3]+'_source') if k in ('cond_od_in','ins_od_in') else None   # cond_od_source / ins_od_source
+            if cs and cs.get('kind')=='calculated':   # not printed: must equal conductor OD + 2 x insulation
+                if abs(v-round(r['cond_od_in']+2*r['ins_thk_mil']/1000,4))>1e-9: bad.append((r['id'],k+' (calculated)'))
+                continue
             if cs:   # vendor written correction (or one applied by engineer direction): the printed value must be on the line, the stored value must be the corrected one
                 if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not any(abs(cs['printed_value_in']-x)<1e-9 for x in ns): bad.append((r['id'],k+' (correction)'))
                 continue

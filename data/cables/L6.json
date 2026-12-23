@@ -1979,7 +1979,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.133,
    "ins_shield_od_in": null,
    "shield_type": "Al/Mylar/Al foil 100% + tinned Cu braid 85%",
    "shield_tape_thk_mil": null,
@@ -2007,12 +2007,20 @@
    "temp_emerg_source": null,
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Spec LinkCard product, but this construction has ONE insulated ground (size equal to phase) plus drain wire, not three symmetrical grounds; Southwire SPEC 45451 is the symmetrical-ground product."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.133,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45442-12-645826",
@@ -2042,7 +2050,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.154,
    "ins_shield_od_in": null,
    "shield_type": "Al/Mylar/Al foil 100% + tinned Cu braid 85%",
    "shield_tape_thk_mil": null,
@@ -2070,12 +2078,20 @@
    "temp_emerg_source": null,
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Spec LinkCard product, but this construction has ONE insulated ground (size equal to phase) plus drain wire, not three symmetrical grounds; Southwire SPEC 45451 is the symmetrical-ground product."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.154,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45442-10-645827",
@@ -2105,7 +2121,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.177,
    "ins_shield_od_in": null,
    "shield_type": "Al/Mylar/Al foil 100% + tinned Cu braid 85%",
    "shield_tape_thk_mil": null,
@@ -2133,12 +2149,20 @@
    "temp_emerg_source": null,
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Spec LinkCard product, but this construction has ONE insulated ground (size equal to phase) plus drain wire, not three symmetrical grounds; Southwire SPEC 45451 is the symmetrical-ground product."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.177,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45442-8-677299",
@@ -2168,7 +2192,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.243,
    "ins_shield_od_in": null,
    "shield_type": "Al/Mylar/Al foil 100% + tinned Cu braid 85%",
    "shield_tape_thk_mil": null,
@@ -2196,12 +2220,20 @@
    "temp_emerg_source": null,
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Spec LinkCard product, but this construction has ONE insulated ground (size equal to phase) plus drain wire, not three symmetrical grounds; Southwire SPEC 45451 is the symmetrical-ground product."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.243,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-14-580672",
@@ -2231,7 +2263,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 60,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.19,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2258,10 +2290,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.19,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-12-580685",
@@ -2291,7 +2331,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 60,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.208,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2318,10 +2358,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.208,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-10-580693",
@@ -2351,7 +2399,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 60,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.233,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2378,10 +2426,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.233,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-8-569388",
@@ -2411,7 +2467,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 70,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.281,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2438,10 +2494,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.281,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-6-580701",
@@ -2471,7 +2535,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 70,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.317,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2498,10 +2562,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.317,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-4-569389",
@@ -2531,7 +2603,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 70,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.365,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2558,10 +2630,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.365,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-2-569387",
@@ -2591,7 +2671,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 70,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.422,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2618,10 +2698,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.422,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-1-677367",
@@ -2649,7 +2737,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 95,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.512,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2676,12 +2764,20 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
     "Published diameters are not monotonic (see GAPS.md); values kept as printed."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.512,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-1_0-644333",
@@ -2711,7 +2807,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 90,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.541,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2738,10 +2834,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.541,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-2_0-644334",
@@ -2771,7 +2875,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 90,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.585,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2798,10 +2902,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.585,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-3_0-644337",
@@ -2831,7 +2943,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 90,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.634,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2858,10 +2970,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.634,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-4_0-644338",
@@ -2891,7 +3011,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 90,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.692,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2918,10 +3038,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.692,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-250-644339",
@@ -2951,7 +3079,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.768,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -2978,10 +3106,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.768,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-300-TBA",
@@ -3009,7 +3145,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.82,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3036,12 +3172,20 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
     "Stock number printed as TBA on the sheet (not yet assigned)."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.82,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-350-644340",
@@ -3071,7 +3215,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.871,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3098,10 +3242,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.871,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-350-668921",
@@ -3129,7 +3281,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.871,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3156,10 +3308,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.871,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-400-TBA",
@@ -3187,7 +3347,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.915,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3214,12 +3374,20 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
     "Stock number printed as TBA on the sheet (not yet assigned)."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.915,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-500-644341",
@@ -3249,7 +3417,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 105,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.999,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3276,10 +3444,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.999,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-600-669099",
@@ -3307,7 +3483,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 120,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.105,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3334,10 +3510,18 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.105,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-45451-750-TBA",
@@ -3365,7 +3549,7 @@
    "ins_material": "XLPE (RHH/RHW-2)",
    "ins_thk_mil": 120,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.208,
    "ins_shield_od_in": null,
    "shield_type": "copper tape",
    "shield_tape_thk_mil": 5,
@@ -3392,12 +3576,20 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {
-    "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet."
+    "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
     "Stock number printed as TBA on the sheet (not yet assigned)."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.208,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "OKO-4-30-112-31-6450",

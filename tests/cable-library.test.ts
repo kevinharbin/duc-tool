@@ -218,6 +218,27 @@ describe("built-in cable library", () => {
     expect(flagged).toEqual([]);
   });
 
+  it("calculates a missing LV diameter over insulation and marks it as not vendor data", () => {
+    const lv = files.filter((file) => file.data.family.startsWith("L")).flatMap((file) => file.data.rows);
+    const num = (row: CableRow, key: string) => (typeof row[key] === "number" ? (row[key] as number) : null);
+    const sum = (row: CableRow) => num(row, "cond_od_in")! + (2 * num(row, "ins_thk_mil")!) / 1000;
+    const kindOf = (row: CableRow) => (row.ins_od_source as Record<string, unknown> | undefined)?.kind;
+    const calculable = lv.filter((row) => num(row, "cond_od_in") && num(row, "ins_thk_mil"));
+    expect(calculable.filter((row) => num(row, "ins_od_in") == null).map((row) => row.id)).toEqual([]);
+    const calculated = lv.filter((row) => kindOf(row) === "calculated");
+    expect(calculated.length).toBe(237);
+    for (const row of calculated) {
+      expect(num(row, "ins_od_in"), row.id).toBeCloseTo(sum(row), 4);
+      expect((row.ins_od_source as Record<string, unknown>).vendor_data, row.id).toBe(false);
+    }
+    // The same sum reproduces every LV value that a sheet prints.
+    const printed = calculable.filter((row) => row.ins_od_source == null);
+    expect(printed.length).toBeGreaterThan(0);
+    for (const row of printed) expect(num(row, "ins_od_in"), row.id).toBeCloseTo(sum(row), 3);
+    const mv = files.filter((file) => file.data.family.startsWith("M")).flatMap((file) => file.data.rows);
+    expect(mv.filter((row) => kindOf(row) === "calculated")).toEqual([]);
+  });
+
   it("restricts flags to documented values", () => {
     expect(flags.has("suspected_vendor_typo:cond_od_in")).toBe(true);
     const flagged: string[] = [];

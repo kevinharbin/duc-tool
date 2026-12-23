@@ -31,7 +31,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.124,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -60,13 +60,22 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0.",
     "Layer sum check: computed layer sum differs from printed OD by more than 3% (values kept as printed)."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.124,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10005-14-r2",
@@ -94,7 +103,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.131,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -123,12 +132,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.131,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10005-12",
@@ -156,7 +174,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.141,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -185,12 +203,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.141,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10005-12-r2",
@@ -218,7 +245,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.149,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -247,12 +274,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.149,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10005-10",
@@ -280,7 +316,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.162,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -309,12 +345,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.162,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10005-10-r2",
@@ -342,7 +387,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 30,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.173,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -371,12 +416,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.173,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10006-8",
@@ -404,7 +458,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.232,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -433,12 +487,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.232,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
+   }
   },
   {
    "id": "SW-10006-6",
@@ -466,7 +529,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.267,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -495,12 +558,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.267,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.007 in"
+   }
   },
   {
    "id": "SW-10006-4",
@@ -528,7 +600,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.315,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -557,12 +629,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.315,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
+   }
   },
   {
    "id": "SW-10006-3",
@@ -590,7 +671,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.342,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -619,12 +700,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.342,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
+   }
   },
   {
    "id": "SW-10006-2",
@@ -652,7 +742,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.373,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -681,12 +771,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.373,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
+   }
   },
   {
    "id": "SW-10006-1",
@@ -714,7 +813,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 55,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.432,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -743,12 +842,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.432,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.005 in"
+   }
   },
   {
    "id": "SW-10006-1_0",
@@ -776,7 +884,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 55,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.472,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -805,12 +913,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.472,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10006-2_0",
@@ -838,7 +955,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 55,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.515,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -867,12 +984,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.515,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.005 in"
+   }
   },
   {
    "id": "SW-10006-3_0",
@@ -900,7 +1026,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 55,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.566,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -929,12 +1055,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.566,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10006-4_0",
@@ -962,7 +1097,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 55,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.622,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -991,12 +1126,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.622,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
+   }
   },
   {
    "id": "SW-10006-250",
@@ -1024,7 +1168,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.688,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1053,12 +1197,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.688,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.008 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-300",
@@ -1086,7 +1239,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.741,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1115,12 +1268,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.741,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.009 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-350",
@@ -1148,7 +1310,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.791,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1177,12 +1339,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.791,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.012 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-400",
@@ -1210,7 +1381,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.836,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1239,12 +1410,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.836,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.013 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-500",
@@ -1272,7 +1452,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.919,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1301,12 +1481,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.919,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.015 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-600",
@@ -1334,7 +1523,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.026,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1363,12 +1552,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.026,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.018 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-750",
@@ -1396,7 +1594,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.128,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1425,12 +1623,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.128,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.021 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10006-1000",
@@ -1458,7 +1665,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.277,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1487,12 +1694,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.277,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.008 in"
+   }
   },
   {
    "id": "SW-10006-700",
@@ -1520,7 +1736,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.095,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1549,12 +1765,21 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.095,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.020 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10014-6",
@@ -2713,7 +2938,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.224,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2742,14 +2967,23 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
     "Fill row (three-vendor rule): Southwire SPEC 10014 (L2 Al primary) does not list 8 AWG.",
     "Unjacketed single conductor; jacket thickness 0.",
     "Rdc from this sheet: Table 2, p. 3 (\"8 0.9 99 1.071\")."
-   ]
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.224,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
+   }
   },
   {
    "id": "ENC-ALXHHW-3",
@@ -2777,7 +3011,7 @@
    "ins_material": "XLPE",
    "ins_thk_mil": 45.0,
    "ins_thk_basis": "as printed (sheet table); converted from inches (x1000)",
-   "ins_od_in": null,
+   "ins_od_in": 0.328,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2808,7 +3042,6 @@
     "catalog_number": "Sheet table lists sizes only; no stock numbers in the table.",
     "revision_id": "Sheet shows \"Last Edit\" date only.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "metal_weight_lb_kft": "Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.",
     "temp_emerg_C": "Not stated on this sheet."
    },
@@ -2826,6 +3059,16 @@
     "value_75C_ohm_kft": 0.403,
     "scaling": "R25 = R75 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755",
     "decided_by": "Kevin Harbin, 2026-11-25 9:38 AM CT"
+   },
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.328,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
    }
   }
  ]
