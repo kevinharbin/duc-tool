@@ -983,6 +983,7 @@ export default function App() {
             items={[
               "Each table case is checked at all three published earth ρ values and both load factors, so the 29 table cases give 174 compared ampacities, plus the worked-example values.",
               "Runs use Neher-McGrath, mode A (uniform ampacity), which is how the tables are rated.",
+              "Validation basis (decided by Kevin 2026-12-14, provisional): the table cases use concrete ρ = earth ρ, with diffusivity derived from ρ. This removes the envelope term in the comparison only; the engine keeps its concrete-envelope correction for real designs. It stays provisional until the concrete and earth assumption behind the source tables is confirmed. One 3×3 case (V14) reads low on this basis and is kept as an open, conservative deviation.",
               "The test file sets each table's stated conditions through normal inputs: earth ambient, earth and concrete ρ, cover to the top of the bank, duct spacing and size, conductor temperature limit, load factor with the table's loss factor entered as μ, and shield bonding (both ends, or single-point for open shields).",
               "The table cable constructions (insulation, jacket, shield or neutral size) are entered as user cable types, because the built-in MV list is MV-105 only. Neutral sizes are given as a fraction of the phase conductance and entered as Rs.",
               "The duct wall material used by the tables isn't a built-in conduit, so it's entered as a user conduit type with its own wall ρ.",

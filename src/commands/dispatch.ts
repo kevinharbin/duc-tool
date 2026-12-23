@@ -71,6 +71,8 @@ export interface CommandResponse {
   assumptions?: string[];
   project?: ProjectHeader | null;
   banks?: BankSummary[];
+  /** bank.delete: what went with the bank. */
+  removed?: { conduits: number; circuits: number };
   /** True when the file was written by a newer version. It can be read, not changed or run. */
   readOnly?: boolean;
   bank?: NormalizedBank;
@@ -266,6 +268,10 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
   if (command === "batch" && !Array.isArray(request.commands)) {
     return base(session, command, false, [{ code: "BATCH", message: "A batch needs a commands array." }]);
   }
+  const target = command === "bank.delete"
+    ? summaries(session).find((bank) => !request.bankId || bank.id === request.bankId || bank.name === request.bankId)
+    : undefined;
+  const removed = target ? { removed: { conduits: target.conduitCount, circuits: target.circuitCount } } : {};
   const commands = command === "batch" ? request.commands ?? [] : [request];
   const outcome = applyWrites(session.document, commands, {
     author: authorOf(request),
@@ -282,6 +288,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
       ...base(session, command, true, [], session.parsed?.warnings ?? session.document.warnings),
       ...documentView(session),
       author,
+      ...removed,
       changes: outcome.changes,
       revisionEntry: outcome.revisionEntry,
     };
@@ -300,6 +307,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
     ...documentView(session),
     author,
+    ...removed,
     changes: outcome.changes,
     revisionEntry: outcome.revisionEntry,
   };

@@ -142,6 +142,51 @@ describe("geometry commands", () => {
   });
 });
 
+describe("bank list", () => {
+  const names = (session: Session) => executeCommand(session, { command: "bank.list" }).banks!.map((bank) => bank.name);
+
+  it("refuses an empty or used name in every command with the same error", () => {
+    const session = start();
+    must(session, { command: "bank.create", name: "North" });
+    for (const command of ["bank.create", "bank.copy", "bank.rename"]) {
+      const empty = refuse(session, { command, bankId: "B", name: "  " }, "BANK_NAME");
+      expect(empty).toBe("Enter a bank name.");
+      expect(refuse(session, { command, bankId: "B", name: "north" }, "BANK_NAME")).toBe("A bank named 'north' already exists.");
+    }
+  });
+
+  it("copies a bank with its contents, and the copy is separate", () => {
+    const session = start();
+    must(session, { command: "circuit.add", conduitId: "D1", cableRow: LV });
+    must(session, { command: "bank.copy", bankId: "B", name: "B2" });
+    const rate = (id: string) => executeCommand(session, { command: "calc.run", bankId: id }).result!.normal!.circuits[0]!.currentA!;
+    const before = rate("B");
+    expect(rate("B2")).toBe(before);
+    must(session, { command: "geometry.set", bankId: "B2", envelope: { topDepth: "72" } });
+    expect(rate("B2")).toBeLessThan(before);
+    expect(rate("B")).toBe(before);
+  });
+
+  it("renames in place and frees the old name", () => {
+    const session = start();
+    must(session, { command: "bank.rename", bankId: "B", name: "b" });
+    must(session, { command: "bank.rename", bankId: "b", name: "South" });
+    must(session, { command: "bank.create", name: "B" });
+    expect(names(session)).toEqual(["South", "B"]);
+  });
+
+  it("deletes one bank, reports what went, and Undo restores it", () => {
+    const session = start();
+    must(session, { command: "circuit.add", conduitId: "D1", cableRow: LV });
+    must(session, { command: "bank.create", name: "North" });
+    const before = JSON.stringify(session.document!.raw);
+    expect(must(session, { command: "bank.delete", bankId: "B" }).removed).toEqual({ conduits: 2, circuits: 1 });
+    expect(names(session)).toEqual(["North"]);
+    executeCommand(session, { command: "undo" });
+    expect(JSON.stringify(session.document!.raw)).toBe(before);
+  });
+});
+
 describe("circuits", () => {
   it("solves two circuits in one conduit as separate heat sources", () => {
     const session = start();
