@@ -28,6 +28,8 @@ nav b{font-size:20px;margin-right:auto}
 .alpha{margin:0;max-width:none;padding:10px max(5vw,16px);background:#1b1612;color:#fff;font-size:16px}
 .lead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 48px;align-items:end}
 .lead p{font-size:18px}
+.open{display:inline-block;padding:12px 22px;background:#1b1612;color:#fff;font-weight:700;text-decoration:none;border-radius:6px}
+.open:hover,.open:focus-visible{background:#3a3028}
 .cut{display:block;width:100%;height:clamp(430px,50vw,680px);background:#33251b}
 .modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
 .modes b{display:block;font-size:64px;line-height:1;font-weight:800;color:var(--red);margin-bottom:10px}
@@ -54,7 +56,8 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
 <header class="top"><div class="in">
 <nav aria-label="Page"><b>DUC Tool</b><a href="#modes">Solve modes</a><a href="#use">How it works</a><a href="#checks">Checks</a><a href="#status">Status</a></nav>
 <div class="lead"><h1>How much current can a buried duct bank carry?</h1>
-<p>DUC Tool, the Ductbank Underground Cable Tool, works out the steady-state ampacity of power cables in concrete duct banks. It is one HTML file that runs in the browser with no network connection.</p></div>
+<p>DUC Tool, the Ductbank Underground Cable Tool, works out the steady-state ampacity of power cables in concrete duct banks. It is one HTML file that runs in the browser with no network connection.</p>
+<p><a class="open" href="app/">Open the tool</a></p></div>
 </div></header>
 
 <svg id="cut" class="cut" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Cutaway of a buried duct bank: twelve conduits in concrete, coloured by conductor temperature from 45.5 to 51.9 °C"></svg>

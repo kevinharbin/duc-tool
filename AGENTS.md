@@ -11,7 +11,7 @@ Offline single-file HTML calculator for steady-state duct-bank ampacity (GPL-3.0
 - The shipped tool is one HTML file. It makes no network calls at runtime and loads nothing from a CDN.
 - Any IEC method is labeled `IEC-style, unverified`.
 - Rebar is drawn only. It never enters the calculation.
-- The repository is public, and GitHub Pages serves the webpage in `site/`. Changing visibility, creating tags or releases, or publishing the tool requires Kevin Harbin's explicit approval. Pull requests are not merged without Kevin.
+- The repository is public, and GitHub Pages serves the webpage in `site/` and, at `app/`, the tool built from `main`. Changing visibility, creating tags or releases, or publishing the tool anywhere else requires Kevin Harbin's explicit approval. Pull requests are not merged without Kevin.
 - The tool assists the engineer of record. The engineer of record decides whether a design complies with the code.
 
 ## Agent skills
