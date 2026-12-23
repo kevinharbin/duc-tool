@@ -16,6 +16,8 @@
   import { spacerIssues, spacerSetup } from "./library/array-layout.ts";
   import ArrayPanel from "./ui/ArrayPanel.svelte";
   import BankDrawing from "./ui/BankDrawing.svelte";
+  import { pickerCables } from "./library/vendor-csv.ts";
+  import CableLibrary from "./ui/CableLibrary.svelte";
   import BankTables from "./ui/BankTables.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
@@ -736,6 +738,7 @@
             {locked}
             drawing={picked}
             unvalidatedPaths={view.unvalidatedPaths}
+            ownCables={pickerCables(raw, true)}
             dryRun={tryEdit}
             commit={commitTable}
             ondrawing={(selection) => (picked = selection)}
@@ -804,11 +807,14 @@
               {units}
               {locked}
               {edit}
+              {session}
+              {raw}
             />
           {:else}
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
           {/if}
+          <CableLibrary {raw} {units} locked={locked || !project} {edit} ask={(request) => executeCommand(session, request)} download={(name, text) => host.download(name, new Blob(["\uFEFF", text], { type: "text/csv" }))} />
           <LibraryPanel {raw} locked={locked || !project} {edit} />
         {:else if step === "soil"}
           {#if found}

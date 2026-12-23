@@ -28,6 +28,7 @@ import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
+import { checkVendorRow, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
@@ -59,6 +60,10 @@ export interface CommandRequest extends EditorRequest {
   scope?: string;
   format?: string;
   layers?: string[];
+  /** cable.export: a header and column notes, with no rows. */
+  template?: boolean;
+  /** cable.pick: also offer project rows that are still drafts. */
+  drafts?: boolean;
   /** spacer.list: any of these narrows the list. */
   spacer?: { vendor?: string; tradeSize?: string; separationIn?: number };
   /** calc.run */
@@ -110,6 +115,10 @@ export interface CommandResponse {
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
   /** spacer.list: built-in rows, then the project's own. */
   spacers?: SpacerRow[];
+  /** cable.export */
+  csv?: { fileName: string; text: string };
+  /** cable.add, cable.update: what the rows still need, by row and column. */
+  cableIssues?: CellIssue[];
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
@@ -225,6 +234,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "undo" || command === "redo") {
     return historyCommand(session, command);
   }
+  if (command === "cable.export") return exportCables(session, request);
   if (command === "spacer.list") {
     return {
       ...base(session, command, true),
@@ -316,7 +326,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, spacer.list, bank.list, bank.get, validate, calc.run, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, drawing.export.`,
   }]);
 }
 
@@ -344,6 +354,23 @@ export function packCalcRun(
     verified: result.verified,
     conduitChecks,
   };
+}
+
+/** The project's cable rows as CSV, in project units unless the request names others. */
+function exportCables(session: Session, request: CommandRequest): CommandResponse {
+  const units = request.units ?? (session.parsed?.project?.units === "si" ? "si" : "us");
+  if (request.template) return { ...base(session, request.command, true), csv: { fileName: "cable-template.csv", text: vendorTemplate(units) } };
+  if (!session.document) return base(session, request.command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+  const name = fileSafe(session.parsed?.project?.name ?? "project");
+  return { ...base(session, request.command, true), csv: { fileName: `${name}-cables.csv`, text: writeVendorCsv(projectCables(session.document.raw), units) } };
+}
+
+function cableIssuesOf(session: Session, request: CommandRequest): CellIssue[] {
+  if (request.csv != null) return readVendorCsv(String(request.csv)).issues;
+  const rows = projectCables(session.document?.raw);
+  const row = request.command === "cable.update" ? rows.find((item) => item.type_id === request.id) : rows.at(-1);
+  const check = row ? checkVendorRow(row) : null;
+  return check ? [...check.errors, ...check.notes] : [];
 }
 
 /** One bank's cross-section. The heat map is not drawn in this build. */
@@ -426,6 +453,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
   trimStack(session.undo);
   const parsed = reparse(session);
   return {
+    ...(command.startsWith("cable.") ? { cableIssues: cableIssuesOf(session, request) } : {}),
     ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
     ...documentView(session),
     author,

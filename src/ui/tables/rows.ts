@@ -6,6 +6,7 @@
 
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { findRow } from "../../library/picker.ts";
+import type { CableRow } from "../../library/types.ts";
 import { isRaw, rawList, type BankLayout, type Raw } from "../../schema/layout.ts";
 import { shownIn } from "../../schema/unit-fields.ts";
 import { entryLength, shown } from "../edit-types.ts";
@@ -83,14 +84,20 @@ export function columnsFor(kind: TableKind, units: "us" | "si"): SheetColumn[] {
   ];
 }
 
+/** A cable row of the project, from pickerCables. */
+export interface OwnCable {
+  row: CableRow;
+  approved: boolean;
+}
+
 export function rowsFor(
   kind: TableKind,
-  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[] },
+  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[]; ownCables?: OwnCable[] },
 ): SheetRow[] {
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
   }
-  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units)));
+  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units, input.ownCables ?? [])));
 }
 
 function conduitRow(
@@ -154,15 +161,16 @@ function circuitRow(circuit: Raw): SheetRow {
   };
 }
 
-function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si"): SheetRow {
+function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", ownCables: OwnCable[]): SheetRow {
   const id = shown(circuit.id);
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const libraryId = shown(cable.libraryId);
-  const row = libraryId ? findRow(builtinCables, libraryId) : undefined;
+  const own = ownCables.find((item) => item.row.id === libraryId);
+  const row = libraryId ? findRow(builtinCables, libraryId) ?? own?.row : undefined;
   const selection = cableSelectionOf(row);
   const shield = isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null;
   const example = unvalidatedPaths.some((path) => path.includes(`circuits`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
-    || (libraryId !== "" && !checkedCableIds.has(libraryId));
+    || (libraryId !== "" && !checkedCableIds.has(libraryId) && own?.approved !== true);
   return {
     id,
     kind: "circuit",

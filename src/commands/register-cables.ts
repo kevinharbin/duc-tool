@@ -10,6 +10,7 @@ import { findRow, pickRows, rowLabel, sourceTag } from "../library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
 import { cableFromRow, groundDiameter } from "../library/to-cable.ts";
+import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
 import type { CableRow } from "../library/types.ts";
 import {
   COMMAND_INTERFACE_VERSION,
@@ -23,10 +24,16 @@ import { registerEditorLibrary } from "./editor.ts";
 
 registerCablePick((session, request) => pickCable(session, request));
 registerEditorLibrary({
-  cable(id, entry) {
+  cable(id, entry, root) {
     const row = findRow(builtinCables, id);
-    return row ? cableFromRow(row, entry) : { ok: false, message: `There is no built-in cable '${id}'.` };
+    if (row) return cableFromRow(row, entry);
+    const own = projectCables(root).find((item) => item.type_id === id);
+    if (!own) return { ok: false, message: `There is no cable '${id}' in the library.` };
+    const check = checkVendorRow(own);
+    if (check.errors.length > 0) return { ok: false, message: `${id} cannot be used yet. ${check.errors[0]!.column}: ${check.errors[0]!.message}` };
+    return check.usable ? cableFromRow(toCableRow(own), entry) : { ok: false, message: `${id} is retired.` };
   },
+  row: (id) => findRow(builtinCables, id),
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
 });
 
@@ -43,8 +50,9 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
     };
   }
   const placeholder = request.library === "placeholder";
-  const rows = placeholder ? PLACEHOLDER_CABLES : builtinCables;
-  const checked = placeholder ? new Set<string>() : checkedCableIds;
+  const own = placeholder ? [] : pickerCables(session.document?.raw, request.drafts === true);
+  const rows = placeholder ? PLACEHOLDER_CABLES : own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
+  const checked = placeholder ? new Set<string>() : own.length ? new Set([...checkedCableIds, ...own.filter((item) => item.approved).map((item) => item.row.id)]) : checkedCableIds;
   const picked = pickRows(rows, request.selection ?? {}, checked);
   const row = picked.resolvedId ? findRow(rows, picked.resolvedId) : undefined;
   return {

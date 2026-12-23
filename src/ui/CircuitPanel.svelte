@@ -6,6 +6,8 @@
   import type { BankSolveReport } from "../engine/report.ts";
   import { builtinCables } from "../library/builtin.ts";
   import { isShieldedRow } from "../library/to-cable.ts";
+  import { pickerCables } from "../library/vendor-csv.ts";
+  import type { Session } from "../commands/dispatch.ts";
   import { isRaw, rawList, type LayoutConduit, type Raw } from "../schema/layout.ts";
   import CablePicker from "./CablePicker.svelte";
   import CommentBox from "./CommentBox.svelte";
@@ -25,8 +27,10 @@
     units: "us" | "si";
     locked: boolean;
     edit: Edit;
+    session: Session;
+    raw: unknown;
   }
-  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit }: Props = $props();
+  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit, session, raw }: Props = $props();
 
   const GROUND_SIZES = [...new Set(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean);
 
@@ -43,8 +47,9 @@
   let groundSize = $state<Record<string, string>>({});
   let groundBare = $state<Record<string, boolean>>({});
 
-  let row = $derived(builtinCables.find((item) => item.id === rowId) ?? null);
-  let needsShield = $derived(row != null && isShieldedRow(row));
+  let row = $derived(builtinCables.find((item) => item.id === rowId) ?? pickerCables(raw, true).find((item) => item.row.id === rowId)?.row ?? null);
+  // A project row carries its own shield resistance.
+  let needsShield = $derived(row != null && !row.vendorRow && isShieldedRow(row));
 
   $effect(() => {
     // Another conduit starts with the form closed, so a cable is never added to the wrong one.
@@ -110,7 +115,7 @@
   function cableValues(circuit: Raw) {
     const cable = isRaw(circuit.cable) ? circuit.cable : {};
     const row = libraryCable(cable, (id, entry) => {
-      const found = builtinCables.find((item) => item.id === id);
+      const found = builtinCables.find((item) => item.id === id) ?? pickerCables(raw, true).find((item) => item.row.id === id)?.row;
       return found ? cableFromRow(found, entry) : { ok: false, message: "" };
     });
     return CABLE_VALUES.filter((item) => cable[item.key] != null || row?.[item.key] != null || item.key === "tempEmergC").map((item) => {
@@ -141,8 +146,11 @@
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
-    <CablePicker {units} onresolve={(id) => (rowId = id)} />
-    <p class="note">The data sheets do not give thermal resistivity or shield resistance, so they are entered here.</p>
+    <CablePicker {units} project={session} {raw} onresolve={(id) => (rowId = id)} />
+    {#if rowId}
+      <button type="button" disabled={locked} onclick={() => { const id = rowId!; problem = edit({ command: "cable.add", copyOf: id }) ?? `${id} was copied as a draft. It is under Project cable types below.`; }}>Copy to project and edit</button>
+    {/if}
+    <p class="note">{row?.vendorRow ? "A thermal resistivity left blank here is taken from the project row." : "The data sheets do not give thermal resistivity or shield resistance, so they are entered here."}</p>
     <div class="grid">
       <label>Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"}) <input bind:value={insulationRho} inputmode="decimal" /></label>
       <label>Jacket ρ <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>

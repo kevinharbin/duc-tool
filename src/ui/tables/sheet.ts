@@ -50,6 +50,8 @@ export interface SheetContext {
   conduits: Raw[];
   circuits: Raw[];
   conduitIds: string[];
+  /** Ids of the project's own cable rows. */
+  ownCableIds?: string[];
 }
 
 export type DryRun = (request: CommandRequest) => string | null;
@@ -397,7 +399,7 @@ function cableCommands(
   if (libraryId === current && writes.libraryId !== "") {
     return { ok: true, commands: Object.keys(given).length === 0 ? [] : [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableValues: given }] };
   }
-  if (!findRow(builtinCables, libraryId)) return { ok: false, message: libraryId ? `There is no built-in cable '${libraryId}'.` : "Choose a cable down to one library row.", columnId: "libraryId" };
+  if (!findRow(builtinCables, libraryId) && !ctx.ownCableIds?.includes(libraryId)) return { ok: false, message: libraryId ? `There is no cable '${libraryId}'.` : "Choose a cable down to one library row.", columnId: "libraryId" };
   const cableRow = { id: libraryId, insulationRho: shown(cable.insulationRho), jacketRho: shown(cable.jacketRho), shieldRdc20: shown(shield?.rdc20), ...given };
   return { ok: true, commands: [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableRow }] };
 }
