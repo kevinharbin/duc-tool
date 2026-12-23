@@ -45,6 +45,11 @@ export interface CableRow {
   rdc_25C_ohm_kft?: number | null;
   temp_normal_C?: number | null;
   flags?: string[];
+  source_url?: string | null;
+  /** Page of a project row, which can be text. */
+  page_text?: string | null;
+  /** The entered text, on a row that came from the project and not from the built-in data. */
+  vendorRow?: Record<string, string>;
   /** Placeholder rows. Real vendor rows leave this unset. */
   exampleData?: boolean;
   rdc_source?: CableSourceNote | null;

@@ -14,6 +14,8 @@ import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { findConduitType } from "../library/conduits.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
+import type { CableRow } from "../library/types.ts";
+import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, type VendorRow } from "../library/vendor-csv.ts";
 import {
   bankLayout,
   circuitConduits,
@@ -48,6 +50,14 @@ export interface EditorRequest {
   cableRow?: { id: string } & CableEntry;
   /** circuit.move */
   conduitId?: string;
+  /** cable.add: CSV text, or rows pasted from a spreadsheet. */
+  csv?: string;
+  /** cable.add: a row with a type_id already in the project takes its place. */
+  replace?: boolean;
+  /** cable.add: the library row to copy. */
+  copyOf?: string;
+  /** cable.add, cable.update: values by CSV column name. */
+  row?: Raw;
   /** conduit.delete: also remove the circuits in it. */
   withCircuits?: boolean;
 }
@@ -60,7 +70,9 @@ export interface Write {
 export type Expansion = { ok: true; writes: Write[] } | { ok: false; code: string; message: string; path?: string };
 
 export interface EditorLibrary {
-  cable(id: string, entry: CableEntry): CableResult;
+  cable(id: string, entry: CableEntry, root: unknown): CableResult;
+  /** A built-in row, to copy. */
+  row(id: string): CableRow | undefined;
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
 }
 
@@ -100,7 +112,13 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "load.set": loadSet,
 };
 
-export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(COMMANDS)];
+/** Commands on the project itself. They need no bank. */
+const CABLE_COMMANDS: Record<string, (root: Raw, request: EditorRequest) => Write[]> = {
+  "cable.add": cableAdd,
+  "cable.update": cableUpdate,
+};
+
+export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(CABLE_COMMANDS), ...Object.keys(COMMANDS)];
 
 export function isEditorCommand(command: unknown): command is string {
   return typeof command === "string" && EDITOR_COMMANDS.includes(command);
@@ -120,6 +138,8 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
   try {
     if (!isRaw(root)) throw new Refusal("ROOT", "The project document is not an object.");
     if (request.command === "bank.create") return { ok: true, writes: bankCreate(root, request) };
+    const onCables = CABLE_COMMANDS[request.command ?? ""];
+    if (onCables) return { ok: true, writes: onCables(root, request) };
     const run = COMMANDS[request.command ?? ""];
     if (!run) throw new Refusal("NOT_IMPLEMENTED", `Command '${request.command}' is not an edit command.`);
     const banks = rawBanks(root);
@@ -379,6 +399,91 @@ function conduitDelete(ctx: Context, request: EditorRequest): Write[] {
   return writes;
 }
 
+// ---- project cable rows
+
+function cableCells(given: Raw): VendorRow {
+  const names = new Set(VENDOR_COLUMNS.flatMap((column) => [column.name, metricName(column)]));
+  const out: VendorRow = {};
+  for (const [key, value] of Object.entries(given)) {
+    if (!names.has(key)) throw new Refusal("COLUMN", `'${key}' is not a cable column.`);
+    out[key] = value == null ? "" : String(value);
+  }
+  return out;
+}
+
+/** Sets the cells of a row. A column is kept in one unit, so the other unit's cell goes. */
+function mergeCells(row: VendorRow, cells: VendorRow): VendorRow {
+  const out = { ...row };
+  for (const [key, value] of Object.entries(cells)) {
+    const column = VENDOR_COLUMNS.find((item) => item.name === key || metricName(item) === key)!;
+    delete out[column.name];
+    delete out[metricName(column)];
+    if (value.trim() !== "") out[key] = value;
+  }
+  return out;
+}
+
+/** The file never holds a status the rules do not allow. */
+function settled(row: VendorRow): VendorRow {
+  return { ...row, status: checkVendorRow(row).status };
+}
+
+function cableAdd(root: Raw, request: EditorRequest): Write[] {
+  const rows = projectCables(root);
+  const builtIn = (id: string) => library?.row(id) != null;
+  let incoming: VendorRow[];
+  if (request.csv != null) {
+    const read = readVendorCsv(String(request.csv));
+    if (read.rows.length === 0) throw new Refusal("CSV", read.issues.map((issue) => `Line ${issue.line}${issue.column ? `, ${issue.column}` : ""}: ${issue.message}`).join(" "));
+    incoming = read.rows;
+  } else {
+    let start: VendorRow = { status: "draft" };
+    if (request.copyOf) {
+      const own = rows.find((row) => row.type_id === request.copyOf);
+      const from = library?.row(request.copyOf);
+      if (!own && !from) throw new Refusal("CABLE", `There is no cable '${request.copyOf}' in the library.`);
+      let id = `${request.copyOf}-copy`;
+      for (let n = 2; rows.some((row) => row.type_id?.toLowerCase() === id.toLowerCase()); n++) id = `${request.copyOf}-copy${n}`;
+      const { checked_by: _checked, ...copied } = own ?? vendorRowFrom(from!, id);
+      start = { ...copied, type_id: id, status: "draft" };
+    }
+    incoming = [mergeCells(start, cableCells(request.row ?? {}))];
+  }
+  const next = [...rows];
+  for (const row of incoming) {
+    const id = cellText(row, VENDOR_COLUMNS[0]!).trim();
+    if (!id) throw new Refusal("TYPE_ID", "A cable row needs a type_id.");
+    if (builtIn(id)) throw new Refusal("TYPE_ID", `'${id}' is a built-in row. Give the project row another type_id.`);
+    const at = next.findIndex((item) => item.type_id?.toLowerCase() === id.toLowerCase());
+    if (at >= 0 && !request.replace) throw new Refusal("TYPE_ID", `'${id}' is already in the project. Choose to replace it, or give the row another type_id.`);
+    next.splice(at < 0 ? next.length : at, at < 0 ? 0 : 1, settled({ ...row, type_id: id }));
+  }
+  return [{ path: "library.cables", value: next }];
+}
+
+function cableUpdate(root: Raw, request: EditorRequest): Write[] {
+  const rows = projectCables(root);
+  const index = rows.findIndex((row) => row.type_id === request.id);
+  if (index < 0) throw new Refusal("CABLE", `Project cable ${String(request.id)} was not found. Built-in rows are read-only; copy one first.`);
+  const cells = cableCells(request.row ?? {});
+  if (cells.type_id !== undefined && cells.type_id !== request.id) throw new Refusal("TYPE_ID", "The type_id of a row does not change. Copy the row under a new type_id.");
+  const next = mergeCells(rows[index]!, cells);
+  // A second check covers the values that were there, so a changed value needs it again.
+  const values = Object.keys(cells).filter((key) => !["status", "checked_by", "notes", "source_url"].includes(key) && cells[key] !== (rows[index]![key] ?? ""));
+  if (values.length > 0) {
+    if (cells.checked_by === undefined) delete next.checked_by;
+    if (cells.status === undefined && next.status === "approved") next.status = "draft";
+  }
+  if (cells.status === "approved") {
+    const check = checkVendorRow(next);
+    if (check.status !== "approved") {
+      const why = check.errors[0] ?? check.notes.find((item) => item.message.endsWith("draft."));
+      throw new Refusal("NOT_APPROVED", `This row cannot be approved yet. ${why ? `${why.column}: ${why.message}` : ""}`.trim());
+    }
+  }
+  return [{ path: `library.cables[${index}]`, value: settled(next) }];
+}
+
 // ---- circuits
 
 const BONDINGS = ["none", "both-ends", "single-point", "cross-bonded"];
@@ -453,7 +558,7 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
     if (!blank(entry.insulationRho)) entry.insulationRho = rho(entry.insulationRho, "insulation thermal resistivity", ctx.units);
     if (!blank(entry.jacketRho)) entry.jacketRho = rho(entry.jacketRho, "jacket thermal resistivity", ctx.units);
     if (!blank(entry.shieldRdc20)) entry.shieldRdc20 = resistance(entry.shieldRdc20, ctx.units);
-    const built = library.cable(entry.id, entry);
+    const built = library.cable(entry.id, entry, ctx.root);
     if (!built.ok) throw new Refusal("CABLE", built.message);
     fields.cable = built.value.cable;
     fields.construction = built.value.construction;

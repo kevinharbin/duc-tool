@@ -10,6 +10,7 @@
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
+  import CableLibrary from "./ui/CableLibrary.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
@@ -551,11 +552,14 @@
               {units}
               {locked}
               {edit}
+              {session}
+              {raw}
             />
           {:else}
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
           {/if}
+          <CableLibrary {raw} {units} locked={locked || !project} {edit} ask={(request) => executeCommand(session, request)} download={(name, text) => host.download(name, new Blob(["\uFEFF", text], { type: "text/csv" }))} />
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
