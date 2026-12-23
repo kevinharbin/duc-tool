@@ -54,5 +54,13 @@ Diameters over insulation that a low-voltage sheet does not print are calculated
 | `SW-46110-2-560182` | The diameter over the insulation shield (0.640 in) and overall diameter (0.790 in) are larger than on the 1 AWG cable. The weights agree with the larger size, so it may be right |
 | `ENC-CUMCPVC-6-3`, `ENC-CUMCPVC-2-3`, `ENC-CUMCPVC-2-4` | Armor and jacket do not add up to the overall diameter. These cables cannot be calculated |
 | `OKO-2-10-135-23-3019` | The insulation shield is thinner than on the other sizes. This cable cannot be calculated |
-| Prysmian SPEC 6360 | Weights do not rise with every size. No effect on ratings |
-| Prysmian SPEC 7350, five sizes | Copper weights are disputed and left blank |
+| Prysmian SPEC 6360 | 2 AWG (518 lb/1000 ft), 2/0 AWG (649) and 250 kcmil (1181) are heavier than the next larger size (488, 600 and 1032). No effect on ratings |
+| Prysmian SPEC 7350, five sizes | Copper weights are left blank. On 4/0, 250, 350 and 500 the lb/1000 ft and kg/km columns disagree. On 2/0 the weight is only 17 lb over 1/0. No effect on ratings |
+| Southwire SPEC 46405 and SPEC 46514, 2/0 AWG | Total weights (2401 and 877 lb/1000 ft) are higher than on 3/0 AWG (2359 and 829). No effect on ratings |
+
+## Printed on a sheet, but not stored in the tool
+
+| Sheet | Value | Printed | Expected |
+|---|---|---|---|
+| Southwire SPEC 45451, 14 AWG, stock 580672 | AC resistance at 75 °C | 8.265 Ω/1000 ft | 3.265 Ω/1000 ft, as on SPEC 10003. Same cause as its DC resistance |
+| Okonite Section 4, Sheet 8, catalog 112-31-3777 | Overall diameter in mm | 20.7 mm | 29.7 mm, which is the printed 1.17 in. The tool uses inches |
