@@ -32,6 +32,7 @@ import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTempl
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import type { BankTablesInput } from "../export/bank-tables.ts";
 import { bankReport, loadedBank, projectReport } from "../report/bank-report.ts";
 import { unvalidatedThermalPaths } from "../results/example-data.ts";
 import { summarize, type ResultsSummary } from "../results/summary.ts";
@@ -146,6 +147,8 @@ export interface CommandResponse {
   /** report.export: a complete HTML page laid out for Letter paper. Print it to make the PDF. */
   /** `reports` is the number of banks in it, for scope project. */
   report?: { format: "html"; title: string; fileName: string; html: string; reports?: number };
+  /** report.export with format csv or xlsx: the names of the tables, and the file as text (csv) or base64 (xlsx). */
+  tables?: { format: "csv" | "xlsx"; fileName: string; names: string[]; text?: string; base64?: string };
   /** report.export for scope project: every bank, and why it has no report yet. */
   reportBanks?: ReportBank[];
   /** results.get: the last run per conduit, per position and per shielded circuit. */
@@ -439,11 +442,66 @@ export function joinReports(session: Session, pages: readonly string[]): NonNull
   return { format: "html", title: page.title, fileName: `${fileSafe(page.title)}.html`, html: page.html, reports: pages.length };
 }
 
+/** What the tables of a bank are made from. */
+type TableExport = (input: BankTablesInput, format: "csv" | "xlsx", title: string) => { names: string[]; text?: string; base64?: string };
+let tableExportImpl: TableExport | null = null;
+
+/** The HTML shell registers this. The headless runner does not. */
+export function registerTableExport(impl: TableExport): void {
+  tableExportImpl = impl;
+}
+
+/**
+ * The tables of one bank as CSV or XLSX. The inputs can always be exported.
+ * Results are added only from a finished run of the inputs as they stand, and
+ * the file and the response both say when there are none.
+ */
+function exportTables(session: Session, request: CommandRequest, format: "csv" | "xlsx"): CommandResponse {
+  const { command } = request;
+  const refuse = (code: string, message: string) => base(session, command, false, [{ code, message }]);
+  if (!tableExportImpl) return refuse("NOT_AVAILABLE", "The tables are exported from the HTML tool. This build has no cable library.");
+  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "Tables are exported for one bank at a time. Give the scope as bank.");
+  const { document } = session;
+  const root = document?.raw;
+  const banks = rawBanks(root);
+  const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
+  const project = session.parsed?.project;
+  const layout = found ? bankLayout(root, found.id) : null;
+  if (!document || !found || !project || !layout) return refuse("BANK", "Bank not found.");
+  const iec = found.bank.method === "iec-style";
+  const problem = iec ? null : reportProblem(session, found)?.[0] ?? null;
+  const last = iec || problem ? undefined : session.runs.get(found.id)?.response;
+  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found));
+  const reasons: Record<string, string> = {
+    INPUTS: "Some inputs are missing or cannot be read.",
+    NO_RESULTS: "The bank has not been run.",
+    RESULTS_STALE: "The inputs changed after the last run. Run the bank again to add its results.",
+    NOT_FINAL: "The last run did not finish.",
+  };
+  const noResults = problem ? reasons[problem.code] ?? problem.message : null;
+  const warnings = noResults ? [{ code: "NO_RESULTS", message: `The file has no results. ${noResults}`, path: found.name }] : [];
+  if (request.dryRun) return base(session, command, true, [], warnings);
+  const title = [project.number, layout.name, "tables", session.now().slice(0, 10)].filter(Boolean).join(" ");
+  const made = tableExportImpl({
+    project, raw: found.bank, path: found.path, layout, bank: findBank(session, found.id), noResults, unvalidatedPaths,
+    run: last?.result ? { result: last.result, reinforced: last.reinforcedResult ?? null, summary: summarize(last.result, last.reinforcedResult, unvalidatedPaths.length > 0) } : null,
+    ownCables: pickerCables(root, true),
+    at: session.now(),
+  }, format, title);
+  return {
+    ...base(session, command, true, [], warnings),
+    method: iec ? "iec-style" : "neher-mcgrath",
+    verified: !iec,
+    tables: { format, fileName: `${fileSafe(title)}.${format}`, ...made },
+  };
+}
+
 /** One bank's report. It is made only from a finished run of the inputs as they stand, so a signed page never mixes two cases. */
 function exportReport(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   const refuse = (code: string, message: string, errors: Issue[] = []) => base(session, command, false, [{ code, message }, ...errors]);
-  if ((request.format ?? "html") !== "html") return refuse("FORMAT", "The report is a page for the browser to print to PDF. Ask for html here.");
+  if (request.format === "csv" || request.format === "xlsx") return exportTables(session, request, request.format);
+  if ((request.format ?? "html") !== "html") return refuse("FORMAT", "Give the format as html for the report, which the browser prints to PDF, or as csv or xlsx for the tables.");
   if (request.scope === "project") return exportReports(session, request);
   if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "Give the scope as bank or project.");
   const document = session.document;

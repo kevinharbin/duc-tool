@@ -268,7 +268,12 @@ export const ABOUT = {
   specVersion: "Core Specification v1.0.1",
   licence: "GPL-3.0-only",
   offline: "This page works fully offline. It has no accounts and no telemetry, and it sends nothing over the network. Your projects stay on this computer.",
+  /** On the page, on every page of a report and in the table files, until the tool is released. */
+  alpha: "Alpha build",
+  alphaText: "Alpha build. This tool is still being tested and its results are not yet reliable. Do not use them for design without an independent check.",
   disclaimer: "The results support a qualified engineer and do not replace one. The engineer of record is responsible for the inputs, the soil values and the use of the results, and must check them against the codes that apply.",
+  /** Third-party code built into the page whose licence asks for a notice. */
+  notices: "Excel files are written with SheetJS Community Edition, © SheetJS LLC, under the Apache License 2.0.",
   /** Opened only when the user follows the link. scripts/check-offline.mjs allows exactly these two addresses. */
   support: [
     { label: "X Money @kevinharbn", url: "https://x.com/kevinharbn", note: "Send via X Money in the X app." },

@@ -19,6 +19,7 @@ export const REPORT_STYLE = `
 .duc-report .running { display: flex; gap: 0.2in; justify-content: space-between; border-bottom: 1.5pt solid #1c1915; padding-bottom: 3pt; font-size: 8.5pt; }
 .duc-report .running span { overflow-wrap: anywhere; }
 .duc-report .running .when { white-space: nowrap; }
+.duc-report .alpha { margin: 2pt 0 0; font-size: 8pt; font-weight: bold; }
 .duc-report .front { height: 9.2in; display: flex; flex-direction: column; }
 .duc-report .front .figure { flex: 1 1 0; min-height: 0; margin: 0.1in 0; }
 .duc-report .front .figure svg { width: 100%; height: 100%; }
