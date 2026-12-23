@@ -621,7 +621,9 @@ function conduitFields(ctx: Context, given: Raw): Raw {
       magnetic: type.magnetic,
     });
   }
-  if (given.wallRho != null) out.wallRho = rho(given.wallRho, "duct wall thermal resistivity", ctx.units);
+  // A cleared value goes back to the built-in one of the material, where it has one.
+  if (given.wallRho === "") out.wallRho = undefined;
+  else if (given.wallRho != null) out.wallRho = rho(given.wallRho, "duct wall thermal resistivity", ctx.units);
   checkComment(out);
   return out;
 }

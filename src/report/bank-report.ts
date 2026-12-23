@@ -13,7 +13,7 @@ import { IN_PER_M } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ABOUT } from "../library/help.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
-import type { ConduitType } from "../library/conduits.ts";
+import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
 import { groupMessages } from "../results/group-messages.ts";
 import { ductLabel, heatColour, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
@@ -355,6 +355,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     "Voltage drop and charging current are not included.",
     "Grounds carry 0 A. A neutral makes heat only when it is set as current-carrying.",
     "Data marked Generic or EXAMPLE DATA has no cited source. The inputs and the thermal resistivities are the user's responsibility.",
+    ...(conduits.some((conduit) => conduit.metallic === false && pvcWallRho(conduit.typeId) != null && conduit.wallRho == null && conduit.wallThermalResistivity == null) ? [PVC_WALL_LINE] : []),
     ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
   ]));
   section("Record", `<table class="head"><tbody>${[
