@@ -2,21 +2,24 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSession, executeCommand, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
-  import { rawBankSize } from "./commands/size.ts";
+  import { bondedShieldCables, rawBankSize } from "./commands/size.ts";
   import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "./engine/limits.ts";
   import type { SolveProgress } from "./engine/solve.ts";
   import type { Issue, NormalizedBank } from "./engine/types.ts";
   import type { ProvenanceEntry } from "./schema/document.ts";
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import { written } from "./commands/editor.ts";
-  import { geometryIssues } from "./engine/geometry.ts";
+  import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
+  import BankTables from "./ui/BankTables.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
+  import DrawingItemsPanel from "./ui/DrawingItemsPanel.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
+  import ReinforcedPanel from "./ui/ReinforcedPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
   import RunPanel from "./ui/RunPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
@@ -29,6 +32,7 @@
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
   import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
+    circuitRows,
     formatResultNumber,
     highlightedIds,
     IEC_NOTICE,
@@ -89,8 +93,13 @@
 
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
+  let drawVariant = $state<"basic" | "reinforced">("basic");
+  let hideRebar = $state(false);
+  /** Positions as entered. The panels and tables edit these. */
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
-  let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
+  /** What the drawing shows. The Reinforced view shifts the conduits into its larger envelope. */
+  let drawn = $derived(found && drawVariant === "reinforced" && isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true ? bankLayout(raw, found.id, "reinforced") : layout);
+  let geometry = $derived(found ? bankChecks(raw, found.id) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
   let locked = $derived(readOnly);
@@ -102,6 +111,8 @@
           ...modelSize,
           solveMode: found.bank.solveMode === "A" || found.bank.solveMode === "B" || found.bank.solveMode === "C" || found.bank.solveMode === "D" ? String(found.bank.solveMode) : "B",
           emergency: rawList(found.bank.circuits).some((circuit) => isRaw(circuit.cable) && circuit.cable.tempEmergC != null),
+          bondedShields: bondedShieldCables(found.bank),
+          reinforced: isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true,
           timeCapMs: timeCapS * 1000,
         })
       : null,
@@ -135,10 +146,10 @@
     if (bank) return highlightedIds(bank, picked);
     // A bank that cannot be solved yet still shows what is selected.
     if (!picked || !layout) return { conduits: [], circuits: [] };
-    const { kind, id } = picked;
-    return kind === "conduit"
-      ? { conduits: [id], circuits: layout.conduits.find((item) => item.id === id)?.circuitIds ?? [] }
-      : { conduits: layout.conduits.filter((item) => item.circuitIds.includes(id)).map((item) => item.id), circuits: [id] };
+    const ids = picked.ids?.length ? picked.ids : [picked.id];
+    return picked.kind === "conduit"
+      ? { conduits: ids, circuits: [...new Set(ids.flatMap((id) => layout.conduits.find((item) => item.id === id)?.circuitIds ?? []))] }
+      : { conduits: layout.conduits.filter((item) => ids.some((id) => item.circuitIds.includes(id))).map((item) => item.id), circuits: ids };
   });
   let units = $derived(project?.units === "si" ? "si" : "us");
 
@@ -261,6 +272,17 @@
     if (bankCanRun()) scheduleLive();
     else suppressUnrunnable();
     return null;
+  }
+
+  /** Dry-run used by the tables to collect per-cell errors before a batch. */
+  function tryEdit(request: CommandRequest): string | null {
+    const done = executeCommand(session, { author: "User (UI)", dryRun: true, ...request });
+    if (!done.ok && done.errors.length > 0) return done.errors.map((issue) => issue.message).join(" ");
+    return null;
+  }
+
+  function commitTable(commands: CommandRequest[], summary: string): string | null {
+    return edit({ command: "batch", commands, summary });
   }
 
   /** Keep the last good results and mark them stale until the next solve finishes. */
@@ -441,6 +463,7 @@
     const handle = solveInWorker(solvedBank, {
       bankId,
       revisionId: ticket.revisionId,
+      reinforced: ready.reinforcedBank,
       maxIterations,
       timeCapMs,
       onProgress: (next) => {
@@ -468,13 +491,13 @@
       }
       const parsed = session.parsed?.warnings ?? [];
       const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
-      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks);
+      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult);
       heldByBank = {
         ...heldByBank,
         [ticket.bankId]: {
           ticket,
           response,
-          stale: outcome.result.method !== "iec-style" && !outcome.result.final,
+          stale: false,
           fingerprint: bankFingerprint(raw, ticket.bankId),
         },
       };
@@ -567,7 +590,16 @@
     };
   });
 
-  function chooseConduit(id: string) {
+  function chooseConduit(id: string, extend = false) {
+    if (extend && picked?.kind === "conduit") {
+      // From the conduit chosen first to this one, in table order.
+      const order = layout?.conduits.map((item) => item.id) ?? [];
+      const held = picked.ids ?? [picked.id];
+      const from = order.indexOf(picked.id === held[0] ? held[held.length - 1]! : held[0]!);
+      const to = order.indexOf(id);
+      picked = { kind: "conduit", id, ids: order.slice(Math.min(from, to), Math.max(from, to) + 1) };
+      return;
+    }
     picked = { kind: "conduit", id };
   }
 
@@ -642,8 +674,15 @@
     <section class="canvas" aria-label="Duct bank cross-section">
       <h2>Cross-section</h2>
       {#if layout && (layout.envelope || layout.conduits.length > 0)}
+        {#if found && isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true}
+          <p class="export">
+            <button type="button" class:pressed={drawVariant === "basic"} onclick={() => (drawVariant = "basic")}>Basic</button>
+            <button type="button" class:pressed={drawVariant === "reinforced"} onclick={() => (drawVariant = "reinforced")}>Reinforced</button>
+            <label class="check"><input type="checkbox" bind:checked={hideRebar} /> Hide rebar</label>
+          </p>
+        {/if}
         <BankDrawing
-          {layout}
+          layout={hideRebar ? { ...(drawn ?? layout), hideRebar: true } : drawn ?? layout}
           {units}
           selected={highlight.conduits}
           blocked={blockedIds}
@@ -651,8 +690,8 @@
           {placingM}
           {locked}
           onselect={chooseConduit}
-          onmove={(id, xM, yM) => (status = edit({ command: "conduit.update", bankId: layout.id, id, conduit: { x: written(xM, units), y: written(yM, units) } }) ?? "")}
-          onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM, units), y: written(yM, units) } }) ?? "")}
+          onmove={(id, xM, yM) => (status = edit({ command: "conduit.update", bankId: layout.id, id, conduit: { x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
+          onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
         />
         <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
@@ -670,6 +709,21 @@
           <button type="button" onclick={() => exportDrawing("svg")}>SVG</button>
           <button type="button" onclick={() => exportDrawing("png")}>PNG</button>
         </p>
+        {#if found}
+          <BankTables
+            bankId={found.id}
+            conduits={rawList(found.bank.conduits)}
+            circuits={rawList(found.bank.circuits)}
+            {layout}
+            {units}
+            {locked}
+            drawing={picked}
+            unvalidatedPaths={view.unvalidatedPaths}
+            dryRun={tryEdit}
+            commit={commitTable}
+            ondrawing={(selection) => (picked = selection)}
+          />
+        {/if}
       {:else}
         <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
       {/if}
@@ -705,6 +759,8 @@
         {:else if step === "geometry"}
           {#if layout && found}
             <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {edit} />
+            <ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
+            <DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
           {:else}
             <h2>Geometry</h2>
             <p>Add or open a bank first.</p>
@@ -858,15 +914,45 @@
                     </button>
                   </td>
                   <td>{row.conduitIds.join(", ") || "—"}</td>
-                  <td>{formatResultNumber(row.ampacityA)}</td>
-                  <td>{formatResultNumber(row.temperatureC)}</td>
+                  <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
+                  <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
                   <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
-                  <td>{formatResultNumber(row.emergencyTemperatureC)}</td>
+                  <td class:over={row.emergencyOverLimitC != null}>{formatResultNumber(row.emergencyTemperatureC)}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
                 </tr>
               {/each}
             </tbody>
           </table>
         </div>
+        {#if bank && shownRun.response?.reinforcedResult?.normal}
+          <div class="table-wrap">
+            <table>
+              <caption>Reinforced, {view.methodLabel}, solve mode {view.solveMode}. Rebar is drawn only.{#if shownRun.stale}{" "}<span class="flag">STALE</span>{/if}</caption>
+              <thead>
+                <tr>
+                  <th>Circuit</th>
+                  <th>Ampacity (A)</th>
+                  <th>Change vs Basic (A)</th>
+                  <th>Conductor temperature (°C)</th>
+                  <th>Emergency ampacity (A)</th>
+                  <th>Emergency temperature (°C)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each circuitRows(bank, shownRun.response.reinforcedResult) as row (row.circuitId)}
+                  {@const basic = view.rows.find((item) => item.circuitId === row.circuitId)}
+                  <tr>
+                    <td>{row.circuitId}</td>
+                    <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
+                    <td>{basic?.ampacityA != null && row.ampacityA != null ? formatResultNumber(row.ampacityA - basic.ampacityA) : "—"}</td>
+                    <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
+                    <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
+                    <td class:over={row.emergencyOverLimitC != null}>{formatResultNumber(row.emergencyTemperatureC)}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
         {#if view.exampleFlags.length > 0}
           <ul>
             {#each view.exampleFlags as flag (`${flag.where}:${flag.quantity}:${flag.reason}`)}
@@ -882,7 +968,7 @@
         {/if}
       {/if}
       {#if !view.iec && shownRun.response}
-        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</p>{/each}
+        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
         {#each shownRun.response.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
           <p class="hint">{issue.message}</p>
         {/each}
@@ -955,6 +1041,7 @@
   .offline {
     margin: 1rem 0;
   }
+  td.over { color: #a11d1d; font-weight: 650; }
   .file-input {
     display: none;
   }
@@ -1154,6 +1241,10 @@
     text-align: left;
     padding: 0.4rem 0.5rem;
     white-space: nowrap;
+  }
+  :global(.sheet td) {
+    white-space: nowrap;
+    min-width: 6.5rem;
   }
   :global(.side tr.selected),
   tr.selected {

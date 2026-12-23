@@ -6,7 +6,7 @@
  */
 
 import type { CommandResponse } from "../commands/dispatch.ts";
-import { rawBanks } from "../schema/layout.ts";
+import { rawBanks, unitsOf } from "../schema/layout.ts";
 
 export interface RunTicket {
   bankId: string;
@@ -37,7 +37,8 @@ export function acceptRunResult(heldTicket: RunTicket, active: RunTicket, reply:
 
 export function bankFingerprint(root: unknown, bankId: string): string {
   const found = rawBanks(root).find((item) => item.id === bankId || item.name === bankId);
-  return found ? JSON.stringify(found.bank) : "";
+  // Bare numbers are read in the project units, so a unit change is a change to every bank.
+  return found ? `${unitsOf(root)} ${JSON.stringify(found.bank)}` : "";
 }
 
 export function heldMatchesBank(held: HeldRun | null, root: unknown, bankId: string): boolean {
@@ -57,7 +58,7 @@ export function displayRun(input: {
     return { response: input.held!.response.result ? null : input.held!.response, stale: false, showNumbers: false };
   }
   const response = input.held!.response;
-  const showNumbers = Boolean(response.result?.final && response.result.method !== "iec-style");
+  const showNumbers = Boolean(response.result?.normal?.final && response.result.method !== "iec-style");
   const stale = input.held!.stale || input.held!.fingerprint !== input.fingerprint;
   return { response, stale, showNumbers };
 }

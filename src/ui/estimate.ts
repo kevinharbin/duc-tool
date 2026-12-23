@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Pre-run time estimate. Work grows faster than conduit count because mutual
- * heating is quadratic and the current solve is denser as cables are added.
+ * Pre-run time estimate.
  * Core spec section 11 asks for an estimate within about ×2 of the run.
  */
 
@@ -11,6 +10,10 @@ import type { ModelSize } from "../engine/limits.ts";
 export interface EstimateInput extends ModelSize {
   solveMode: string;
   emergency: boolean;
+  /** Cables whose shields are bonded at both ends. */
+  bondedShields?: number;
+  /** The Reinforced variant is solved too. */
+  reinforced?: boolean;
   timeCapMs?: number;
 }
 
@@ -22,19 +25,18 @@ export interface RunEstimate {
 }
 
 /**
- * Milliseconds. Fitted to median Neher-McGrath times on this engine:
- * about 0.00062 · cables^2.5 for mode B, emergency about twice that.
- * Mode A is slower on small banks and similar on large ones.
+ * Milliseconds, fitted to times measured on this engine for 6 to 1,200 cables.
+ * Mutual heating grows a little faster than the square of the cable count.
+ * Shields bonded at both ends share one matrix, which grows with the cube and
+ * soon takes most of the time. Mode A solves many times to find its scale.
  */
 export function estimateRunMs(input: EstimateInput): number {
   const cables = Math.max(1, input.cables || input.conduits);
-  const work = 0.00062 * cables ** 2.5;
-  const emergency = input.emergency ? 2.05 : 1;
-  const mode = input.solveMode === "A" ? (cables < 40 ? 4.5 : cables < 180 ? 2.2 : 1) : 1;
-  const raw = 0.6 + work * emergency * mode;
-  // Small banks finish in a few milliseconds; keep the estimate in that range.
-  const floor = input.solveMode === "A" && cables < 40 ? 12 : cables <= 30 ? 8 : 1;
-  return Math.max(floor, Math.round(raw));
+  const shields = input.bondedShields ?? 0;
+  const heat = input.solveMode === "A" ? 0.0016 * cables ** 2.25 : 0.000176 * cables ** 2.4;
+  const shield = (input.solveMode === "A" ? 0.0086 : 0.00061) * shields ** 3;
+  const one = 4 + 0.15 * cables + heat + shield;
+  return Math.round(one * (input.emergency ? 2.1 : 1) * (input.reinforced ? 2 : 1));
 }
 
 export function formatEstimate(ms: number): string {

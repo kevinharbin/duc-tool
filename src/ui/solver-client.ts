@@ -7,13 +7,15 @@
 import SolverWorker from "../engine/solver.worker.ts?worker&inline";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { SolveProgress } from "../engine/solve.ts";
-import type { SolveJobReply, SolveJobRequest, WorkerSolveOutcome } from "../engine/solver-job.ts";
+import { outcomeFromReply, type SolveJobReply, type SolveJobRequest, type WorkerSolveOutcome } from "../engine/solver-job.ts";
 
 export type { WorkerSolveOutcome };
 
 export interface WorkerSolveOptions {
   bankId: string;
   revisionId: number;
+  /** The Reinforced variant, when the bank has one. */
+  reinforced?: NormalizedBank | null;
   maxIterations?: number;
   timeCapMs?: number;
   onProgress?: (progress: SolveProgress) => void;
@@ -35,7 +37,10 @@ let pending: {
   onProgress?: (progress: SolveProgress) => void;
 } | null = null;
 
+/** A worker that failed may never answer again, so the next run starts a new one. */
 function failPending(message: string) {
+  worker?.terminate();
+  worker = null;
   if (!pending) return;
   const current = pending;
   pending = null;
@@ -55,9 +60,7 @@ function ensureWorker(): Worker {
     }
     const current = pending;
     pending = null;
-    if (reply.type === "cancelled") current.resolve({ status: "cancelled" });
-    else if (reply.type === "error") current.resolve({ status: "error", message: reply.message });
-    else current.resolve({ status: "done", result: reply.result });
+    current.resolve(outcomeFromReply(reply)!);
   };
   worker.onerror = (event) => {
     failPending(event.message || "The solver worker stopped with an error.");
@@ -85,6 +88,7 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
     bankId: options.bankId,
     revisionId: options.revisionId,
     bank,
+    reinforced: options.reinforced,
     options: { maxIterations: options.maxIterations, timeCapMs: options.timeCapMs },
   };
   host.postMessage(request);

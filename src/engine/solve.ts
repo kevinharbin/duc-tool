@@ -15,7 +15,7 @@ import { fillerExampleReason } from "./filler.ts";
 import type { ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
-import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
+import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxControl, type RelaxResult } from "./relax.ts";
 import {
   inputHash,
@@ -359,7 +359,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       const role = prep.circuits.get(work.src.circuitId)!.src.role;
       if (work.tempC > work.limitC + 0.02) {
         if (role === "fixed-current") fixedCurrent.push(id);
-        else if (scaledIds.includes(id)) scaled.push(id);
+        else if (role === "solve-for" && !work.emergencyNa) scaled.push(id);
       }
       if (work.currentUnknown && work.currentA <= AMP_TOL_A && work.limitC != null) {
         // Held at the setpoint only if current stayed positive. A zero current
@@ -533,7 +533,10 @@ function finish(
   const conductors: ConductorReport[] = [];
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
-    const snap = relaxed.snap.get(id);
+    const reached = relaxed.snap.get(id);
+    // The stand-in for 0 A makes the shield ratios meaningless, so they are left out.
+    const idle = work.currentA <= IDLE_CURRENT_A;
+    const snap = reached && idle ? { ...reached, ysc: 0, ys: 0, yse: 0 } : reached;
     const field = relaxed.fields.get(work.src.conduitId);
     const mutual = relaxed.mutuals.get(work.src.conduitId);
     const circuit = prep.circuits.get(work.src.circuitId)!;
@@ -603,7 +606,7 @@ function finish(
       conduitId: work.src.conduitId,
       kind: work.src.kind,
       phase: work.src.phase,
-      currentA: work.currentA,
+      currentA: idle ? 0 : work.currentA,
       temperatureC: work.tempC,
       limitC: limit,
       overLimit: limit != null && work.tempC > limit + 0.05,
@@ -683,6 +686,7 @@ function finish(
       currentA: phase?.currentA ?? null,
       temperatureC: hottest?.temperatureC ?? null,
       limitC: phase?.limitC ?? null,
+      overLimit: hottest?.overLimit ?? false,
       loadFactor: circuit.loadFactor,
       lossFactor: prep.circuits.get(circuit.id)?.mu ?? lossFactorFromLoadFactor(circuit.loadFactor),
       bonding: circuit.bonding,
@@ -711,6 +715,17 @@ function finish(
 
   noteAirGapValidity(prep, relaxed.fields);
   const final = relaxed.converged && prep.errors.length === 0;
+  if (final) {
+    for (const circuit of circuits) {
+      if (!circuit.overLimit) continue;
+      const at = `${rating === "emergency" ? "Emergency rating: c" : "C"}ircuit ${circuit.id} reaches ${circuit.temperatureC!.toFixed(1)} °C, over its ${circuit.limitC} °C limit`;
+      prep.warnings.push({
+        code: "OVER_LIMIT",
+        message: (circuit.currentA ?? 0) > AMP_TOL_A ? `${at}, at ${circuit.currentA!.toFixed(1)} A.` : `${at}, at 0 A. The other circuits already heat it past its limit, so it has no ampacity here.`,
+        path: circuit.id,
+      });
+    }
+  }
   if (relaxed.cancelled && !prep.errors.some((issue) => issue.code === "CANCELLED")) {
     prep.errors.push({
       code: "CANCELLED",

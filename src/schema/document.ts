@@ -62,6 +62,9 @@ type Schema = Record<string, Field>;
 
 const LIBRARY_KEYS = new Set(["libraryId", "libraryRef", "typeId"]);
 
+/** These names reach the program's own objects, not the project. */
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 const PLUS_MINUS_KEY = /plusMinus|plus_minus|uncertaintyBand|uncertainty|±/i;
 
 const SHIELD: Schema = {
@@ -204,6 +207,38 @@ const ENVELOPE: Schema = {
   provenance: {},
 };
 
+const REINFORCED: Schema = {
+  enabled: { input: true },
+  barSize: { input: true, defaultTag: "default" },
+  barDiameter: { input: true },
+  spacing: { input: true, defaultTag: "default" },
+  clear: { input: true, defaultTag: "default" },
+  cover: { input: true, defaultTag: "default" },
+  topDepth: { input: true },
+  extent: { input: true, defaultTag: "default" },
+  minClear: { input: true, defaultTag: "default" },
+  minCover: { input: true, defaultTag: "default" },
+  minTopDepth: { input: true, defaultTag: "default" },
+  provenance: {},
+};
+
+const BARE_GROUND: Schema = {
+  id: { input: true },
+  x: { input: true },
+  y: { input: true },
+  size: { input: true, defaultTag: "default" },
+  material: { input: true, defaultTag: "default" },
+  bare: { input: true, defaultTag: "default" },
+  outerDiameter: { input: true },
+  provenance: {},
+};
+
+const WARNING_TAPE: Schema = {
+  shown: { input: true },
+  depth: { input: true, defaultTag: "default" },
+  provenance: {},
+};
+
 const DIFFUSIVITY: Schema = {
   mode: { input: true, defaultTag: "default" },
   alphaIn2PerHour: { input: true },
@@ -233,10 +268,10 @@ const BANK: Schema = {
   conduits: { array: CONDUIT },
   circuits: { array: CIRCUIT },
   comment: { input: true },
-  reinforced: { array: "opaque" },
-  bareGrounds: { array: "opaque" },
-  warningTape: { array: "opaque" },
-  drawingNotes: { array: "opaque" },
+  reinforced: { object: REINFORCED },
+  bareGrounds: { array: BARE_GROUND },
+  warningTape: { object: WARNING_TAPE },
+  drawingNotes: { input: true },
   spacer: { array: "opaque" },
   provenance: {},
 };
@@ -349,6 +384,8 @@ export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry):
 
 export function setInput(doc: ProjectDocument, path: string, value: unknown, tag: ProvenanceTag = "user"): SetInputResult {
   if (parsePath(path).length === 0) return { ok: false, code: "PATH", message: "A document path is required." };
+  const parts = parsePath(path);
+  if (parts.some((part) => UNSAFE_KEYS.has(part.key))) return { ok: false, code: "PATH", message: `The path '${path}' is not a project field.` };
   if (isPlusMinusPath(path)) {
     return {
       ok: false,

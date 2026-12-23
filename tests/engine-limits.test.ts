@@ -5,7 +5,7 @@ import { createSession, executeCommand } from "../src/commands/dispatch.ts";
 import { rawBankSize } from "../src/commands/size.ts";
 import { HARD_CABLE_LIMIT, HARD_CONDUIT_LIMIT, LIVE_DEBOUNCE_MS, SOFT_CABLE_LIMIT, SOFT_CONDUIT_LIMIT } from "../src/engine/limits.ts";
 import { solveBank } from "../src/engine/solve.ts";
-import { runSolveJob } from "../src/engine/solver-job.ts";
+import { runSolveJob, type SolveJobReply } from "../src/engine/solver-job.ts";
 import { parseProject, stripJsonComments } from "../src/schema/parse.ts";
 import { runEstimate } from "../src/ui/estimate.ts";
 import { debounceLatest } from "../src/ui/live.ts";
@@ -128,6 +128,24 @@ describe("worker identity", () => {
   });
 });
 
+describe("Reinforced in the worker", () => {
+  it("returns the same two results as calc.run on the main thread", () => {
+    const session = createSession();
+    executeCommand(session, { command: "project.open", project: exampleProject() });
+    executeCommand(session, { command: "bank.update", bankId: "DB-EX", bank: { reinforced: true } });
+    const main = executeCommand(session, { command: "calc.run", bankId: "DB-EX" });
+    const ready = executeCommand(session, { command: "calc.run", bankId: "DB-EX", dryRun: true });
+    const replies: SolveJobReply[] = [];
+    runSolveJob({ type: "solve", id: 1, bankId: "DB-EX", revisionId: 1, bank: ready.bank!, reinforced: ready.reinforcedBank }, (reply) => replies.push(reply), () => false);
+    const done = replies.at(-1)!;
+    expect(done.type).toBe("done");
+    if (done.type !== "done") return;
+    expect(done.result).toEqual(main.result);
+    expect(main.reinforcedResult?.final).toBe(true);
+    expect(done.reinforcedResult).toEqual(main.reinforcedResult);
+  });
+});
+
 describe("cancel and caps", () => {
   it("stops a cancelled solve and does not mark it final", () => {
     const bank = parseProject(tiny()).banks[0]!;
@@ -231,7 +249,7 @@ describe("estimate and live updates", () => {
   it("asks for confirmation above about 10 s and flags an estimate over the time cap", () => {
     const small = runEstimate({ conduits: 2, cables: 6, solveMode: "B", emergency: true, timeCapMs: 60_000 });
     expect(small.needsConfirm).toBe(false);
-    const huge = runEstimate({ conduits: 400, cables: 1200, solveMode: "A", emergency: true, timeCapMs: 60_000 });
+    const huge = runEstimate({ conduits: 400, cables: 1200, bondedShields: 1200, solveMode: "A", emergency: true, timeCapMs: 60_000 });
     expect(huge.needsConfirm).toBe(true);
     expect(huge.overCap).toBe(true);
   });

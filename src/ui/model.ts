@@ -2,7 +2,7 @@
 /**
  * Editor shell view model. Core spec section 9.
  * Drawing and results are derived from a normalised bank and calc.run.
- * Rebar is not drawn here and is not an input to the result.
+ * Rebar is drawn on the Reinforced view and is not an input to the result.
  */
 
 import type { BankSolveReport } from "../engine/report.ts";
@@ -65,6 +65,11 @@ export interface CircuitResultRow {
   temperatureC: number | null;
   emergencyAmpacityA: number | null;
   emergencyTemperatureC: number | null;
+  /** The current was entered, so it is a load and not a solved ampacity. */
+  loadEntered: boolean;
+  /** Limit the conductor is over, or null. */
+  overLimitC: number | null;
+  emergencyOverLimitC: number | null;
 }
 
 export interface ExampleFlag {
@@ -89,6 +94,8 @@ export interface ShellView {
 export interface Selection {
   kind: "conduit" | "circuit";
   id: string;
+  /** Other ids in a table or drawing range. The active id stays in `id`. */
+  ids?: string[];
 }
 
 export function drawBank(bank: NormalizedBank): DrawnBank | null {
@@ -123,14 +130,19 @@ export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
 export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
   if (report.method === "iec-style" || !report.normal) return [];
   return report.normal.circuits.map((circuit) => {
-    const emergency = report.emergency?.circuits.find((item) => item.id === circuit.id);
+    const emergency = report.emergency?.final ? report.emergency.circuits.find((item) => item.id === circuit.id) : undefined;
+    // A solve that did not finish has no result to show. Its error says why.
+    const final = report.normal!.final;
     return {
       circuitId: circuit.id,
       conduitIds: conduitIdsFor(bank, circuit.id),
-      ampacityA: circuit.currentA,
-      temperatureC: circuit.temperatureC,
+      ampacityA: final ? circuit.currentA : null,
+      temperatureC: final ? circuit.temperatureC : null,
       emergencyAmpacityA: emergency?.currentA ?? null,
       emergencyTemperatureC: emergency?.temperatureC ?? null,
+      loadEntered: circuit.role === "fixed-current" || (circuit.role === "solve-for" && report.solveMode === "C"),
+      overLimitC: final && circuit.overLimit ? circuit.limitC : null,
+      emergencyOverLimitC: emergency?.overLimit ? emergency.limitC : null,
     };
   });
 }
@@ -175,7 +187,7 @@ export function shellView(input: {
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {
     drawing,
-    rows: iec || !input.bank || !input.report || !input.report.final ? null : circuitRows(input.bank, input.report),
+    rows: iec || !input.bank || !input.report || !input.report.normal?.final ? null : circuitRows(input.bank, input.report),
     iec,
     notice: iec ? IEC_NOTICE : null,
     exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,
@@ -188,12 +200,13 @@ export function shellView(input: {
 
 export function highlightedIds(bank: NormalizedBank, selection: Selection | null): { conduits: string[]; circuits: string[] } {
   if (!selection) return { conduits: [], circuits: [] };
+  const ids = selection.ids?.length ? selection.ids : [selection.id];
   if (selection.kind === "circuit") {
-    return { conduits: conduitIdsFor(bank, selection.id), circuits: [selection.id] };
+    return { conduits: unique(ids.flatMap((id) => conduitIdsFor(bank, id))), circuits: ids };
   }
   return {
-    conduits: [selection.id],
-    circuits: unique(bank.conductors.filter((conductor) => conductor.conduitId === selection.id).map((conductor) => conductor.circuitId)),
+    conduits: ids,
+    circuits: unique(ids.flatMap((id) => bank.conductors.filter((conductor) => conductor.conduitId === id).map((conductor) => conductor.circuitId))),
   };
 }
 

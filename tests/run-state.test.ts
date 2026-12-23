@@ -152,6 +152,27 @@ describe("result identity across banks and unrunnable states", () => {
   });
 });
 
+describe("what a held result belongs to", () => {
+  it("marks every bank stale when the project units change", () => {
+    const root = exampleProject() as unknown as { project: Record<string, unknown> };
+    const metric = { ...root, project: { ...root.project, units: "si" } };
+    expect(bankFingerprint(metric, "DB-EX")).not.toBe(bankFingerprint(root, "DB-EX"));
+  });
+
+  it("keeps the normal ratings on screen when only the emergency solve fails", () => {
+    const session = createSession();
+    executeCommand(session, { command: "project.open", project: exampleProject() });
+    const ran = executeCommand(session, { command: "calc.run", bankId: "DB-EX" });
+    const report = { ...ran.result!, final: false, emergency: { ...ran.result!.emergency!, final: false } };
+    const shown = displayRun({ bankId: "DB-EX", held: heldFor("DB-EX", 1, 1, { ...ran, result: report }, "x"), runnable: true, fingerprint: "x" });
+    expect(shown.showNumbers).toBe(true);
+    const bank = executeCommand(session, { command: "bank.get", bankId: "DB-EX" }).bank!;
+    const rows = shellView({ bank, report, method: bank.method, provenance: [], bankIndex: 0 }).rows!;
+    expect(rows[0]!.ampacityA).toBeGreaterThan(0);
+    expect(rows[0]!.emergencyAmpacityA).toBeNull();
+  });
+});
+
 describe("undo during a run and worker failures", () => {
   it("keeps undo and redo enabled while a solve is in flight", () => {
     expect(historyButtons({ running: true, undoSteps: 2, redoSteps: 1 })).toEqual({ undoDisabled: false, redoDisabled: false });
@@ -173,6 +194,9 @@ describe("pre-run estimate", () => {
     expect(larger).toBeGreaterThan(small);
     expect(emergency).toBeGreaterThan(larger);
     expect(modeA).toBeGreaterThanOrEqual(modeB);
+    const size = { conduits: 40, cables: 120, solveMode: "B", emergency: false };
+    expect(estimateRunMs({ ...size, bondedShields: 120 })).toBeGreaterThan(5 * larger);
+    expect(estimateRunMs({ ...size, reinforced: true }) / larger).toBeCloseTo(2, 1);
     expect(estimateRatio(100, 80)).toBeCloseTo(1.25, 5);
     expect(estimateRatio(40, 80)).toBeCloseTo(0.5, 5);
   });
@@ -181,7 +205,7 @@ describe("pre-run estimate", () => {
     expect(estimateRunMs({ conduits: 0, cables: 0, solveMode: "B", emergency: false })).toBeGreaterThanOrEqual(1);
     expect(formatEstimate(4)).toBe("about 4 ms");
     expect(formatEstimate(1500)).toBe("about 1.5 s");
-    const long = runEstimate({ conduits: 200, cables: 600, solveMode: "B", emergency: true, timeCapMs: 5_000 });
+    const long = runEstimate({ conduits: 200, cables: 600, bondedShields: 600, solveMode: "B", emergency: true, timeCapMs: 5_000 });
     expect(long.needsConfirm).toBe(true);
     expect(long.overCap).toBe(true);
     const small = runEstimate({ conduits: 2, cables: 6, solveMode: "B", emergency: true, timeCapMs: 60_000 });

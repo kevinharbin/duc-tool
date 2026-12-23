@@ -17,6 +17,13 @@ export function rawBankSize(bank: Raw): ModelSize {
   return { conduits, cables };
 }
 
+/** Cables whose shields are bonded at both ends. They are solved together, which sets the run time of a large bank. */
+export function bondedShieldCables(bank: Raw): number {
+  return rawList(bank.circuits)
+    .filter((circuit) => circuit.bonding === "both-ends" && isRaw(circuit.cable) && (isRaw(circuit.cable.shield) || isRaw(circuit.cable.metallicLayer)))
+    .reduce((sum, circuit) => sum + (circuit.construction === "3/C" ? 3 : circuitCables({ ...circuit, grounds: undefined })), 0);
+}
+
 export function projectOverCap(root: unknown): { bankId: string; size: ModelSize }[] {
   return rawBanks(root).flatMap((item) => {
     const size = rawBankSize(item.bank);

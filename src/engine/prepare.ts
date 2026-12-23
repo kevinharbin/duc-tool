@@ -36,6 +36,13 @@ import type {
 /** 5e-7 m²/s, converted with 1550 in²/m². Standard value when site data is unavailable. */
 export const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
 
+/**
+ * Stands in for 0 A in a circuit whose shields are bonded at both ends. The
+ * neighbours still induce shield current there, and the engine carries shield
+ * loss as a multiple of I², so I cannot be exactly zero. Reported as 0.
+ */
+export const IDLE_CURRENT_A = 1e-6;
+
 export interface WorkConductor {
   src: NormalizedConductor;
   rdc20OhmPerFt: number;
@@ -53,6 +60,8 @@ export interface WorkConductor {
   currentA: number;
   tempC: number;
   emergencyNa: boolean;
+  /** Temperature a circuit with an unknown current is solved to: its limit, or the entered temperature. */
+  setpointC: number;
 }
 
 export interface WorkConduit {
@@ -105,6 +114,8 @@ export interface Prepared {
   order: string[];
   conduitOrder: string[];
   scaled: boolean;
+  /** Conductor held at its setpoint, by circuit with an unknown current. Kept between solves as a starting point. */
+  holders: Map<string, string>;
   gb: number | null;
   rbIn: number | null;
   dxIn: number;
@@ -161,6 +172,13 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
         path: circuit.id,
       });
     }
+    if (circuit.role === "fixed-current" && circuit.currentA == null) {
+      errors.push({
+        code: "FIXED_CURRENT_LOAD",
+        message: `Circuit ${circuit.id} is fixed-current but has no current. Enter its load. 0 is accepted for an idle circuit.`,
+        path: circuit.id,
+      });
+    }
     if (circuit.role === "fixed-temperature") {
       const limit = members.find((c) => c.kind === "phase")?.tempNormalC;
       if (circuit.temperatureC == null) {
@@ -209,6 +227,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       });
     }
   }
+  errors.push(...buriedOverlaps(bank));
   const rhoEarthCcm = bank.earthRhoKmPerW / 0.01;
   const rhoConcCcm = bank.concreteRhoKmPerW / 0.01;
   if (rhoEarthCcm < 30 || rhoEarthCcm > 300) {
@@ -218,6 +237,24 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     warnings.push({ code: "RHO_RANGE", message: `Concrete resistivity ${rhoConcCcm} °C·cm/W is outside 30–300.` });
   }
   return { errors, warnings };
+}
+
+/**
+ * Directly buried cables that would lie inside one another. Two positions at
+ * the same spot have no centre distance, so their mutual heating would be lost.
+ */
+function buriedOverlaps(bank: NormalizedBank): Issue[] {
+  const spots = bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => {
+    const inside = bank.conductors.filter((conductor) => conductor.conduitId === conduit.id);
+    const circuit = bank.circuits.find((item) => item.id === inside[0]?.circuitId);
+    const cable = circuit?.construction === "3/C" ? circuit.overallDiameterM ?? 0 : 0;
+    return { circuitId: circuit?.id ?? "", x: conduit.xM, depth: conduit.depthM ?? 0, odM: Math.max(cable, ...inside.map((item) => item.jacketOuterDiameterM)) };
+  });
+  return spots.flatMap((a, i) => spots.slice(i + 1).flatMap((b) => {
+    if (Math.hypot(a.x - b.x, a.depth - b.depth) >= (a.odM + b.odM) / 2 - 1e-6) return [];
+    const who = a.circuitId === b.circuitId ? `Cables of circuit ${a.circuitId}` : `Circuits ${a.circuitId} and ${b.circuitId}`;
+    return [{ code: "BURIED_OVERLAP", message: `${who} are buried in the same place. Give each position its own x or depth, at least one cable diameter apart.`, path: a.circuitId }];
+  }));
 }
 
 /** Outside of one 3/C core, m: over the copper tape when screened, otherwise over the insulation. */
@@ -442,7 +479,11 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     const tempC = !tempUnknown
       ? (role === "fixed-temperature" ? circuit.src.temperatureC ?? src.tempNormalC : limit ?? src.tempNormalC)
       : (limit ?? src.tempNormalC);
-    const currentA = circuit.src.currentA ?? 100;
+    const entered = circuit.src.currentA;
+    const loaded = role === "fixed-current" || (role === "solve-for" && mode === "C");
+    const idle = circuit.src.bonding === "both-ends" && src.shield ? IDLE_CURRENT_A : 0;
+    // An unknown current needs a starting value. An entered one is used as it is.
+    const currentA = loaded ? (entered || idle) : entered != null && entered > 0 ? entered : 100;
     conductors.set(src.id, {
       src,
       rdc20OhmPerFt: rdc20,
@@ -457,9 +498,10 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       currentUnknown,
       tempUnknown,
       share,
-      currentA: currentA > 0 ? currentA : 100,
+      currentA,
       tempC,
       emergencyNa,
+      setpointC: role === "fixed-temperature" ? circuit.src.temperatureC ?? src.tempNormalC : limit ?? src.tempNormalC,
     });
     order.push(src.id);
   }
@@ -476,6 +518,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     order,
     conduitOrder: [...conduits.keys()],
     scaled,
+    holders: new Map(),
     gb,
     rbIn,
     dxIn,

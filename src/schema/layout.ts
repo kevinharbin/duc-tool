@@ -6,9 +6,20 @@
  */
 
 import { packDuct, type PackItem } from "../engine/pack.ts";
+import {
+  deriveReinforced,
+  readBareGrounds,
+  readDrawingNotes,
+  readReinforced,
+  readWarningTape,
+  type DerivedReinforced,
+  type LayoutBar,
+  type LayoutBareGround,
+  type ReinforcedSettings,
+} from "../engine/reinforced.ts";
 import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
-import { readLength, readNumber, readTemperature } from "./parse.ts";
+import { conduitY, readLength, readNumber, readTemperature } from "./parse.ts";
 
 export type Raw = Record<string, unknown>;
 
@@ -48,6 +59,18 @@ export interface BankLayout {
   name: string;
   envelope: { widthM: number; heightM: number; topDepthM: number } | null;
   conduits: LayoutConduit[];
+  /** basic unless the Reinforced drawing is requested. */
+  variant?: "basic" | "reinforced";
+  bars?: LayoutBar[];
+  cage?: DerivedReinforced["cage"] | null;
+  edgeM?: number;
+  shiftXM?: number;
+  shiftYM?: number;
+  reinforced?: ReinforcedSettings | null;
+  bareGrounds?: LayoutBareGround[];
+  warningTape?: { shown: boolean; depthM: number } | null;
+  drawingNotes?: string;
+  hideRebar?: boolean;
 }
 
 export function isRaw(value: unknown): value is Raw {
@@ -74,7 +97,7 @@ export function rawBanks(root: unknown): { bank: Raw; path: string; id: string; 
   });
 }
 
-export function bankLayout(root: unknown, bankId: string): BankLayout | null {
+export function bankLayout(root: unknown, bankId: string, variant: "basic" | "reinforced" = "basic"): BankLayout | null {
   const found = rawBanks(root).find((item) => item.id === bankId || item.name === bankId);
   if (!found) return null;
   const units = unitsOf(root);
@@ -91,11 +114,45 @@ export function bankLayout(root: unknown, bankId: string): BankLayout | null {
     if (!isRaw(conduit)) return [];
     const size = conduitSize(conduit, units);
     const xM = readLength(conduit.x, units);
-    const yM = readLength(conduit.y ?? 0, units);
-    if (!size || xM == null || yM == null) return [];
+    const depthM = readLength(conduit.depth, units);
+    if (conduit.y != null && readLength(conduit.y, units) == null) return [];
+    const yM = conduitY(readLength(conduit.y, units), depthM, envelope?.topDepthM ?? null);
+    if (!size || xM == null) return [];
     return [conduitLayout(conduit, index, { ...size, xM, yM }, circuits, rawList(bank.conduits), units)];
   });
-  return { index: found.index, id: found.id, name: found.name, envelope, conduits };
+  const settings = readReinforced(bank, units, envelope?.topDepthM ?? null);
+  const grounds = readBareGrounds(bank, units);
+  const tape = readWarningTape(bank, units);
+  const notes = readDrawingNotes(bank);
+  const basic: BankLayout = {
+    index: found.index,
+    id: found.id,
+    name: found.name,
+    envelope,
+    conduits,
+    variant: "basic",
+    bars: [],
+    cage: null,
+    reinforced: settings,
+    bareGrounds: grounds,
+    warningTape: tape,
+    drawingNotes: notes,
+  };
+  if (variant !== "reinforced" || !settings) return basic;
+  const derived = deriveReinforced(conduits, settings);
+  if (!derived) return { ...basic, variant: "reinforced" };
+  return {
+    ...basic,
+    variant: "reinforced",
+    envelope: derived.envelope,
+    conduits: conduits.map((conduit) => ({ ...conduit, xM: conduit.xM + derived.shiftXM, yM: conduit.yM + derived.shiftYM })),
+    bars: derived.bars,
+    cage: derived.cage,
+    edgeM: derived.edgeM,
+    shiftXM: derived.shiftXM,
+    shiftYM: derived.shiftYM,
+    bareGrounds: grounds.map((ground) => ({ ...ground, xM: ground.xM + derived.shiftXM, yM: ground.yM + derived.shiftYM })),
+  };
 }
 
 export function conduitSize(conduit: Raw, units: "us" | "si"): { innerDiameterM: number; outerDiameterM: number } | null {
