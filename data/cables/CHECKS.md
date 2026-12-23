@@ -150,15 +150,15 @@ Run on 2026-11-29 (America/New_York). Every fill row added on 2026-11-25 is chec
 
 ## L5: LV MC feeder
 
-- **PASS** `PRY-7510A-4_0-4_0-4_0-4_0-2` (Prysmian (General Cable) SPEC 7510A, sheets/pry_7510A.pdf p1, rev June, 2017)
+- **PASS** `PRY-7510A-4_0-4_0-4_0-4_0-2` (Prysmian (General Cable) SPEC 7510A, sheets/pry_7510A.pdf p1, rev December 2026)
   - PDF line (stored row_text, found on this line): `4/0-4/0-4/0-4/0-2* 0.055 1.40 1.43 36.3 1.72 43.7 1.84 46.7 0.060 1.52 859 1278 1489 2216 • Encased in co`
   - fields checked on line: overall_od_in=1.84, armor_od_in=1.72, weight_lb_kft=1489, metal_weight_lb_kft=859, ins_thk_mil(as in)=0.055, jacket_thk_mil(as in)=0.06
   - ground 1x2: found
-- **PASS** `PRY-7510A-1-1-1-1-4` (Prysmian (General Cable) SPEC 7510A, sheets/pry_7510A.pdf p1, rev June, 2017)
+- **PASS** `PRY-7510A-1-1-1-1-4` (Prysmian (General Cable) SPEC 7510A, sheets/pry_7510A.pdf p1, rev December 2026)
   - PDF line (stored row_text, found on this line): `1-1-1-1-4* 0.055 1.40 1.03 26.2 1.32 33.5 1.42 36.1 0.050 1.27 354 527 779 1159 Additional appl`
   - fields checked on line: overall_od_in=1.42, armor_od_in=1.32, weight_lb_kft=779, metal_weight_lb_kft=354, ins_thk_mil(as in)=0.055, jacket_thk_mil(as in)=0.05
   - ground 1x4: found
-- **PASS** `PRY-7500A-600-600-600-1` (Prysmian (General Cable) SPEC 7500A, sheets/pry_7500A.pdf p1, rev June, 2017)
+- **PASS** `PRY-7500A-600-600-600-1` (Prysmian (General Cable) SPEC 7500A, sheets/pry_7500A.pdf p1, rev December 2026)
   - PDF line (stored row_text, found on this line): `600-600-600-1* 0.080 2.03 2.10 53.3 2.39 60.7 1773 2639 2448 3643`
   - fields checked on line: overall_od_in=2.39, armor_od_in=2.39, weight_lb_kft=2448, metal_weight_lb_kft=1773, ins_thk_mil(as in)=0.08
   - ground 1x1: found

@@ -19,7 +19,7 @@ The current Prysmian downloads of SPEC 6355, 6360, 4580, 10400, 7500A and 7510A,
 
 - No page of the catalog prints a DC resistance. No sheet for these products prints a conductor strand count, except 4580, which is stored, and the low-voltage sheets print no conductor diameter.
 - SPEC 6355 and 6360 give the shield as annealed copper tape with 25% overlap and print no tape thickness or width. SPEC 6561 prints 5 mil, but it is a different product, so the value is not carried across.
-- SPEC 7500A and 7510A have a newer download (December 2026; the stored rows cite June 2017). All 76 rows match it.
+- SPEC 7500A and 7510A: all 76 rows match the December 2026 sheets, which the rows cite since #122.
 - The current SPEC 10400 sheet no longer lists 250, 350 and 500 kcmil and points to SPEC 10000 for those sizes. By Kevin's direction (2026-12-23) the three rows are replaced by PRY-10000-10000.25003308, .35003306 and .50003306 from the November 2026 SPEC 10000 sheet. It is the same kind of cable, about 0.19 in smaller overall, with tinned grounds and 6 AWG instead of 7 AWG grounds at 350 kcmil. SPEC 10000 also prints 750 kcmil, which is not added because Southwire SPEC 45451 covers that size.
 - Not checked: vendor engineering guides, which give values by conductor and not for these products.
 - These rows cannot be used in a circuit as they stand. The user can enter the cable, or choose a Southwire row where one covers the size.
@@ -131,7 +131,7 @@ Rows: 131 (all vendor). Vendor rows by sheet: Encore Wire (a Prysmian company) (
 - OUT OF SCOPE #54 Al 3/C 14, 12, 10, 8: No Al MC below 6 AWG: General Cable STABILOY 7500A/7510A and Encore Al MC start at 6 AWG, Southwire Armorlite Al at 6 AWG (60346) or 1/0 (60345); Okonite and Prysmian Duralox MC are copper.
 - OUT OF SCOPE #54 Al 3/C 1000: Not listed on any checked Southwire, Prysmian (incl. Encore/General Cable) or Okonite sheet for this construction and rating.
 - OUT OF SCOPE #54 Al 4/C 14, 12, 10, 8: No Al MC below 6 AWG: General Cable STABILOY 7500A/7510A and Encore Al MC start at 6 AWG, Southwire Armorlite Al at 6 AWG (60346) or 1/0 (60345); Okonite and Prysmian Duralox MC are copper.
-- No Prysmian sheet titled "Feeder MC" was found. Used: Prysmian Duralox SPEC 7150 (catalog INS-0043, p79, 250–1000 kcmil Cu), Encore Wire Cu MC PVC (Prysmian company; no spec number or printed revision, file name says Nov 2022; insulation thickness not printed), Prysmian/General Cable STABILOY SPEC 7500A/7510A (Al AA-8030, June 2017; insulation thickness is minimum average), and Southwire Armorlite SPEC 60322 (2 rows).
+- No Prysmian sheet titled "Feeder MC" was found. Used: Prysmian Duralox SPEC 7150 (catalog INS-0043, p79, 250–1000 kcmil Cu), Encore Wire Cu MC PVC (Prysmian company; no spec number or printed revision, file name says Nov 2022; insulation thickness not printed), Prysmian STABILOY SPEC 7500A/7510A (Al AA-8030, December 2026; December 2026 verified numerically identical to June 2017; branding updated from General Cable to Prysmian; insulation thickness is minimum average), and Southwire Armorlite SPEC 60322 (2 rows).
 - Conductor OD, strand count and Rdc are not printed on the Prysmian 7150, STABILOY or Encore sheets (Southwire 60322 has them); Encore rows also lack conductor weight.
 - Encore 6/3, 2/3, 2/4: armor OD + 2 × jacket differs from printed OD by >3% (kept, flagged).
 - SPEC 60322 prints insulation OD only in the vendor CSV, not the PDF; left null.
