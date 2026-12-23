@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Which document fields carry a unit. Core spec section 3: a bare number is
+ * read in project units, so a unit switch first writes the old unit onto every
+ * bare number. The solver then reads the same metres, K·m/W and Ω/m as before.
+ */
+
+import { IN_PER_M } from "../engine/units.ts";
+import { isRaw, rawBanks, type Raw } from "./layout.ts";
+import { readLength, readResistance, readRho } from "./parse.ts";
+
+export type UnitSystem = "us" | "si";
+export type UnitKind = "section" | "run" | "rho" | "resistance";
+
+/** The unit a bare number is read in. The names are the ones the parser accepts. */
+export const BARE_UNIT: Record<UnitKind, Record<UnitSystem, string>> = {
+  section: { us: "in", si: "mm" },
+  run: { us: "ft", si: "m" },
+  rho: { us: "Ccm/W", si: "K·m/W" },
+  resistance: { us: "uOhm/ft", si: "Ohm/m" },
+};
+
+const FIELDS: Record<string, UnitKind> = {
+  ...Object.fromEntries([
+    "width", "height", "topDepth", "x", "y", "depth", "innerDiameter", "idIn", "wallThickness", "outerDiameter",
+    "overallDiameter", "phaseSpacing", "conductorDiameter", "insulationOuterDiameter", "insulationThickness",
+    "jacketThickness", "jacketOuterDiameter", "thickness", "wireSize", "wireDiameter", "meanDiameter",
+  ].map((key) => [key, "section" as const])),
+  ...Object.fromEntries([
+    "earthRho", "earthRhoKmPerW", "concreteRho", "concreteRhoKmPerW", "wallRho", "wallThermalResistivity", "insulationRho", "jacketRho",
+  ].map((key) => [key, "rho" as const])),
+  runLength: "run",
+  rdc20: "resistance",
+};
+
+/** Objects and lists inside a bank that hold such fields. Anything else in the file is left alone. */
+const HOLDERS = new Set(["envelope", "conduits", "circuits", "grounds", "neutral", "burial", "placements", "cable", "shield", "metallicLayer"]);
+
+function isBare(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+}
+
+/** Every bare number in the banks, with the unit it is read in now written out. */
+export function writeOutUnits(root: Raw, units: UnitSystem): { path: string; value: string }[] {
+  const out: { path: string; value: string }[] = [];
+  const walk = (holder: Raw, path: string) => {
+    for (const [key, value] of Object.entries(holder)) {
+      const kind = Object.hasOwn(FIELDS, key) ? FIELDS[key] : undefined;
+      if (kind && isBare(value)) out.push({ path: `${path}.${key}`, value: `${String(value).trim()} ${BARE_UNIT[kind][units]}` });
+      if (!HOLDERS.has(key)) continue;
+      if (Array.isArray(value)) value.forEach((item, i) => isRaw(item) && walk(item, `${path}.${key}[${i}]`));
+      else if (isRaw(value)) walk(value, `${path}.${key}`);
+    }
+  };
+  for (const { bank, path } of rawBanks(root)) walk(bank, path);
+  return out;
+}
+
+const SYSTEM: Record<string, UnitSystem> = {
+  in: "us", inch: "us", inches: "us", ft: "us", foot: "us", feet: "us", mm: "si", m: "si",
+  "ccm/w": "us", "c-cm/w": "us", "degccm/w": "us", "km/w": "si",
+  "uohm/ft": "us", "µohm/ft": "us", "microohm/ft": "us", "ohm/kft": "us", "ohm/1000ft": "us", "ohm/m": "si", "ω/m": "si",
+};
+
+/** A stored value for an entry box: as typed when it is in the project's units, converted when it is not. */
+export function shownIn(value: unknown, units: UnitSystem, kind: UnitKind): string {
+  if (value == null) return "";
+  const text = String(value);
+  const unit = /^[+-]?[\d.]+(?:e[+-]?\d+)?\s*(.+)$/i.exec(text.trim())?.[1]?.toLowerCase().replace(/[·\s]/g, "");
+  if (!unit || (SYSTEM[unit] ?? units) === units) return text;
+  const si = kind === "rho" ? readRho(text, units) : kind === "resistance" ? readResistance(text, units) : readLength(text, units, kind);
+  if (si == null) return text;
+  const scale = units === "si"
+    ? { section: 1000, run: 1, rho: 1, resistance: 1 }[kind]
+    : { section: IN_PER_M, run: IN_PER_M / 12, rho: 100, resistance: 0.3048e6 }[kind];
+  return `${Number((si * scale).toPrecision(7))} ${BARE_UNIT[kind][units]}`;
+}

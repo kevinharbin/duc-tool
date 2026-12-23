@@ -17,7 +17,8 @@
   import MethodPanel from "./ui/MethodPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
-  import { shown } from "./ui/edit-types.ts";
+  import ProjectPanel from "./ui/ProjectPanel.svelte";
+  import { originIn, shown } from "./ui/edit-types.ts";
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
   import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
@@ -73,6 +74,7 @@
 
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
+  let origin = $derived(originIn(provenance, found?.path ?? ""));
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
   let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
@@ -508,21 +510,15 @@
 
       <div class="step">
         {#if step === "project"}
-          <h2>Project</h2>
           {#if project}
-            <dl>
-              <div><dt>Name</dt><dd>{project.name}</dd></div>
-              <div><dt>Number</dt><dd>{project.number || "—"}</dd></div>
-              <div><dt>Engineer</dt><dd>{project.engineer || "—"}</dd></div>
-              <div><dt>Units</dt><dd>{project.units}</dd></div>
-              <div><dt>Code edition</dt><dd>{project.codeEdition}</dd></div>
-            </dl>
+            <ProjectPanel {project} {locked} {edit} />
           {:else}
+            <h2>Project</h2>
             <p>No project open.</p>
           {/if}
         {:else if step === "geometry"}
           {#if layout && found}
-            <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {edit} />
+            <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {origin} {edit} />
           {:else}
             <h2>Geometry</h2>
             <p>Add or open a bank first.</p>
@@ -538,6 +534,7 @@
               {locked}
               selectedId={selectedConduitId}
               {placing}
+              {origin}
               {edit}
               onselect={(id) => (picked = id ? { kind: "conduit", id } : null)}
               onplacing={(fields) => (placing = fields)}
@@ -559,7 +556,7 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {edit} />
+              <SoilPanel bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit} />
             {/key}
           {:else}
             <h2>Soil / thermal</h2>

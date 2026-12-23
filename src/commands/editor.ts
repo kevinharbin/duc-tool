@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Bank editing commands. Core spec section 6: bank.create, bank.copy,
+ * Editing commands. Core spec section 6: project.update, bank.create, bank.copy,
  * bank.rename, bank.delete, bank.update, soil.set, geometry.set,
  * geometry.fitCover, conduit.add/update/delete, circuit.add/update/move/remove
  * and load.set. Each one is turned into document writes, so the change list,
@@ -25,10 +25,14 @@ import {
   type Raw,
 } from "../schema/layout.ts";
 import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
+import { writeOutUnits } from "../schema/unit-fields.ts";
+import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
 export interface EditorRequest {
   command?: string;
+  /** project.update: name, number, engineer, codeEdition, units. */
+  project?: unknown;
   bankId?: string;
   /** Conduit or circuit id the command acts on. */
   id?: string;
@@ -46,6 +50,10 @@ export interface EditorRequest {
   circuit?: Raw;
   /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
   cableRow?: { id: string } & CableEntry;
+  /** circuit.update: values that replace the ones from the library row. See library/cable-values.ts. */
+  cableValues?: Raw;
+  /** circuit.update: cable values to take from the library row again. */
+  resetCable?: string[];
   /** circuit.move */
   conduitId?: string;
   /** conduit.delete: also remove the circuits in it. */
@@ -55,6 +63,10 @@ export interface EditorRequest {
 export interface Write {
   path: string;
   value: unknown;
+  /** Source tag of this one value. Left out, the command's own tag is used. */
+  provenance?: string;
+  /** The value means the same as before, so it keeps its source tag. */
+  keepTag?: boolean;
 }
 
 export type Expansion = { ok: true; writes: Write[] } | { ok: false; code: string; message: string; path?: string };
@@ -100,7 +112,7 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "load.set": loadSet,
 };
 
-export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(COMMANDS)];
+export const EDITOR_COMMANDS = ["project.update", "bank.create", ...Object.keys(COMMANDS)];
 
 export function isEditorCommand(command: unknown): command is string {
   return typeof command === "string" && EDITOR_COMMANDS.includes(command);
@@ -119,6 +131,7 @@ interface Context {
 export function expandEditorCommand(root: unknown, request: EditorRequest): Expansion {
   try {
     if (!isRaw(root)) throw new Refusal("ROOT", "The project document is not an object.");
+    if (request.command === "project.update") return { ok: true, writes: projectUpdate(root, request) };
     if (request.command === "bank.create") return { ok: true, writes: bankCreate(root, request) };
     const run = COMMANDS[request.command ?? ""];
     if (!run) throw new Refusal("NOT_IMPLEMENTED", `Command '${request.command}' is not an edit command.`);
@@ -150,6 +163,27 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
 export function commentProblem(path: string, value: unknown): string | null {
   if (!/(?:conduits|circuits)\[\d+\]\.comment$/.test(path) || typeof value !== "string") return null;
   return value.length > COMMENT_LIMIT ? `A comment can hold ${COMMENT_LIMIT} characters. This one has ${value.length}.` : null;
+}
+
+// ---- project
+
+function projectUpdate(root: Raw, request: EditorRequest): Write[] {
+  const given = isRaw(request.project) ? request.project : {};
+  onlyKeys(given, ["name", "number", "engineer", "codeEdition", "units"], "project.update");
+  if (Object.keys(given).length === 0) throw new Refusal("PROJECT", "Give a project field to set.");
+  const writes: Write[] = [];
+  for (const key of ["name", "number", "engineer", "codeEdition"]) {
+    if (given[key] === undefined) continue;
+    const text = String(given[key] ?? "").trim();
+    if (!text && key === "name") throw new Refusal("PROJECT", "Enter a project name.");
+    writes.push({ path: `project.${key}`, value: text || undefined });
+  }
+  if (given.units !== undefined) {
+    if (given.units !== "us" && given.units !== "si") throw new Refusal("UNITS", "units must be us or si.");
+    if (given.units !== unitsOf(root)) writes.push(...writeOutUnits(root, unitsOf(root)).map((write) => ({ ...write, keepTag: true })));
+    writes.push({ path: "project.units", value: given.units });
+  }
+  return writes;
 }
 
 // ---- banks and geometry
@@ -396,7 +430,7 @@ function circuitFields(ctx: Context, given: Raw): Raw {
     if (sets == null || !Number.isInteger(sets) || sets < 1) throw new Refusal("SETS", "Sets per phase must be a whole number of 1 or more.");
     out.sets = sets;
   }
-  if (!blank(given.currentA)) out.currentA = atLeastZero(given.currentA, "load current");
+  if (!blank(given.currentA)) out.currentA = atLeastZero(String(given.currentA).replace(/\s*(?:A|amps?)$/i, ""), "load current");
   if (!blank(given.temperatureC)) {
     const value = readTemperature(given.temperatureC);
     if (value == null) throw new Refusal("NUMBER", "The conductor temperature is not a number.");
@@ -492,7 +526,54 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
   withCable(ctx, request, fields, current);
-  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
+  return [
+    ...Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value: value === "" || value === null ? undefined : value })),
+    ...cableValueWrites(ctx, request, current, `${ctx.path}.circuits[${index}].cable`),
+  ];
+}
+
+/** Single cable values, typed over the library row or taken from it again. */
+function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at: string): Write[] {
+  const given = request.cableValues ?? {};
+  const reset = request.resetCable ?? [];
+  if (Object.keys(given).length === 0 && reset.length === 0) return [];
+  if (request.cableRow) throw new Refusal("CABLE", "Choose a library row or change single values, not both in one command.");
+  const known = CABLE_VALUES.map((item) => item.key);
+  onlyKeys({ ...given, ...Object.fromEntries(reset.map((key) => [key, null])) }, known, "The cable");
+  if (!isRaw(current.cable)) throw new Refusal("CABLE", "This circuit has no cable yet.");
+  const writes: Write[] = [];
+  const next: Raw = { ...current.cable };
+  const put = (key: string, value: unknown, provenance: string) => {
+    next[key] = value;
+    writes.push({ path: `${at}.${key}`, value, provenance });
+  };
+  for (const [key, value] of Object.entries(given)) {
+    const item = CABLE_VALUES.find((entry) => entry.key === key)!;
+    if (blank(value) && key === "tempEmergC") {
+      put(key, undefined, "user");
+      put("tempEmergSource", undefined, "user");
+      continue;
+    }
+    if (item.kind === "resistance") put(key, resistance(value, ctx.units, "conductor"), "user");
+    else if (item.kind === "temperature") {
+      const degrees = readTemperature(value);
+      if (degrees == null) throw new Refusal("NUMBER", `The ${item.label.toLowerCase()} is not a number.`);
+      put(key, degrees, "user");
+      if (key === "tempEmergC") put("tempEmergSource", "user", "user");
+    } else put(key, length(value, item.label.toLowerCase(), ctx.units, key === "jacketThickness" ? "zero-up" : "positive"), "user");
+  }
+  if (reset.length > 0) {
+    const row = library ? libraryCable(current.cable, library.cable) : null;
+    if (!row) throw new Refusal("CABLE", "This cable has no library row to go back to.");
+    for (const key of reset) {
+      put(key, row[key], "library");
+      if (key === "tempEmergC") put("tempEmergSource", row.tempEmergSource, "library");
+    }
+  }
+  const [core, insulation, outside] = ["conductorDiameter", "insulationOuterDiameter", "jacketOuterDiameter"].map((key) => readLength(next[key], ctx.units));
+  if (core != null && insulation != null && insulation < core) throw new Refusal("CABLE", "The diameter over insulation is smaller than the conductor.");
+  if (outside != null && insulation != null && outside < insulation) throw new Refusal("CABLE", "The overall diameter is smaller than the diameter over insulation.");
+  return writes;
 }
 
 function loadSet(ctx: Context, request: EditorRequest): Write[] {
@@ -586,9 +667,9 @@ function rho(value: unknown, name: string, units: "us" | "si"): string {
   return withUnit(value, units === "us" ? "Ccm/W" : "K·m/W");
 }
 
-function resistance(value: unknown, units: "us" | "si"): string {
+function resistance(value: unknown, units: "us" | "si", name = "shield"): string {
   const parsed = readResistance(value, units);
-  if (parsed == null || !(parsed > 0)) throw new Refusal("RESISTANCE", "Enter the shield resistance as a number above zero, or with a unit such as '300 uOhm/ft'.");
+  if (parsed == null || !(parsed > 0)) throw new Refusal("RESISTANCE", `Enter the ${name} resistance as a number above zero, or with a unit such as '300 uOhm/ft'.`);
   return withUnit(value, units === "us" ? "uOhm/ft" : "Ohm/m");
 }
 
