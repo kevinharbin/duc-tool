@@ -10,10 +10,12 @@
  */
 
 import { COVER_MIN_IN } from "../engine/geometry.ts";
+import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
 import { cellOf, spacerSetup } from "../library/array-layout.ts";
 import { CUSTOM_SPACER } from "../library/spacers.ts";
+import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { findConduitType } from "../library/conduits.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
@@ -40,7 +42,15 @@ export interface EditorRequest {
   /** bank.create, bank.copy, bank.rename */
   name?: string;
   /** bank.update */
-  bank?: { method?: unknown; solveMode?: unknown };
+  bank?: {
+    method?: unknown;
+    solveMode?: unknown;
+    reinforced?: unknown;
+    warningTape?: unknown;
+    drawingNotes?: unknown;
+  };
+  /** bareGround.add, bareGround.update */
+  ground?: Raw;
   /** soil.set. A null value clears the entry. */
   soil?: Raw;
   /** geometry.set, bank.create */
@@ -55,6 +65,8 @@ export interface EditorRequest {
   circuit?: Raw;
   /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
   cableRow?: { id: string } & CableEntry;
+  /** circuit.update: new values for the cable already in the circuit. Nothing else about it changes. */
+  cableValues?: CableEntry;
   /** circuit.move */
   conduitId?: string;
   /** conduitType.add, spacer.add: the library row to copy. */
@@ -112,6 +124,9 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "circuit.move": circuitMove,
   "circuit.remove": circuitRemove,
   "load.set": loadSet,
+  "bareGround.add": bareGroundAdd,
+  "bareGround.update": bareGroundUpdate,
+  "bareGround.delete": bareGroundDelete,
 };
 
 /** Commands on the project itself. They need no bank. */
@@ -230,11 +245,165 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode)) throw new Refusal("BANK", "Give the method or the solve mode.");
+  onlyKeys(given, ["method", "solveMode", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the Reinforced variant, warning tape or drawing notes.");
+  }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
-  return Object.entries(given).filter(([, value]) => !blank(value)).map(([key, value]) => ({ path: `${ctx.path}.${key}`, value }));
+  const writes: Write[] = [];
+  if (!blank(given.method)) writes.push({ path: `${ctx.path}.method`, value: given.method });
+  if (!blank(given.solveMode)) writes.push({ path: `${ctx.path}.solveMode`, value: given.solveMode });
+  if (given.reinforced !== undefined) writes.push({ path: `${ctx.path}.reinforced`, value: reinforcedOf(ctx, given.reinforced) });
+  if (given.warningTape !== undefined) writes.push({ path: `${ctx.path}.warningTape`, value: warningTapeOf(ctx, given.warningTape) });
+  if (given.drawingNotes !== undefined) {
+    writes.push({ path: `${ctx.path}.drawingNotes`, value: blank(given.drawingNotes) ? undefined : String(given.drawingNotes) });
+  }
+  return writes;
+}
+
+function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
+  if (given === false || given == null) {
+    const current = isRaw(ctx.bank.reinforced) ? { ...ctx.bank.reinforced, enabled: false } : { enabled: false };
+    return current;
+  }
+  if (given === true) given = { enabled: true };
+  if (!isRaw(given)) throw new Refusal("REINFORCED", "Give the Reinforced settings as an object, or true to turn the variant on.");
+  onlyKeys(given, ["enabled", "barSize", "barDiameter", "spacing", "clear", "cover", "topDepth", "extent", "minClear", "minCover", "minTopDepth"], "reinforced");
+  const current = isRaw(ctx.bank.reinforced) ? ctx.bank.reinforced : {};
+  if (given.enabled === false) return { ...current, enabled: false };
+  const barSize = normalizeBarSize(String(given.barSize ?? current.barSize ?? REINFORCED_DEFAULTS.barSize));
+  const named = barDiameterIn(barSize);
+  if (given.barSize !== undefined && named == null && given.barDiameter == null && current.barDiameter == null) {
+    throw new Refusal("BAR_SIZE", `There is no bar size '${barSize}'. Enter a size such as #5 or #6, or give the bar diameter.`);
+  }
+  const namedDiameter = named != null ? specLength(named, ctx.units) : undefined;
+  const diameter = given.barDiameter ?? (given.barSize !== undefined && namedDiameter ? namedDiameter : current.barDiameter ?? namedDiameter);
+  // Omit topDepth to follow the bank. An empty value clears an override.
+  const topDepth = given.topDepth !== undefined
+    ? (blank(given.topDepth) ? undefined : length(given.topDepth, "reinforced top depth", ctx.units, "zero-up"))
+    : current.topDepth;
+  return dropBlank({
+    ...current,
+    enabled: given.enabled === undefined ? true : Boolean(given.enabled),
+    barSize,
+    barDiameter: diameter == null ? undefined : length(diameter, "bar diameter", ctx.units, "positive"),
+    spacing: barSpacing(ctx, given.spacing ?? current.spacing ?? specLength(REINFORCED_DEFAULTS.spacingIn, ctx.units), diameter),
+    clear: length(given.clear ?? current.clear ?? specLength(REINFORCED_DEFAULTS.clearIn, ctx.units), "rebar clear", ctx.units, "any"),
+    cover: length(given.cover ?? current.cover ?? specLength(REINFORCED_DEFAULTS.coverIn, ctx.units), "concrete cover", ctx.units, "any"),
+    topDepth,
+    extent: String(given.extent ?? current.extent ?? REINFORCED_DEFAULTS.extent).trim(),
+    minClear: length(given.minClear ?? current.minClear ?? specLength(REINFORCED_DEFAULTS.minClearIn, ctx.units), "minimum clear", ctx.units, "zero-up"),
+    minCover: length(given.minCover ?? current.minCover ?? specLength(REINFORCED_DEFAULTS.minCoverIn, ctx.units), "minimum cover", ctx.units, "zero-up"),
+    minTopDepth: length(given.minTopDepth ?? current.minTopDepth ?? specLength(REINFORCED_DEFAULTS.minTopDepthIn, ctx.units), "minimum top depth", ctx.units, "zero-up"),
+  });
+}
+
+function warningTapeOf(ctx: Context, given: unknown): Raw | undefined {
+  if (given === false || given == null) return { shown: false, depth: specLength(WARNING_TAPE_DEFAULT_IN, ctx.units) };
+  if (given === true) given = { shown: true };
+  if (!isRaw(given)) throw new Refusal("WARNING_TAPE", "Give the warning tape as an object, or true to show it.");
+  onlyKeys(given, ["shown", "depth"], "warningTape");
+  const current = isRaw(ctx.bank.warningTape) ? ctx.bank.warningTape : {};
+  return {
+    shown: given.shown === undefined ? true : Boolean(given.shown),
+    depth: length(given.depth ?? current.depth ?? specLength(WARNING_TAPE_DEFAULT_IN, ctx.units), "warning tape depth", ctx.units, "zero-up"),
+  };
+}
+
+function bareGroundsOf(ctx: Context): Raw[] {
+  return rawList(ctx.bank.bareGrounds);
+}
+
+function groundSizeName(size: string): string {
+  const trimmed = size.trim();
+  if (/^\d+\/\d+$/.test(trimmed) || /^\d+$/.test(trimmed)) return `${trimmed} AWG`;
+  return trimmed;
+}
+
+function bareGroundFields(ctx: Context, given: Raw, current: Raw | null): Raw {
+  const size = groundSizeName(String(given.size ?? current?.size ?? BARE_GROUND_DEFAULT.size));
+  const material = (given.material ?? current?.material) === "Al" ? "Al" : "Cu";
+  const out: Raw = { ...(current ?? {}), ...given, size, material, bare: true };
+  if (given.x != null) out.x = length(given.x, "x", ctx.units, "any");
+  if (given.y != null) out.y = length(given.y, "y", ctx.units, "any");
+  if (given.outerDiameter != null) out.outerDiameter = length(given.outerDiameter, "ground diameter", ctx.units, "positive");
+  else if (current?.outerDiameter == null || given.size != null || given.material != null) {
+    const found = library?.ground(size, material, true);
+    if (!found) throw new Refusal("GROUND", `The library has no ${material} ${size} wire. Enter its outside diameter.`);
+    out.outerDiameter = `${found.odIn} in`;
+  }
+  return out;
+}
+
+function barSpacing(ctx: Context, value: unknown, diameter: unknown): string {
+  const spacingM = blank(value) ? null : readLength(value, ctx.units);
+  const diameterM = readLength(diameter, ctx.units) ?? 0.625 * 0.0254;
+  const minimum = minBarSpacingM(diameterM);
+  if (spacingM == null || spacingM < minimum - 1e-9) {
+    throw new Refusal("SPACING", `Bar spacing must be at least ${written(minimum, ctx.units)}, and more than the bar diameter.`);
+  }
+  return length(value, "bar spacing", ctx.units, "positive");
+}
+
+function defaultGroundPlace(ctx: Context, diameterM: number): { x: string; y: string } {
+  const reinforced = isRaw(ctx.bank.reinforced) && ctx.bank.reinforced.enabled === true;
+  const layout = bankLayout(ctx.root, ctx.bankId, reinforced ? "reinforced" : "basic");
+  const width = layout?.envelope?.widthM ?? 0.3;
+  const height = layout?.envelope?.heightM ?? 0.3;
+  // Sit in the top cover, clear of the cage, the conduits and earlier grounds.
+  const y = layout?.envelope ? Math.min((layout.edgeM ?? 0.0762) / 2, height * 0.12) : 0.03;
+  const taken = [
+    ...(layout?.bareGrounds ?? []).map((ground) => ({ xM: ground.xM, yM: ground.yM, r: ground.diameterM / 2 })),
+    ...(layout?.conduits ?? []).map((conduit) => ({ xM: conduit.xM, yM: conduit.yM, r: conduit.outerDiameterM / 2 })),
+    ...(layout?.bars ?? []).map((bar) => ({ xM: bar.xM, yM: bar.yM, r: bar.diameterM / 2 })),
+  ];
+  const radius = diameterM / 2;
+  const startX = Math.max(radius + 0.02, Math.min(width * 0.12, width / 2));
+  const cageTop = layout?.cage?.y0M ?? height * 0.22;
+  const yM = Math.min(y, Math.max(radius + 0.01, cageTop - radius - 0.02));
+  const step = Math.max(0.045, radius * 6);
+  const candidates: { xM: number; yM: number }[] = [];
+  for (let i = 0; i < 16; i++) {
+    const xM = startX + i * step;
+    if (xM + radius > width) break;
+    candidates.push({ xM, yM });
+  }
+  const clearOf = (spot: { xM: number; yM: number }) =>
+    spot.xM - radius >= -1e-9 && spot.yM - radius >= -1e-9 && spot.xM + radius <= width + 1e-9 && spot.yM + radius <= height + 1e-9
+    && taken.every((item) => Math.hypot(spot.xM - item.xM, spot.yM - item.yM) >= radius + item.r + 0.002);
+  const free = candidates.find(clearOf);
+  const spot = free ?? { xM: Math.min(width - radius, startX + taken.length * step), yM };
+  return {
+    x: written(spot.xM - (layout?.shiftXM ?? 0), ctx.units),
+    y: written(spot.yM - (layout?.shiftYM ?? 0), ctx.units),
+  };
+}
+
+function bareGroundAdd(ctx: Context, request: EditorRequest): Write[] {
+  const given = request.ground ?? {};
+  const fields = bareGroundFields(ctx, given, null);
+  const list = bareGroundsOf(ctx);
+  const id = newId(list, fields.id, "G", "Ground");
+  const diameterM = readLength(fields.outerDiameter, ctx.units) ?? 0.02;
+  const place = defaultGroundPlace(ctx, diameterM);
+  if (fields.x == null) fields.x = place.x;
+  if (fields.y == null) fields.y = place.y;
+  return [{ path: `${ctx.path}.bareGrounds[${list.length}]`, value: dropBlank({ ...fields, id }) }];
+}
+
+function bareGroundUpdate(ctx: Context, request: EditorRequest): Write[] {
+  const list = bareGroundsOf(ctx);
+  const index = indexOf(list, request.id, "Ground");
+  const fields = bareGroundFields(ctx, request.ground ?? {}, list[index]!);
+  if (fields.id !== undefined && fields.id !== list[index]!.id) fields.id = newId(list, fields.id, "G", "Ground");
+  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.bareGrounds[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
+}
+
+function bareGroundDelete(ctx: Context, request: EditorRequest): Write[] {
+  const list = bareGroundsOf(ctx);
+  const index = indexOf(list, request.id, "Ground");
+  return [{ path: `${ctx.path}.bareGrounds`, value: list.filter((_, i) => i !== index) }];
 }
 
 /** Soil values under both names a project file can use. */
@@ -317,13 +486,24 @@ function convertToFree(ctx: Context): Write[] {
 function geometrySet(ctx: Context, request: EditorRequest): Write[] {
   if (request.array) return setArray(ctx, request.array, request.envelope?.topDepth);
   const next = request.envelope;
+  // Conduits keep their place in the concrete, so an absolute depth would be left behind.
+  const moved = next?.topDepth === undefined ? [] : settleDepths(ctx);
   if (!next) throw new Refusal("ENVELOPE", "Give the envelope width, height or top depth.");
   if (!isRaw(ctx.bank.envelope)) return [{ path: `${ctx.path}.envelope`, value: envelopeOf(ctx.units, next) }];
   const writes: Write[] = [];
   if (next.width !== undefined) writes.push({ path: `${ctx.path}.envelope.width`, value: length(next.width, "width", ctx.units, "positive") });
   if (next.height !== undefined) writes.push({ path: `${ctx.path}.envelope.height`, value: length(next.height, "height", ctx.units, "positive") });
   if (next.topDepth !== undefined) writes.push({ path: `${ctx.path}.envelope.topDepth`, value: length(next.topDepth, "top depth", ctx.units, "zero-up") });
-  return writes;
+  return [...writes, ...moved];
+}
+
+/** Replaces each absolute conduit depth by the y it stands for. */
+function settleDepths(ctx: Context): Write[] {
+  if (!isRaw(ctx.bank.envelope)) return [];
+  return (bankLayout(ctx.root, ctx.bankId)?.conduits ?? []).filter((conduit) => ctx.conduits[conduit.index]?.depth != null).flatMap((conduit) => [
+    { path: `${ctx.path}.conduits[${conduit.index}].y`, value: written(conduit.yM, ctx.units) },
+    { path: `${ctx.path}.conduits[${conduit.index}].depth`, value: undefined },
+  ]);
 }
 
 /** Sizes the envelope to the default cover. The conduits keep their spacing; the top depth stays as entered. */
@@ -401,6 +581,8 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
     if (!request.toCustom) throw new Refusal("SPACER_POSITION", "A vendor spacer sets this position, so it cannot be typed. Change to custom spacing first.");
     writes.push({ path: `${ctx.path}.spacer`, value: { vendor: CUSTOM_SPACER } });
   }
+  // A new y in the concrete replaces an absolute depth.
+  if (fields.y != null && fields.depth === undefined && current.depth != null && isRaw(ctx.bank.envelope)) fields.depth = undefined;
   // Entered diameters replace a built-in type, so the type name must not stay behind.
   const resized = ["innerDiameter", "outerDiameter", "wallThickness", "metallic", "magnetic"].some((key) => request.conduit?.[key] !== undefined);
   if (resized && !request.conduit?.typeId && current.typeId != null) fields.typeId = undefined;
@@ -626,6 +808,27 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
   if (!shielded && bonding !== "none") throw new Refusal("BONDING", "This cable has no metallic shield, so its bonding stays at none.");
 }
 
+/** Sets the values the sheets do not give, and leaves the rest of the cable as it is. */
+function cableValueWrites(ctx: Context, given: CableEntry, current: Raw, at: string): Write[] {
+  onlyKeys(given as Raw, ["insulationRho", "jacketRho", "shieldRdc20"], "cableValues");
+  if (!isRaw(current.cable)) throw new Refusal("CABLE", "Choose a cable first.");
+  const writes: Write[] = [];
+  if (given.insulationRho !== undefined) {
+    if (blank(given.insulationRho)) throw new Refusal("CABLE", "Enter the insulation thermal resistivity.");
+    writes.push({ path: `${at}.cable.insulationRho`, value: rho(given.insulationRho, "insulation thermal resistivity", ctx.units) });
+  }
+  if (given.jacketRho !== undefined) {
+    writes.push({ path: `${at}.cable.jacketRho`, value: blank(given.jacketRho) ? undefined : rho(given.jacketRho, "jacket thermal resistivity", ctx.units) });
+  }
+  if (given.shieldRdc20 !== undefined) {
+    const key = ["shield", "metallicLayer"].find((name) => isRaw((current.cable as Raw)[name]));
+    if (!key) throw new Refusal("SHIELD", "This cable has no metallic shield.");
+    if (blank(given.shieldRdc20)) throw new Refusal("CABLE", "Enter the DC resistance of the metallic shield at 20 °C.");
+    writes.push({ path: `${at}.cable.${key}.rdc20`, value: resistance(given.shieldRdc20, ctx.units) });
+  }
+  return writes;
+}
+
 function circuitAdd(ctx: Context, request: EditorRequest): Write[] {
   const fields = circuitFields(ctx, request.circuit ?? {});
   const id = newId(ctx.circuits, fields.id, "C", "Circuit");
@@ -644,8 +847,13 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.id !== undefined && fields.id !== current.id) fields.id = newId(ctx.circuits, fields.id, "C", "Circuit");
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
+  if (request.cableRow && request.cableValues) throw new Refusal("CABLE", "Give cableRow or cableValues, not both.");
   withCable(ctx, request, fields, current);
-  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
+  const at = `${ctx.path}.circuits[${index}]`;
+  return [
+    ...Object.entries(fields).map(([key, value]) => ({ path: `${at}.${key}`, value: value === "" || value === null ? undefined : value })),
+    ...(request.cableValues ? cableValueWrites(ctx, request.cableValues, current, at) : []),
+  ];
 }
 
 function loadSet(ctx: Context, request: EditorRequest): Write[] {
@@ -684,7 +892,7 @@ function dropBlank(value: Raw): Raw {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => !blank(item)));
 }
 
-function indexOf(list: Raw[], id: unknown, kind: "Conduit" | "Circuit"): number {
+function indexOf(list: Raw[], id: unknown, kind: "Conduit" | "Circuit" | "Ground"): number {
   const index = list.findIndex((item) => item.id === id);
   if (index < 0) throw new Refusal(kind.toUpperCase(), blank(id) ? `Choose a ${kind.toLowerCase()}.` : `${kind} ${String(id)} is not in this bank.`);
   return index;
