@@ -23,6 +23,8 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { geometryIssues } from "../engine/geometry.ts";
 import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
+import { allSpacers } from "../library/project-library.ts";
+import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
@@ -53,6 +55,8 @@ export interface CommandRequest extends EditorRequest {
   scope?: string;
   format?: string;
   layers?: string[];
+  /** spacer.list: any of these narrows the list. */
+  spacer?: { vendor?: string; tradeSize?: string; separationIn?: number };
   /** cable.pick */
   library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
@@ -90,6 +94,8 @@ export interface CommandResponse {
   conduitChecks?: DuctCheck[];
   /** drawing.export */
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number };
+  /** spacer.list: built-in rows, then the project's own. */
+  spacers?: SpacerRow[];
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
@@ -199,6 +205,13 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "undo" || command === "redo") {
     return historyCommand(session, command);
   }
+  if (command === "spacer.list") {
+    return {
+      ...base(session, command, true),
+      libraryVersion: SPACER_LIBRARY_VERSION,
+      spacers: listSpacers(allSpacers(session.document?.raw), request.spacer ?? {}),
+    };
+  }
   if (command === "cable.pick") {
     if (!cablePickImpl) {
       return base(session, command, false, [{ code: "NO_LIBRARY", message: "The cable library is not loaded in this host." }]);
@@ -273,7 +286,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, spacer.list, bank.list, bank.get, validate, calc.run, drawing.export.`,
   }]);
 }
 

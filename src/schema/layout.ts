@@ -8,9 +8,10 @@
 import { packDuct, type PackItem } from "../engine/pack.ts";
 import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
+import { isRaw, rawList, type Raw } from "./raw.ts";
 import { readLength, readNumber, readTemperature } from "./parse.ts";
 
-export type Raw = Record<string, unknown>;
+export { isRaw, rawList, type Raw };
 
 export interface LayoutCable {
   id: string;
@@ -48,14 +49,6 @@ export interface BankLayout {
   name: string;
   envelope: { widthM: number; heightM: number; topDepthM: number } | null;
   conduits: LayoutConduit[];
-}
-
-export function isRaw(value: unknown): value is Raw {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function rawList(value: unknown): Raw[] {
-  return Array.isArray(value) ? value.filter(isRaw) : [];
 }
 
 export function unitsOf(root: unknown): "us" | "si" {

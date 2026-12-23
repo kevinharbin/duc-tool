@@ -7,6 +7,7 @@
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import { written } from "./commands/editor.ts";
   import { geometryIssues } from "./engine/geometry.ts";
+  import { allConduitTypes } from "./library/project-library.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
@@ -14,6 +15,7 @@
   import ConduitPanel from "./ui/ConduitPanel.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
+  import LibraryPanel from "./ui/LibraryPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
@@ -77,11 +79,12 @@
   let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
+  let conduitTypes = $derived(allConduitTypes(raw));
   let locked = $derived(readOnly || running);
   let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
   let placingM = $derived.by(() => {
     if (!placing) return null;
-    const type = findConduitType(shown(placing.typeId));
+    const type = findConduitType(shown(placing.typeId), conduitTypes);
     if (type) return type.odIn * 0.0254;
     return conduitSize(placing, units)?.outerDiameterM ?? null;
   });
@@ -533,6 +536,7 @@
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
               {checks}
+              types={conduitTypes}
               {layout}
               {units}
               {locked}
@@ -556,6 +560,7 @@
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
           {/if}
+          <LibraryPanel {raw} locked={locked || !project} {edit} />
         {:else if step === "soil"}
           {#if found}
             {#key found.id}

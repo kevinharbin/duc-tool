@@ -13,6 +13,8 @@ import { COVER_MIN_IN } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { findConduitType } from "../library/conduits.ts";
+import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
+import { tradeSizeOd } from "../library/spacers.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import {
   bankLayout,
@@ -48,6 +50,10 @@ export interface EditorRequest {
   cableRow?: { id: string } & CableEntry;
   /** circuit.move */
   conduitId?: string;
+  /** conduitType.add, spacer.add: the library row to copy. */
+  copyOf?: string;
+  /** conduitType.add/update, spacer.add/update: fields of the project row. */
+  row?: Raw;
   /** conduit.delete: also remove the circuits in it. */
   withCircuits?: boolean;
 }
@@ -100,7 +106,15 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "load.set": loadSet,
 };
 
-export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(COMMANDS)];
+/** Commands on the project itself. They need no bank. */
+const PROJECT_COMMANDS: Record<string, (root: Raw, request: EditorRequest) => Write[]> = {
+  "conduitType.add": (root, request) => libraryAdd(root, request, "conduitTypes"),
+  "conduitType.update": (root, request) => libraryUpdate(root, request, "conduitTypes"),
+  "spacer.add": (root, request) => libraryAdd(root, request, "spacers"),
+  "spacer.update": (root, request) => libraryUpdate(root, request, "spacers"),
+};
+
+export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(PROJECT_COMMANDS), ...Object.keys(COMMANDS)];
 
 export function isEditorCommand(command: unknown): command is string {
   return typeof command === "string" && EDITOR_COMMANDS.includes(command);
@@ -120,6 +134,8 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
   try {
     if (!isRaw(root)) throw new Refusal("ROOT", "The project document is not an object.");
     if (request.command === "bank.create") return { ok: true, writes: bankCreate(root, request) };
+    const onProject = PROJECT_COMMANDS[request.command ?? ""];
+    if (onProject) return { ok: true, writes: onProject(root, request) };
     const run = COMMANDS[request.command ?? ""];
     if (!run) throw new Refusal("NOT_IMPLEMENTED", `Command '${request.command}' is not an edit command.`);
     const banks = rawBanks(root);
@@ -313,8 +329,8 @@ function conduitFields(ctx: Context, given: Raw): Raw {
   for (const key of ["x", "y", "depth"]) if (given[key] != null) out[key] = length(given[key], key, ctx.units, "any");
   for (const key of ["innerDiameter", "outerDiameter", "wallThickness"]) if (given[key] != null) out[key] = length(given[key], key, ctx.units, "positive");
   if (typeof given.typeId === "string" && given.typeId) {
-    const type = findConduitType(given.typeId);
-    if (!type) throw new Refusal("CONDUIT_TYPE", `There is no built-in conduit type '${given.typeId}'.`);
+    const type = findConduitType(given.typeId, allConduitTypes(ctx.root));
+    if (!type) throw new Refusal("CONDUIT_TYPE", `There is no conduit type '${given.typeId}'.`);
     Object.assign(out, {
       outerDiameter: `${type.odIn} in`,
       innerDiameter: `${Number((type.odIn - 2 * type.wallIn).toFixed(4))} in`,
@@ -350,8 +366,13 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (resized && !request.conduit?.typeId && current.typeId != null) fields.typeId = undefined;
   if (fields.typeId) {
     // The old wall value belongs to the old material.
-    const before = findConduitType(String(current.typeId ?? ""))?.material;
-    if (before !== findConduitType(String(fields.typeId))!.material && request.conduit?.wallRho === undefined) fields.wallRho = undefined;
+    const types = allConduitTypes(ctx.root);
+    const family = (id: unknown) => {
+      const type = findConduitType(String(id ?? ""), types);
+      return type ? `${type.material}|${type.materialLabel}` : null;
+    };
+    const before = family(current.typeId);
+    if (before !== family(fields.typeId) && request.conduit?.wallRho === undefined) fields.wallRho = undefined;
   }
   if (fields.id !== undefined && fields.id !== current.id) {
     const id = newId(ctx.conduits, fields.id, "D", "Conduit");
@@ -377,6 +398,93 @@ function conduitDelete(ctx: Context, request: EditorRequest): Write[] {
   const writes: Write[] = [{ path: `${ctx.path}.conduits`, value: ctx.conduits.filter((_, i) => i !== index) }];
   if (inside.length > 0) writes.push({ path: `${ctx.path}.circuits`, value: ctx.circuits.filter((circuit) => !inside.includes(circuit)) });
   return writes;
+}
+
+// ---- project library rows
+
+type LibraryKind = "conduitTypes" | "spacers";
+
+const ROW_FIELDS: Record<LibraryKind, { text: string[]; positive: string[]; flags: string[] }> = {
+  conduitTypes: { text: ["id", "materialLabel", "tradeSize", "source"], positive: ["odIn", "wallIn"], flags: ["metallic", "magnetic"] },
+  spacers: {
+    text: ["id", "vendor", "series", "partBase", "partIntermediate", "tradeSize", "source", "notes"],
+    positive: ["odIn", "separationIn", "catalogPitchH", "catalogPitchV", "baseToCentreIn"],
+    flags: [],
+  },
+};
+
+function libraryFields(kind: LibraryKind, given: Raw): Raw {
+  const rule = ROW_FIELDS[kind];
+  onlyKeys(given, [...rule.text, ...rule.positive, ...rule.flags], "The row");
+  const out: Raw = {};
+  for (const [key, value] of Object.entries(given)) {
+    if (rule.flags.includes(key)) {
+      if (typeof value !== "boolean") throw new Refusal("ROW", `${key} must be true or false.`);
+      out[key] = value;
+    } else if (rule.text.includes(key)) out[key] = String(value ?? "").trim();
+    else if (blank(value)) out[key] = undefined;
+    else {
+      const metres = readLength(typeof value === "number" ? `${value} in` : value, "us");
+      if (metres == null || !(metres > 0)) throw new Refusal("ROW", `${key} must be a number above zero, in inches.`);
+      out[key] = Number((metres * IN_PER_M).toFixed(4));
+    }
+  }
+  return out;
+}
+
+function checkLibraryRow(kind: LibraryKind, row: Raw): void {
+  if (blank(row.id)) throw new Refusal("ROW", "The row needs an id.");
+  if (row.odIn == null) throw new Refusal("ROW", "Enter the conduit outside diameter.");
+  if (kind === "spacers" && row.separationIn == null) throw new Refusal("ROW", "Enter the separation the spacer holds.");
+  if (kind === "conduitTypes") {
+    if (row.wallIn == null) throw new Refusal("ROW", "Enter the wall thickness.");
+    if (Number(row.wallIn) * 2 >= Number(row.odIn)) throw new Refusal("ROW", "The wall is too thick for the outside diameter.");
+  }
+}
+
+/** Adds a project row: a copy of any library row, a new one, or a copy with changes. */
+function libraryAdd(root: Raw, request: EditorRequest, kind: LibraryKind): Write[] {
+  const all: { id: string }[] = kind === "spacers" ? allSpacers(root) : allConduitTypes(root);
+  const taken = new Set(all.map((row) => row.id.toLowerCase()));
+  let start: Raw = {};
+  if (request.copyOf) {
+    const from = all.find((row) => row.id === request.copyOf) as Raw | undefined;
+    if (!from) throw new Refusal("ROW", `There is no library row '${request.copyOf}'.`);
+    const rule = ROW_FIELDS[kind];
+    const keep = [...rule.text, ...rule.positive, ...rule.flags].filter((key) => key !== "notes" && from[key] != null);
+    start = Object.fromEntries(keep.map((key) => [key, from[key]]));
+    let n = 1;
+    while (taken.has(`${request.copyOf}-copy${n > 1 ? n : ""}`.toLowerCase())) n += 1;
+    start.id = `${request.copyOf}-copy${n > 1 ? n : ""}`;
+  }
+  const given = libraryFields(kind, request.row ?? {});
+  const row: Raw = { ...start, ...given };
+  if (kind === "spacers" && row.odIn == null) row.odIn = tradeSizeOd(String(row.tradeSize ?? "")) ?? undefined;
+  if (request.copyOf && differs(start, given)) row.source = given.source ?? "";
+  checkLibraryRow(kind, row);
+  if (taken.has(String(row.id).toLowerCase())) throw new Refusal("ROW", `A library row '${String(row.id)}' already exists.`);
+  return [{ path: `library.${kind}[${projectRows(root, kind).length}]`, value: dropBlank(row) }];
+}
+
+/** The citation covers the catalog values, so a changed value drops it. */
+function differs(before: Raw, given: Raw): boolean {
+  return Object.entries(given).some(([key, value]) => !["id", "source", "notes"].includes(key) && value !== before[key]);
+}
+
+function libraryUpdate(root: Raw, request: EditorRequest, kind: LibraryKind): Write[] {
+  const rows = projectRows(root, kind);
+  const index = rows.findIndex((row) => row.id === request.id);
+  if (index < 0) throw new Refusal("ROW", `Project row ${String(request.id)} was not found. Built-in rows are read-only; copy one first.`);
+  const given = libraryFields(kind, request.row ?? {});
+  if (given.id !== undefined && given.id !== request.id) throw new Refusal("ROW", "The id of a row does not change. Copy the row under a new id.");
+  const next: Raw = { ...rows[index]!, ...given };
+  if (kind === "spacers" && given.tradeSize !== undefined && given.odIn === undefined) {
+    const od = tradeSizeOd(String(given.tradeSize));
+    if (od != null) next.odIn = od;
+  }
+  if (differs(rows[index]!, given) && given.source === undefined) next.source = undefined;
+  checkLibraryRow(kind, next);
+  return [{ path: `library.${kind}[${index}]`, value: dropBlank(next) }];
 }
 
 // ---- circuits
