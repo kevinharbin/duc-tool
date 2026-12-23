@@ -266,6 +266,9 @@ const ROOT: Schema = {
   project: { object: PROJECT },
   banks: { array: BANK },
   bank: { object: BANK },
+  standardsOverride: { array: "opaque" },
+  dataSnapshot: { array: "opaque" },
+  resultsCache: { array: "opaque" },
 };
 
 export function isProvenanceTag(value: string): value is ProvenanceTag {

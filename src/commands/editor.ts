@@ -12,6 +12,8 @@
 import { COVER_MIN_IN } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
+import { libraryUpdateWrites } from "./data-snapshot.ts";
+import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { findConduitType } from "../library/conduits.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import {
@@ -24,7 +26,7 @@ import {
   unitsOf,
   type Raw,
 } from "../schema/layout.ts";
-import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
+import { readDiffusivity } from "../schema/soil.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
 export interface EditorRequest {
@@ -48,6 +50,10 @@ export interface EditorRequest {
   cableRow?: { id: string } & CableEntry;
   /** circuit.move */
   conduitId?: string;
+  /** library.update: the row ids to take over. Without it, every changed row. */
+  ids?: string[];
+  /** standards.load */
+  dataset?: unknown;
   /** conduit.delete: also remove the circuits in it. */
   withCircuits?: boolean;
 }
@@ -62,6 +68,8 @@ export type Expansion = { ok: true; writes: Write[] } | { ok: false; code: strin
 export interface EditorLibrary {
   cable(id: string, entry: CableEntry): CableResult;
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
+  /** The built-in row itself, for the snapshot a project file keeps. */
+  row(id: string): Raw | null;
 }
 
 let library: EditorLibrary | null = null;
@@ -69,6 +77,10 @@ let library: EditorLibrary | null = null;
 /** The HTML shell and the tests register this. The headless solver does not need it. */
 export function registerEditorLibrary(impl: EditorLibrary): void {
   library = impl;
+}
+
+export function editorLibrary(): EditorLibrary | null {
+  return library;
 }
 
 class Refusal extends Error {
@@ -100,7 +112,7 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "load.set": loadSet,
 };
 
-export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(COMMANDS)];
+export const EDITOR_COMMANDS = ["bank.create", "library.update", "standards.load", "standards.clear", ...Object.keys(COMMANDS)];
 
 export function isEditorCommand(command: unknown): command is string {
   return typeof command === "string" && EDITOR_COMMANDS.includes(command);
@@ -120,6 +132,20 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
   try {
     if (!isRaw(root)) throw new Refusal("ROOT", "The project document is not an object.");
     if (request.command === "bank.create") return { ok: true, writes: bankCreate(root, request) };
+    if (request.command === "library.update") {
+      const writes = libraryUpdateWrites(root, library, request.ids);
+      if (writes.length === 0) throw new Refusal("NO_CHANGE", "No built-in row used here has changed since this file was saved.");
+      return { ok: true, writes };
+    }
+    if (request.command === "standards.load") {
+      const read = readOverride(request.dataset);
+      if (!read.ok) throw new Refusal("STANDARDS", read.message);
+      return { ok: true, writes: [{ path: "standardsOverride", value: { fileType: STANDARDS_FILE_TYPE, ...read.value } }] };
+    }
+    if (request.command === "standards.clear") {
+      if (root.standardsOverride == null) throw new Refusal("STANDARDS", "No standards dataset is in use.");
+      return { ok: true, writes: [{ path: "standardsOverride", value: undefined }] };
+    }
     const run = COMMANDS[request.command ?? ""];
     if (!run) throw new Refusal("NOT_IMPLEMENTED", `Command '${request.command}' is not an edit command.`);
     const banks = rawBanks(root);
@@ -237,7 +263,7 @@ function soilSet(ctx: Context, request: EditorRequest): Write[] {
       put(item.key, next);
       if (ctx.bank[item.alias] !== undefined) put(item.alias, undefined);
       // The [N4] source belongs to the offered default, not to a value typed over it.
-      if (given[item.source] === undefined && ctx.bank[item.source] === N4_SOURCE) put(item.source, undefined);
+      if (given[item.source] === undefined && String(ctx.bank[item.source] ?? "").endsWith("[N4]")) put(item.source, undefined);
     }
     if (given[item.source] !== undefined) put(item.source, blank(given[item.source]) ? undefined : String(given[item.source]).trim());
   }

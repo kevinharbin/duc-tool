@@ -66,12 +66,20 @@ export function applyWrites(
   const changes: FieldChange[] = [];
   for (const command of commands) {
     let steps = [command];
+    let own = false;
+    if ((command?.command === "standards.load" || command?.command === "standards.clear") && reviewStatusFor(meta.author) != null) {
+      return { ok: false, code: "STANDARDS_LOCKED", message: "Standards values can only be replaced by a person in the app." };
+    }
     if (command != null && isEditorCommand(command.command)) {
       const expanded = expandEditorCommand(doc.raw, command);
       if (!expanded.ok) return expanded;
+      own = true;
       steps = expanded.writes.map((write) => ({ command: "document.set", ...write, provenance: command.provenance }));
     }
     for (const step of steps) {
+      if (!own && isKeptByTool(step?.path)) {
+        return { ok: false, code: "LOCKED", message: `${String(step.path)} is kept by the tool and cannot be set.`, path: step.path };
+      }
       const applied = applyOne(doc, step);
       if (!applied.ok) return applied;
       if (applied.change) changes.push(applied.change);
@@ -89,6 +97,11 @@ export function applyWrites(
   };
   appendRevisionEntry(doc, revisionEntry);
   return { ok: true, changes, revisionEntry, document: doc, committed: true };
+}
+
+/** The snapshot, the saved results and the standards data are not inputs. */
+function isKeptByTool(path: unknown): boolean {
+  return typeof path === "string" && /^\s*(dataSnapshot|resultsCache|standardsOverride)(?![A-Za-z0-9_])/.test(path);
 }
 
 function applyOne(doc: ProjectDocument, request: WriteCommand): { ok: true; change: FieldChange | null } | WriteFailure {

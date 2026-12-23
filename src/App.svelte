@@ -15,6 +15,9 @@
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
+  import { overrideLines, overrideOf, valuesFor } from "./standards/values.ts";
+  import type { LibraryChange } from "./commands/data-snapshot.ts";
+  import DataPanel from "./ui/DataPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
@@ -76,7 +79,13 @@
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
   let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
-  let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
+  let standards = $derived(valuesFor(raw));
+  let override = $derived(overrideOf(raw).override);
+  /** Built-in rows that changed since the file was saved, until they are updated or kept. */
+  let rowChanges = $state.raw<LibraryChange[]>([]);
+  /** What the check of the saved results found on open. */
+  let resultIssues = $state.raw<Issue[]>([]);
+  let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout, standards) : []);
   let locked = $derived(readOnly || running);
   let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
   let placingM = $derived.by(() => {
@@ -148,6 +157,8 @@
     run = null;
     picked = null;
     if (banks[0]) selectBank(banks[0].id);
+    listRowChanges();
+    resultIssues = executeCommand(session, { command: "results.check" }).warnings;
     return true;
   }
 
@@ -342,8 +353,21 @@
     refreshBank();
   }
 
+  function listRowChanges() {
+    rowChanges = readOnly ? [] : executeCommand(session, { command: "library.changes" }).libraryChanges ?? [];
+  }
+
+  function updateRows(ids?: string[]) {
+    status = edit({ command: "library.update", ids }) ?? "";
+    // The inputs are no longer the ones the saved results belong to.
+    if (!status) resultIssues = [];
+    listRowChanges();
+  }
+
   function newProject() {
     if (!mayLeave()) return;
+    rowChanges = [];
+    resultIssues = [];
     executeCommand(session, { command: "project.create" });
     fileName = "";
     handle = null;
@@ -456,6 +480,24 @@
   {#if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
   {#each issues.filter((issue) => issue.code === "SCHEMA_MIGRATED") as issue (issue.message)}<p class="notice" role="status">{issue.message}</p>{/each}
 
+  {#if override}
+    <p class="notice" role="status">Standards dataset in use: {override.name} ({override.source}). {overrideLines(override).join("; ") || "Its values equal the built-in ones"}.</p>
+  {/if}
+  {#each resultIssues as issue (issue.message)}<p class="notice" role="alert">{issue.message}</p>{/each}
+  {#if rowChanges.length > 0}
+    <section class="notice" aria-label="Built-in data changes">
+      <p>Built-in data used by this file has changed since it was saved. The file keeps its own values unless you update them.</p>
+      {#each rowChanges as change (change.kind + change.id)}
+        <p><strong>{change.id}</strong>, used by {change.uses.map((use) => `${use.bank} ${use.item}`).join(", ")}: {change.available
+          ? change.fields.map((item) => `${item.field} ${item.before ?? "—"} → ${item.after ?? "—"}`).join("; ")
+          : "no longer built in, so the saved values stay"}
+          {#if change.available}<button type="button" disabled={locked} onclick={() => updateRows([change.id])}>Update {change.id}</button>{/if}</p>
+      {/each}
+      {#if rowChanges.filter((change) => change.available).length > 1}<button type="button" disabled={locked} onclick={() => updateRows()}>Update all</button>{/if}
+      <button type="button" onclick={() => (rowChanges = [])}>Keep the saved values</button>
+    </section>
+  {/if}
+
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
       <h2>Cross-section</h2>
@@ -559,7 +601,7 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {edit} />
+              <SoilPanel defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {edit} />
             {/key}
           {:else}
             <h2>Soil / thermal</h2>
@@ -579,7 +621,8 @@
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
-          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>{/if}
+          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>
+            <DataPanel {raw} {locked} {edit} />{/if}
         {/if}
       </div>
 

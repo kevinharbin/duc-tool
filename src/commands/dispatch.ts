@@ -26,8 +26,11 @@ import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import { overrideOf, valuesFor } from "../standards/values.ts";
+import { dataSnapshot, libraryChanges, type LibraryChange } from "./data-snapshot.ts";
+import { cachedIn, cacheResult, compareResults, inputHash, resultsCache, type CachedResult } from "./results-cache.ts";
 import { applyWrites, authorOf } from "./edit.ts";
-import { EDITOR_COMMANDS, isEditorCommand, type EditorRequest } from "./editor.ts";
+import { EDITOR_COMMANDS, editorLibrary, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
 import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
 
@@ -94,6 +97,8 @@ export interface CommandResponse {
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
   libraryRefs?: LibraryRef[];
+  /** library.changes: built-in rows that are not what this file was made with. */
+  libraryChanges?: LibraryChange[];
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
   libraryVersion?: string;
   libraryRowCount?: number;
@@ -127,6 +132,8 @@ export interface Session {
   readOnly: boolean;
   undo: DocSnapshot[];
   redo: DocSnapshot[];
+  /** Results worked out since the project was opened, by bank id. */
+  results: Map<string, CachedResult>;
   now: () => string;
 }
 
@@ -138,6 +145,7 @@ export function createSession(options?: { now?: () => string }): Session {
     readOnly: false,
     undo: [],
     redo: [],
+    results: new Map(),
     now: options?.now ?? (() => new Date().toISOString()),
   };
 }
@@ -164,7 +172,10 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     session.parsed = parsed;
     session.undo = [];
     session.redo = [];
+    session.results = new Map();
     session.revisionId += 1;
+    const { problem } = overrideOf(document.raw);
+    if (problem) parsed.warnings.push({ code: "STANDARDS", message: problem, path: "standardsOverride" });
     return {
       ok: parsed.ok,
       command,
@@ -186,7 +197,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
     return {
       ...base(session, command, true, session.parsed?.errors ?? [], session.parsed?.warnings ?? session.document.warnings),
-      saved: saveDocument(session.document),
+      saved: withKeptData(session, saveDocument(session.document)),
       project: session.parsed?.project,
       provenance: session.document.provenance,
       revisionLog: session.document.revisionLog,
@@ -231,7 +242,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const geometry = geometryIssues({ envelope: bank.envelope, conduits: bank.conduits.filter((conduit) => !conduit.directBuried) });
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
-    const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
+    const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout, valuesFor(session.document?.raw)) : [];
     geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank));
     if (geometry.errors.length > 0) {
       return { ...base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]), conduitChecks };
@@ -251,6 +262,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       return base(session, command, true, [], [{ code: "DRY_RUN", message: "Dry run: the bank was not solved." }]);
     }
     const result = solveBank(bank);
+    keepResult(session, bank.id, result);
     session.revisionId += 1;
     return {
       ok: result.ok,
@@ -267,14 +279,60 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       conduitChecks,
     };
   }
+  if (command === "library.changes") {
+    return { ...base(session, command, true), libraryChanges: libraryChanges(session.document?.raw, editorLibrary()) };
+  }
+  if (command === "results.check") return checkResults(session);
   if (command === "drawing.export") return exportDrawing(session, request);
   if (command === "results.get") {
     return base(session, command, false, [{ code: "NOT_IMPLEMENTED", message: "results.get needs a previous calc.run held by a host. Use calc.run; it returns the result." }]);
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, results.check, library.changes, drawing.export.`,
   }]);
+}
+
+function keepResult(session: Session, bankId: string, result: BankSolveReport): void {
+  const raw = session.document?.raw;
+  const found = rawBanks(raw).find((item) => item.id === bankId);
+  const kept = found ? cacheResult(raw, found.bank, result, session.now()) : null;
+  if (kept) session.results.set(bankId, kept);
+}
+
+/** The document with the built-in data it uses and its last results. A file from a newer version is copied as it is. */
+function withKeptData(session: Session, saved: unknown): unknown {
+  if (session.readOnly || typeof saved !== "object" || saved === null || Array.isArray(saved)) return saved;
+  const { dataSnapshot: _, resultsCache: __, ...rest } = saved as Record<string, unknown>;
+  const results = resultsCache(saved, session.results);
+  return { ...rest, dataSnapshot: dataSnapshot(saved, editorLibrary()), ...(results ? { resultsCache: results } : {}) };
+}
+
+/** Above this many conductors a bank is not solved again on open. */
+const CHECK_LIMIT = 300;
+
+/** Works the saved results out again and lists the ones that differ. */
+function checkResults(session: Session): CommandResponse {
+  const raw = session.document?.raw;
+  const warnings: Issue[] = [];
+  const saved = cachedIn(raw);
+  for (const { bank, id, name } of session.readOnly ? [] : rawBanks(raw)) {
+    const before = saved.get(id);
+    const parsed = before ? findBank(session, id) : null;
+    if (!before || !parsed) continue;
+    if (before.inputHash !== inputHash(raw, bank)) {
+      warnings.push({ code: "RESULTS_INPUTS", message: `The inputs of bank ${name} were changed outside the tool after its results were saved, so the saved results are not used.`, path: name });
+      continue;
+    }
+    if (parsed.conductors.length > CHECK_LIMIT) {
+      warnings.push({ code: "RESULTS_NOT_CHECKED", message: `Bank ${name} is large, so its saved results were not checked on open.`, path: name });
+      continue;
+    }
+    const after = cacheResult(raw, bank, solveBank(parsed), session.now());
+    if (after) warnings.push(...compareResults(name, before, after));
+    else warnings.push({ code: "RESULTS_CHANGED", message: `Bank ${name} has saved results, but it can no longer be calculated with the same inputs.`, path: name });
+  }
+  return base(session, "results.check", true, [], warnings);
 }
 
 /** One bank's cross-section. The heat map is not drawn in this build. */

@@ -4,7 +4,8 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, N4_SOURCE, RHO_SOURCES, rhoRangeHint, SOIL_DEFAULTS } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
+  import type { StandardsValues } from "../standards/values.ts";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
 
@@ -14,19 +15,23 @@
     units: "us" | "si";
     locked: boolean;
     unvalidatedPaths: string[];
+    /** The N4 values in use, built in or from the project's dataset. */
+    defaults: StandardsValues["N4"];
+    /** Name of the dataset that replaces them, or null. */
+    defaultsFrom: string | null;
     edit: Edit;
   }
-  let { bankId, bank, units, locked, unvalidatedPaths, edit }: Props = $props();
+  let { bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, edit }: Props = $props();
 
   let problem = $state("");
   /** Set while the entered-value box is open but still empty. */
   let entering = $state(false);
 
-  let earthDefault = $derived(units === "us" ? `${SOIL_DEFAULTS.earthRhoCcmPerW} Ccm/W` : `${SOIL_DEFAULTS.earthRhoCcmPerW / 100} K·m/W`);
+  let earthDefault = $derived(units === "us" ? `${defaults.earthRhoCcmPerW} Ccm/W` : `${defaults.earthRhoCcmPerW / 100} K·m/W`);
   let values = $derived([
     { key: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: earthDefault },
     { key: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: "" },
-    { key: "ambientEarthC", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(SOIL_DEFAULTS.ambientEarthC) },
+    { key: "ambientEarthC", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
   ].map((item) => {
     const key = bank[item.key] == null && bank[item.alias] != null ? item.alias : item.key;
     const value = bank[key];
@@ -50,7 +55,7 @@
   const set = (key: string) => (text: string) => edit({ command: "soil.set", bankId, soil: { [key]: text === "" ? null : text } });
 
   function accept(item: { key: string; source: string; offered: string }) {
-    problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { [item.key]: item.offered, [item.source]: N4_SOURCE } }) ?? "";
+    problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { [item.key]: item.offered, [item.source]: defaultsFrom ? `${defaultsFrom} [N4]` : N4_SOURCE } }) ?? "";
   }
 
   function chooseSource(event: Event, key: string) {

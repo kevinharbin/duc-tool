@@ -27,6 +27,11 @@ registerEditorLibrary({
     const row = findRow(builtinCables, id);
     return row ? cableFromRow(row, entry) : { ok: false, message: `There is no built-in cable '${id}'.` };
   },
+  row(id) {
+    const row = findRow(builtinCables, id);
+    // The single-file build leaves the sheet links out, so they are not part of a snapshot.
+    return row ? Object.fromEntries(Object.entries(row).filter(([key]) => !/url/i.test(key))) : null;
+  },
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
 });
 
