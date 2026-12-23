@@ -25,6 +25,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin-bottom:cl
 nav a{padding:10px 0;font-weight:600;text-decoration:none}
 nav a:hover{text-decoration:underline}
 nav b{font-size:20px;margin-right:auto}
+.alpha{margin:0;max-width:none;padding:10px max(5vw,16px);background:#1b1612;color:#fff;font-size:16px}
 .lead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 48px;align-items:end}
 .lead p{font-size:18px}
 .cut{display:block;width:100%;height:clamp(430px,50vw,680px);background:#33251b}
@@ -49,6 +50,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
 </style>
 </head>
 <body>
+<p class="alpha"><strong>Alpha build.</strong> The tool is still being tested and its results are not yet reliable. Do not use them for design without an independent check.</p>
 <header class="top"><div class="in">
 <nav aria-label="Page"><b>DUC Tool</b><a href="#modes">Solve modes</a><a href="#use">How it works</a><a href="#checks">Checks</a><a href="#status">Status</a></nav>
 <div class="lead"><h1>How much current can a buried duct bank carry?</h1>
@@ -88,14 +90,14 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
 <section class="band warn"><div class="in"><h2>It supports an engineer. It does not replace one.</h2>
 <p>The engineer of record is responsible for the inputs, the soil values and the use of the results, and must check them against the codes that apply.</p></div></section>
 
-<section class="band" id="status"><div class="in"><h2>Version 0.1.0, not yet released</h2>
+<section class="band" id="status"><div class="in"><h2>Version 0.1.0, an alpha build</h2>
 <div class="two">
 <div><h3>Outside its scope</h3><ul><li>Cyclic or transient ratings beyond a daily load factor</li><li>Voltage drop and charging current</li><li>IEC-style ratings, which are labelled unverified and not calculated</li></ul></div>
 <div><h3>Still to come</h3><ul><li>DXF drawings for one bank or the whole project</li><li>Keyboard navigation and layouts for smaller screens</li></ul></div>
 </div></div></section>
 </main>
 
-<footer><div class="in"><span>DUC Tool is free software under GPL-3.0.</span><a href="https://github.com/kevinharbin/duc-tool">Source repository (private, access needed)</a></div></footer>
+<footer><div class="in"><span>DUC Tool is free software under GPL-3.0.</span><a href="https://github.com/kevinharbin/duc-tool">Source code on GitHub</a></div></footer>
 
 <script>
 {
