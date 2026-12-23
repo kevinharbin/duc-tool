@@ -5,6 +5,7 @@
  */
 
 export { solveBank, inputHash } from "./solve.ts";
+export type { SolveOptions, SolveProgress } from "./solve.ts";
 export type {
   BankSolveReport,
   RatingReport,

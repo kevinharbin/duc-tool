@@ -4,6 +4,7 @@
  */
 
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
+import { normalizedSize, sizeIssues } from "./limits.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -134,17 +135,9 @@ export interface Prepared {
 export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warnings: Issue[] } {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
-  if (bank.conduits.length > 500 || bank.conductors.length > 1500) {
-    errors.push({
-      code: "MODEL_CAP",
-      message: `Bank exceeds the hard cap of 500 conduits or 1,500 cables (${bank.conduits.length} conduits, ${bank.conductors.length} conductors).`,
-    });
-  } else if (bank.conduits.length >= 200 || bank.conductors.length >= 600) {
-    warnings.push({
-      code: "LARGE_MODEL",
-      message: `Large model: ${bank.conduits.length} conduits, ${bank.conductors.length} conductors.`,
-    });
-  }
+  const sized = sizeIssues(normalizedSize(bank));
+  errors.push(...sized.errors);
+  warnings.push(...sized.warnings);
   const byCircuit = new Map<string, NormalizedConductor[]>();
   for (const c of bank.conductors) {
     const list = byCircuit.get(c.circuitId) ?? [];

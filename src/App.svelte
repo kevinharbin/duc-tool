@@ -1,7 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createSession, executeCommand, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
+  import { createSession, executeCommand, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
+  import { bondedShieldCables, rawBankSize } from "./commands/size.ts";
+  import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "./engine/limits.ts";
+  import type { SolveProgress } from "./engine/solve.ts";
   import type { Issue, NormalizedBank } from "./engine/types.ts";
   import type { ProvenanceEntry } from "./schema/document.ts";
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
@@ -18,7 +21,12 @@
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import ReinforcedPanel from "./ui/ReinforcedPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
+  import RunPanel from "./ui/RunPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
+  import { runEstimate } from "./ui/estimate.ts";
+  import { debounceLatest, LIVE_DEBOUNCE_MS } from "./ui/live.ts";
+  import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
+  import { solveInWorker, type WorkerSolveHandle } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
@@ -47,10 +55,18 @@
   let selectedBankId = $state("");
   let bank = $state<NormalizedBank | null>(null);
   let run = $state<CommandResponse | null>(null);
+  let heldByBank = $state.raw<Record<string, HeldRun>>({});
+  let activeTicket = $state.raw<RunTicket | null>(null);
   let provenance = $state<ProvenanceEntry[]>([]);
   let step = $state<StepId>("file");
   let picked = $state<Selection | null>(null);
   let running = $state(false);
+  let stale = $state(false);
+  let progress = $state<SolveProgress | null>(null);
+  let maxIterations = $state(DEFAULT_MAX_ITERATIONS);
+  let timeCapS = $state(DEFAULT_TIME_CAP_MS / 1000);
+  let raiseCapOnce = $state(false);
+  let readOnlyReason = $state<"schema" | "over-cap" | null>(null);
   let undoSteps = $state(0);
   let redoSteps = $state(0);
   /** The project document as it stands. Each edit replaces the object. */
@@ -86,7 +102,21 @@
   let geometry = $derived(found ? bankChecks(raw, found.id) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
-  let locked = $derived(readOnly || running);
+  let locked = $derived(readOnly);
+  let modelSize = $derived(found ? rawBankSize(found.bank) : { conduits: 0, cables: 0 });
+  let large = $derived(largeModel(modelSize));
+  let estimate = $derived(
+    found
+      ? runEstimate({
+          ...modelSize,
+          solveMode: found.bank.solveMode === "A" || found.bank.solveMode === "B" || found.bank.solveMode === "C" || found.bank.solveMode === "D" ? String(found.bank.solveMode) : "B",
+          emergency: rawList(found.bank.circuits).some((circuit) => isRaw(circuit.cable) && circuit.cable.tempEmergC != null),
+          bondedShields: bondedShieldCables(found.bank),
+          reinforced: isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true,
+          timeCapMs: timeCapS * 1000,
+        })
+      : null,
+  );
   let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
   let placingM = $derived.by(() => {
     if (!placing) return null;
@@ -97,11 +127,17 @@
   let controls = $derived(historyButtons({ running, undoSteps, redoSteps }));
 
   let bankIndex = $derived(Math.max(0, banks.findIndex((item) => item.id === selectedBankId)));
+  let shownRun = $derived(displayRun({
+    bankId: selectedBankId,
+    held: selectedBankId ? heldByBank[selectedBankId] ?? null : null,
+    runnable: Boolean(selectedBankId) && !readOnly,
+    fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
+  }));
   let view = $derived(
     shellView({
       bank,
-      report: run?.result ?? null,
-      method: run?.method ?? bank?.method ?? null,
+      report: shownRun.showNumbers ? shownRun.response?.result ?? null : shownRun.response?.result?.method === "iec-style" ? shownRun.response.result : null,
+      method: shownRun.response?.method ?? bank?.method ?? null,
       provenance,
       bankIndex,
     }),
@@ -144,6 +180,7 @@
     handle = from;
     source = { name, text };
     readOnly = opened.readOnly ?? false;
+    readOnlyReason = opened.readOnlyReason ?? null;
     loadError = "";
     status = "";
     placing = null;
@@ -155,6 +192,9 @@
     selectedBankId = "";
     bank = null;
     run = null;
+    heldByBank = {};
+    activeTicket = null;
+    stopSolve();
     picked = null;
     if (banks[0]) selectBank(banks[0].id);
     return true;
@@ -229,6 +269,8 @@
     if (!done.ok && done.errors.length > 0 && !done.changes?.length) return done.errors.map((issue) => issue.message).join(" ");
     applyDocumentView();
     refreshBank();
+    if (bankCanRun()) scheduleLive();
+    else suppressUnrunnable();
     return null;
   }
 
@@ -243,7 +285,7 @@
     return edit({ command: "batch", commands, summary });
   }
 
-  /** Results belong to the inputs they were run with, so a change clears them. */
+  /** Keep the last good results and mark them stale until the next solve finishes. */
   function refreshBank() {
     if (!banks.some((item) => item.id === selectedBankId)) {
       // A rename changes the id in place, and a deleted bank hands over to its neighbour.
@@ -252,8 +294,52 @@
     }
     selectedAt = Math.max(0, banks.findIndex((item) => item.id === selectedBankId));
     bank = selectedBankId ? executeCommand(session, { command: "bank.get", bankId: selectedBankId }).bank ?? null : null;
-    run = null;
+    const held = selectedBankId ? heldByBank[selectedBankId] ?? null : null;
+    if (held) heldByBank = { ...heldByBank, [selectedBankId]: markStale(held, selectedBankId)! };
+    syncDisplayed();
     if (picked?.kind === "conduit" && !layout?.conduits.some((item) => item.id === picked!.id)) picked = null;
+  }
+
+  function syncDisplayed() {
+    const shown = displayRun({
+      bankId: selectedBankId,
+      held: selectedBankId ? heldByBank[selectedBankId] ?? null : null,
+      runnable: bankCanRun(),
+      fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
+    });
+    run = shown.response;
+    stale = shown.stale;
+  }
+
+  function bankCanRun(): boolean {
+    if (!selectedBankId || readOnly) return false;
+    const ready = executeCommand(session, { command: "calc.run", bankId: selectedBankId, dryRun: true });
+    return ready.ok;
+  }
+
+  function stopSolve() {
+    scheduleLive.cancel();
+    activeSolve?.cancel();
+    activeSolve = null;
+    running = false;
+    progress = null;
+  }
+
+  function suppressUnrunnable() {
+    stopSolve();
+    runSerial += 1;
+    activeTicket = selectedBankId ? { bankId: selectedBankId, runId: runSerial, revisionId: session.revisionId } : null;
+    if (!selectedBankId) {
+      run = null;
+      stale = false;
+      return;
+    }
+    const ready = executeCommand(session, { command: "calc.run", bankId: selectedBankId, dryRun: true });
+    heldByBank = {
+      ...heldByBank,
+      [selectedBankId]: { ticket: activeTicket!, response: ready, stale: false, fingerprint: bankFingerprint(raw, selectedBankId) },
+    };
+    syncDisplayed();
   }
 
   function createBank(event: Event) {
@@ -261,8 +347,7 @@
     const { name, ...envelope } = newBank;
     bankProblem = edit({ command: "bank.create", name, envelope }) ?? "";
     if (bankProblem) return;
-    selectedBankId = name.trim();
-    refreshBank();
+    selectBank(name.trim());
     newBank = { name: "", width: "", height: "", topDepth: "" };
     picked = null;
     step = "conduits";
@@ -282,11 +367,7 @@
       return;
     }
     bankAction = null;
-    if (kind === "copy") {
-      selectedBankId = name.trim();
-      refreshBank();
-      picked = null;
-    }
+    if (kind === "copy") selectBank(name.trim());
   }
 
   function applySize(check: DuctCheck) {
@@ -323,43 +404,141 @@
     provenance = session.document?.provenance ?? [];
     raw = session.document?.raw ?? null;
     fileErrors = session.parsed?.errors ?? [];
+    heldByBank = reconcileHeld(heldByBank, raw);
     syncHistory();
   }
 
   function selectBank(id: string) {
+    stopSolve();
+    runSerial += 1;
     selectedBankId = id;
     selectedAt = banks.findIndex((item) => item.id === id);
     bankAction = null;
     picked = null;
     const got = executeCommand(session, { command: "bank.get", bankId: id });
     bank = got.bank ?? null;
-    runBank();
+    syncDisplayed();
+    if (!bankCanRun()) suppressUnrunnable();
+    else void runBank();
   }
 
-  function runBank() {
-    if (!selectedBankId || running) return;
-    running = true;
-    syncHistory();
-    try {
-      run = executeCommand(session, { command: "calc.run", bankId: selectedBankId });
-    } finally {
-      running = false;
-      syncHistory();
+  let activeSolve: WorkerSolveHandle | null = null;
+  let runSerial = 0;
+
+  const scheduleLive = debounceLatest(LIVE_DEBOUNCE_MS, () => {
+    if (!selectedBankId || readOnly) return;
+    void runBank({ live: true });
+  });
+
+  async function runBank(opts: { live?: boolean; timeCapMs?: number } = {}) {
+    if (!selectedBankId) return;
+    if (readOnly || !bankCanRun()) {
+      suppressUnrunnable();
+      return;
     }
+    if (!opts.live && estimate?.needsConfirm && !window.confirm(`This run is estimated at ${estimate.label}. Continue?`)) return;
+    if (!opts.live && estimate?.overCap && !raiseCapOnce) {
+      status = `The estimate is over the ${timeCapS} s time cap. Raise the cap for this run, or raise the cap in the Run step.`;
+      return;
+    }
+    const bankId = selectedBankId;
+    const ready = executeCommand(session, { command: "calc.run", bankId, dryRun: true });
+    if (!ready.ok) {
+      suppressUnrunnable();
+      return;
+    }
+    const solvedBank = ready.bank ?? executeCommand(session, { command: "bank.get", bankId }).bank;
+    if (!solvedBank) {
+      suppressUnrunnable();
+      return;
+    }
+    const ticket: RunTicket = { bankId, runId: ++runSerial, revisionId: session.revisionId };
+    activeTicket = ticket;
+    running = true;
+    progress = null;
+    syncHistory();
+    const timeCapMs = opts.timeCapMs ?? (raiseCapOnce && estimate ? Math.max(timeCapS * 1000, Math.ceil(estimate.ms * 1.5)) : timeCapS * 1000);
+    raiseCapOnce = false;
+    activeSolve?.cancel();
+    const handle = solveInWorker(solvedBank, {
+      bankId,
+      revisionId: ticket.revisionId,
+      reinforced: ready.reinforcedBank,
+      maxIterations,
+      timeCapMs,
+      onProgress: (next) => {
+        if (activeTicket && activeTicket.runId === ticket.runId && activeTicket.bankId === ticket.bankId) progress = next;
+      },
+    });
+    activeSolve = handle;
+    try {
+      const outcome = await handle.promise;
+      if (!activeTicket || activeTicket.runId !== ticket.runId || activeTicket.bankId !== ticket.bankId || selectedBankId !== ticket.bankId) return;
+      if (session.revisionId !== ticket.revisionId) return;
+      if (outcome.status === "cancelled") {
+        const held = heldByBank[ticket.bankId] ?? null;
+        if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
+        syncDisplayed();
+        status = held?.response.result ? "The run was cancelled. The last good results stay on screen, marked stale." : "The run was cancelled.";
+        return;
+      }
+      if (outcome.status === "error") {
+        const held = heldByBank[ticket.bankId] ?? null;
+        if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
+        syncDisplayed();
+        status = `The solve failed. ${outcome.message}`;
+        return;
+      }
+      const parsed = session.parsed?.warnings ?? [];
+      const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
+      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult);
+      heldByBank = {
+        ...heldByBank,
+        [ticket.bankId]: {
+          ticket,
+          response,
+          stale: false,
+          fingerprint: bankFingerprint(raw, ticket.bankId),
+        },
+      };
+      syncDisplayed();
+    } finally {
+      if (activeTicket?.runId === ticket.runId) {
+        running = false;
+        progress = null;
+        activeSolve = null;
+        syncHistory();
+      }
+    }
+  }
+
+  function cancelRun() {
+    activeSolve?.cancel();
+  }
+
+  function raiseCapForRun() {
+    raiseCapOnce = true;
+    void runBank({ timeCapMs: estimate ? Math.max(timeCapS * 1000, Math.ceil(estimate.ms * 1.5)) : timeCapS * 1000 });
   }
 
   function undoEdit() {
     if (controls.undoDisabled) return;
+    stopSolve();
     executeCommand(session, { command: "undo" });
     applyDocumentView();
     refreshBank();
+    if (bankCanRun()) scheduleLive();
+    else suppressUnrunnable();
   }
 
   function redoEdit() {
     if (controls.redoDisabled) return;
+    stopSolve();
     executeCommand(session, { command: "redo" });
     applyDocumentView();
     refreshBank();
+    if (bankCanRun()) scheduleLive();
+    else suppressUnrunnable();
   }
 
   function newProject() {
@@ -369,6 +548,7 @@
     handle = null;
     source = null;
     readOnly = false;
+    readOnlyReason = null;
     loadError = "";
     status = "";
     issues = [];
@@ -376,6 +556,8 @@
     selectedBankId = "";
     bank = null;
     run = null;
+    heldByBank = {};
+    stopSolve();
     picked = null;
     applyDocumentView();
     savedText = JSON.stringify(raw);
@@ -391,7 +573,7 @@
       altKey: event.altKey,
       targetTag: event.target instanceof Element ? event.target.tagName : "",
     });
-    if (!action || running) return;
+    if (!action) return;
     event.preventDefault();
     if (action === "save") void save(false);
     else if (action === "undo") undoEdit();
@@ -482,7 +664,10 @@
 
   {#if status}<p class="status" role="status">{status}</p>{/if}
   {#if loadError}<p class="notice" role="alert">{loadError}</p>{/if}
-  {#if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
+  {#if readOnly && readOnlyReason === "over-cap"}<p class="notice" role="status">This file is over the hard cap of 500 conduits or 1,500 cables. It is open for reading only, and runs are blocked.</p>
+  {:else if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
+  {#if large}<p class="banner" role="status">{largeModelMessage(modelSize)}</p>{/if}
+  {#if shownRun.stale}<p class="banner" role="status">Results are stale.</p>{/if}
   {#each issues.filter((issue) => issue.code === "SCHEMA_MIGRATED") as issue (issue.message)}<p class="notice" role="status">{issue.message}</p>{/each}
 
   <div class="workspace">
@@ -600,7 +785,7 @@
               circuits={rawList(found.bank.circuits)}
               conduitIds={layout.conduits.map((item) => item.id)}
               conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
-              report={run?.result ?? null}
+              report={shownRun.showNumbers ? shownRun.response?.result ?? null : null}
               {units}
               {locked}
               {edit}
@@ -621,11 +806,22 @@
         {:else if step === "run"}
           <h2>Run</h2>
           {#if found}<MethodPanel bankId={found.id} bank={found.bank} {locked} {edit} />{:else}<p>No bank open</p>{/if}
-          {#if selectedBankId && !locked}
-            <button type="button" onclick={runBank}>Run</button>
-          {:else}
-            <button type="button" disabled>Run</button>
-          {/if}
+          <RunPanel
+            methodLabel={view.methodLabel}
+            solveMode={view.solveMode}
+            {estimate}
+            {running}
+            {progress}
+            stale={shownRun.stale}
+            blocked={!selectedBankId || locked}
+            {maxIterations}
+            {timeCapS}
+            onrun={() => void runBank()}
+            oncancel={cancelRun}
+            oniterations={(value) => (maxIterations = Math.round(value))}
+            ontimecap={(value) => (timeCapS = value)}
+            onraisecap={raiseCapForRun}
+          />
         {:else if step === "results"}
           <h2>Results</h2>
           <p>The table under the drawing lists one row per circuit. The caption states the method and the solve mode.</p>
@@ -696,6 +892,7 @@
           <table>
             <caption>
               {view.methodLabel}, solve mode {view.solveMode}
+              {#if shownRun.stale}<span class="flag">STALE</span>{/if}
               {#if view.exampleData}<span class="flag">EXAMPLE DATA</span>{/if}
             </caption>
             <thead>
@@ -726,10 +923,10 @@
             </tbody>
           </table>
         </div>
-        {#if bank && run?.reinforcedResult?.normal}
+        {#if bank && shownRun.response?.reinforcedResult?.normal}
           <div class="table-wrap">
             <table>
-              <caption>Reinforced, {view.methodLabel}, solve mode {view.solveMode}. Rebar is drawn only.</caption>
+              <caption>Reinforced, {view.methodLabel}, solve mode {view.solveMode}. Rebar is drawn only.{#if shownRun.stale}{" "}<span class="flag">STALE</span>{/if}</caption>
               <thead>
                 <tr>
                   <th>Circuit</th>
@@ -741,7 +938,7 @@
                 </tr>
               </thead>
               <tbody>
-                {#each circuitRows(bank, run.reinforcedResult) as row (row.circuitId)}
+                {#each circuitRows(bank, shownRun.response.reinforcedResult) as row (row.circuitId)}
                   {@const basic = view.rows.find((item) => item.circuitId === row.circuitId)}
                   <tr>
                     <td>{row.circuitId}</td>
@@ -764,15 +961,15 @@
           </ul>
         {/if}
       {:else}
-        {#if found && !run}
-          <p class="empty">The bank has changed or has not been run. <button type="button" disabled={locked} onclick={runBank}>Run</button></p>
-        {:else if !run}
+        {#if found && !shownRun.response}
+          <p class="empty">The bank has changed or has not been run. <button type="button" disabled={locked} onclick={() => void runBank()}>Run</button></p>
+        {:else if !shownRun.response}
           <p class="empty">Results appear here after a bank is run.</p>
         {/if}
       {/if}
-      {#if !view.iec && run}
-        {#each run.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
-        {#each run.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
+      {#if !view.iec && shownRun.response}
+        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
+        {#each shownRun.response.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
           <p class="hint">{issue.message}</p>
         {/each}
       {:else if fileErrors.length > 0}

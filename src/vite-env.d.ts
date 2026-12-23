@@ -7,6 +7,11 @@ declare module "*.svelte" {
   export default component;
 }
 
+declare module "*?worker&inline" {
+  const WorkerFactory: new () => Worker;
+  export default WorkerFactory;
+}
+
 declare module "virtual:duc-cables" {
   const value: {
     files: { family: string; generated?: string; rows: import("./library/types.ts").CableRow[] }[];

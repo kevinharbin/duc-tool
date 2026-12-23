@@ -6,6 +6,7 @@
  * do not change the document. Undo history stays in the session.
  */
 
+import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "../engine/limits.ts";
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { PickerState } from "../library/picker.ts";
 import type { RacComputation } from "../library/rac.ts";
@@ -31,6 +32,7 @@ import { applyWrites, authorOf } from "./edit.ts";
 import { EDITOR_COMMANDS, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
 import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
+import { overCapIssue, rawBankSize } from "./size.ts";
 
 export const COMMAND_INTERFACE_VERSION = 1;
 
@@ -54,6 +56,9 @@ export interface CommandRequest extends EditorRequest {
   scope?: string;
   format?: string;
   layers?: string[];
+  /** calc.run */
+  maxIterations?: number;
+  timeCapMs?: number;
   /** cable.pick */
   library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
@@ -81,10 +86,13 @@ export interface CommandResponse {
   banks?: BankSummary[];
   /** bank.delete: what went with the bank. */
   removed?: { conduits: number; circuits: number };
-  /** True when the file was written by a newer version. It can be read, not changed or run. */
+  /** True when the file was written by a newer version, or a bank is over the hard cap. It can be read, not changed or run. */
   readOnly?: boolean;
+  readOnlyReason?: "schema" | "over-cap" | null;
   bank?: NormalizedBank;
   result?: BankSolveReport;
+  /** calc.run with dryRun: the Reinforced variant as it would be solved. Null when the bank has none. */
+  reinforcedBank?: NormalizedBank | null;
   /** Reinforced variant, solved when the bank has one. */
   reinforcedResult?: BankSolveReport;
   method?: string;
@@ -109,6 +117,7 @@ export interface BankSummary {
   method: string;
   solveMode: string;
   conduitCount: number;
+  cableCount: number;
   circuitCount: number;
 }
 
@@ -128,6 +137,7 @@ export interface Session {
   parsed: ParseResult | null;
   document: ProjectDocument | null;
   readOnly: boolean;
+  readOnlyReason: "schema" | "over-cap" | null;
   undo: DocSnapshot[];
   redo: DocSnapshot[];
   now: () => string;
@@ -139,6 +149,7 @@ export function createSession(options?: { now?: () => string }): Session {
     parsed: null,
     document: null,
     readOnly: false,
+    readOnlyReason: null,
     undo: [],
     redo: [],
     now: options?.now ?? (() => new Date().toISOString()),
@@ -162,7 +173,9 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const parsed = parseProject(project);
     document.notices = notices;
     parsed.warnings = [...notices, ...document.warnings, ...parsed.warnings];
-    session.readOnly = readOnly;
+    const cap = overCapIssue(document.raw);
+    session.readOnly = readOnly || cap != null;
+    session.readOnlyReason = readOnly ? "schema" : cap ? "over-cap" : null;
     session.document = document;
     session.parsed = parsed;
     session.undo = [];
@@ -174,12 +187,13 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
-      warnings: parsed.warnings,
+      warnings: cap ? [...parsed.warnings, cap] : parsed.warnings,
       errors: parsed.errors,
       assumptions: parsed.assumptions,
       project: parsed.project,
       banks: summaries(session),
-      readOnly,
+      readOnly: session.readOnly,
+      readOnlyReason: session.readOnlyReason,
       provenance: document.provenance,
       revisionLog: document.revisionLog,
       libraryRefs: document.libraryRefs,
@@ -224,26 +238,34 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     return { ...base(session, command, true), bank };
   }
   if (command === "validate" || command === "calc.run") {
-    if (session.readOnly) return base(session, command, false, [READ_ONLY]);
+    if (session.readOnly) return base(session, command, false, [readOnlyIssue(session)]);
     const bank = findBank(session, request.bankId);
     const inputErrors = bankInputErrors(session, request.bankId);
     // A circuit or conduit that could not be read would be left out of the heat calculation, so it blocks the run.
     if (inputErrors.length > 0) return base(session, command, false, inputErrors, session.parsed.warnings);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
+    const rawBank = rawBanks(session.document?.raw).find((item) => item.id === bank.id || item.name === bank.id);
+    if (rawBank) {
+      const cap = overCapIssue({ banks: [rawBank.bank] });
+      if (cap) return base(session, command, false, [cap]);
+    }
     const layout = session.document ? bankLayout(session.document.raw, bank.id) : null;
     const geometry = session.document ? bankChecks(session.document.raw, bank.id) : { errors: [], warnings: [] };
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
     geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank));
+    if (rawBank) {
+      const size = rawBankSize(rawBank.bank);
+      if (largeModel(size)) geometry.warnings.push({ code: "LARGE_MODEL", message: largeModelMessage(size) });
+    }
     if (geometry.errors.length > 0) {
       return { ...base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]), conduitChecks };
     }
-    const rawBank = rawBanks(session.document?.raw).find((item) => item.id === bank.id)?.bank;
-    const reinforcedBank = rawBank ? reinforcedSolverBank(bank, rawBank, unitsOf(session.document?.raw)) : null;
+    const reinforcedBank = rawBank ? reinforcedSolverBank(bank, rawBank.bank, unitsOf(session.document?.raw)) : null;
     if (command === "validate") {
-      const result = solveBank(bank);
-      const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank) : undefined;
+      const result = solveBank(bank, solveOptions(request));
+      const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank, solveOptions(request)) : undefined;
       return {
         ...base(session, command, session.parsed.ok && result.errors.length === 0 && (reinforcedResult?.errors.length ?? 0) === 0, [...session.parsed.errors, ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])]),
         assumptions: result.assumptions,
@@ -255,26 +277,18 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       };
     }
     if (request.dryRun) {
-      return base(session, command, true, [], [{ code: "DRY_RUN", message: "Dry run: the bank was not solved." }]);
+      return {
+        ...base(session, command, true, [], [...session.parsed.warnings, ...geometry.warnings, { code: "DRY_RUN", message: "Dry run: the bank was not solved." }]),
+        bank,
+        reinforcedBank,
+        method: bank.method,
+        verified: bank.method !== "iec-style",
+        conduitChecks,
+      };
     }
-    const result = solveBank(bank);
-    const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank) : undefined;
-    session.revisionId += 1;
-    return {
-      ok: result.ok && (reinforcedResult?.ok ?? true),
-      command,
-      interfaceVersion: COMMAND_INTERFACE_VERSION,
-      revisionId: session.revisionId,
-      units: "si",
-      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
-      errors: [...session.parsed.errors, ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
-      assumptions: [...session.parsed.assumptions, ...result.assumptions],
-      result,
-      reinforcedResult,
-      method: result.method,
-      verified: result.verified,
-      conduitChecks,
-    };
+    const result = solveBank(bank, solveOptions(request));
+    const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank, solveOptions(request)) : undefined;
+    return packCalcRun(session, result, geometry.warnings, conduitChecks, reinforcedResult);
   }
   if (command === "drawing.export") return exportDrawing(session, request);
   if (command === "results.get") {
@@ -284,6 +298,32 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     code: "NOT_IMPLEMENTED",
     message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
   }]);
+}
+
+/** Pack a worker result into the same calc.run response the main-thread command returns. */
+export function packCalcRun(
+  session: Session,
+  result: BankSolveReport,
+  geometryWarnings: Issue[] = [],
+  conduitChecks?: CommandResponse["conduitChecks"],
+  reinforcedResult?: BankSolveReport,
+): CommandResponse {
+  session.revisionId += 1;
+  return {
+    ok: result.ok && (reinforcedResult?.ok ?? true),
+    command: "calc.run",
+    interfaceVersion: COMMAND_INTERFACE_VERSION,
+    revisionId: session.revisionId,
+    units: "si",
+    warnings: [...(session.parsed?.warnings ?? []), ...geometryWarnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
+    errors: [...(session.parsed?.errors ?? []), ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
+    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions],
+    result,
+    reinforcedResult,
+    method: result.method,
+    verified: result.verified,
+    conduitChecks,
+  };
 }
 
 /** One bank's cross-section. The heat map is not drawn in this build. */
@@ -326,7 +366,7 @@ function fileSafe(name: string): string {
 function writeCommand(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
-  if (session.readOnly) return base(session, command, false, [READ_ONLY]);
+  if (session.readOnly) return base(session, command, false, [readOnlyIssue(session)]);
   if (command === "batch" && !Array.isArray(request.commands)) {
     return base(session, command, false, [{ code: "BATCH", message: "A batch needs a commands array." }]);
   }
@@ -458,6 +498,21 @@ const READ_ONLY: Issue = {
   message: "This file was written by a newer version of the tool. It is open for reading only. Update the tool to change or run it.",
 };
 
+const OVER_CAP_READ_ONLY: Issue = {
+  code: "READ_ONLY",
+  message: "This file is over the hard cap of 500 conduits or 1,500 cables. It is open for reading only, and runs are blocked.",
+};
+
+function readOnlyIssue(session: Session): Issue {
+  return session.readOnlyReason === "over-cap" ? OVER_CAP_READ_ONLY : READ_ONLY;
+}
+
+function solveOptions(request: CommandRequest): { maxIterations: number; timeCapMs: number } {
+  const maxIterations = Number.isFinite(request.maxIterations) && (request.maxIterations ?? 0) > 0 ? Math.round(request.maxIterations!) : DEFAULT_MAX_ITERATIONS;
+  const timeCapMs = Number.isFinite(request.timeCapMs) && (request.timeCapMs ?? 0) > 0 ? Math.round(request.timeCapMs!) : DEFAULT_TIME_CAP_MS;
+  return { maxIterations, timeCapMs };
+}
+
 /** Read errors that belong to one bank, whether or not the bank could be read at all. */
 function bankInputErrors(session: Session, bankId: string | undefined): Issue[] {
   const banks = rawBanks(session.document?.raw);
@@ -484,6 +539,7 @@ function summaries(session: Session): BankSummary[] {
       method: parsed?.method ?? (bank.method === "iec-style" ? "iec-style" : "neher-mcgrath"),
       solveMode: parsed?.solveMode ?? (typeof bank.solveMode === "string" ? bank.solveMode : "B"),
       conduitCount: parsed?.conduits.length ?? rawList(bank.conduits).length,
+      cableCount: rawBankSize(bank).cables,
       circuitCount: parsed?.circuits.length ?? rawList(bank.circuits).length,
     };
   });
