@@ -2,7 +2,7 @@
 <script lang="ts">
   /** The conduit and spacer rows with their citations. A copy becomes a project row that can be edited. */
   import { LIBRARY_HELP } from "../library/help.ts";
-  import { allConduitTypes, allSpacers, projectConduitTypes, projectRows, projectSpacers } from "../library/project-library.ts";
+  import { allConduitTypes, allSpacers, projectConduitTypes, projectRows } from "../library/project-library.ts";
   import { listSpacers } from "../library/spacers.ts";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";

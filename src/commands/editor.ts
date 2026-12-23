@@ -26,6 +26,7 @@ import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import type { CableRow } from "../library/types.ts";
 import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, type VendorRow } from "../library/vendor-csv.ts";
 import {
+  bankOf,
   bankLayout,
   circuitConduits,
   conduitSize,
@@ -207,7 +208,7 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
     const run = COMMANDS[request.command ?? ""];
     if (!run) throw new Refusal("NOT_IMPLEMENTED", `Command '${request.command}' is not an edit command.`);
     const banks = rawBanks(root);
-    const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+    const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
     if (!found) throw new Refusal("BANK", "Bank not found.");
     const ctx: Context = {
       root,

@@ -47,13 +47,13 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
 
-  let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let pad = $derived(span * 0.17);
   let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
   let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
   let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0) ? 1.8 : 1));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
+  let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));

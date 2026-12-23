@@ -6,7 +6,7 @@
  */
 
 import type { CommandResponse } from "../commands/dispatch.ts";
-import { rawBanks, unitsOf } from "../schema/layout.ts";
+import { bankOf, rawBanks, unitsOf } from "../schema/layout.ts";
 
 export interface RunTicket {
   bankId: string;
@@ -30,13 +30,8 @@ export function resultBelongsTo(held: HeldRun | null, bankId: string): boolean {
   return held != null && held.ticket.bankId === bankId;
 }
 
-/** True when a finished worker reply may replace the held result. */
-export function acceptRunResult(heldTicket: RunTicket, active: RunTicket, reply: RunTicket): boolean {
-  return ticketsMatch(reply, active) && reply.bankId === heldTicket.bankId && reply.runId === heldTicket.runId;
-}
-
 export function bankFingerprint(root: unknown, bankId: string): string {
-  const found = rawBanks(root).find((item) => item.id === bankId || item.name === bankId);
+  const found = bankOf(rawBanks(root), bankId);
   // Bare numbers are read in the project units, so a unit change is a change to every bank.
   return found ? `${unitsOf(root)} ${JSON.stringify(found.bank)}` : "";
 }
@@ -75,8 +70,4 @@ export function reconcileHeld(held: Record<string, HeldRun>, root: unknown): Rec
     next[bankId] = heldMatchesBank(item, root, bankId) ? item : { ...item, stale: true };
   }
   return next;
-}
-
-export function clearBank(held: Map<string, HeldRun>, bankId: string): void {
-  held.delete(bankId);
 }

@@ -24,7 +24,7 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
-import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { bankLayout, bankOf, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { allConduitTypes, allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
@@ -304,7 +304,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     // A circuit or conduit that could not be read would be left out of the heat calculation, so it blocks the run.
     if (inputErrors.length > 0) return base(session, command, false, inputErrors, session.parsed.warnings);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
-    const rawBank = rawBanks(session.document?.raw).find((item) => item.id === bank.id || item.name === bank.id);
+    const rawBank = bankOf(rawBanks(session.document?.raw), bank.id);
     if (rawBank) {
       const cap = overCapIssue({ banks: [rawBank.bank] });
       if (cap) return base(session, command, false, [cap]);
@@ -379,7 +379,7 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
   const document = session.document;
   const root = document?.raw;
   const banks = rawBanks(root);
-  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
   const project = session.parsed?.project;
   const layout = found ? bankLayout(root, found.id) : null;
   if (!document || !found || !project || !layout) return refuse("BANK", "Bank not found.");
@@ -446,7 +446,7 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
 function getResults(session: Session, request: CommandRequest): CommandResponse {
   const raw = session.document?.raw;
   const banks = rawBanks(raw);
-  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
   if (!found) return base(session, "results.get", false, [{ code: "BANK", message: "Bank not found." }]);
   const run = session.runs.get(found.id);
   if (!run?.response.result) return base(session, "results.get", false, [{ code: "NO_RESULTS", message: `Bank ${found.name} has not been run since the project was opened. Use calc.run first.`, path: found.name }]);
@@ -567,7 +567,7 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
   if (format === "png") return refuse("FORMAT", "PNG is made in the app window. Ask for svg here.");
   if (format !== "svg") return refuse("FORMAT", `'${format}' is not in this build. Ask for svg.`);
   const banks = rawBanks(session.document?.raw);
-  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
   const layout = found ? bankLayout(session.document?.raw, found.id) : null;
   const summary = summaries(session).find((item) => item.id === found?.id);
   if (!layout || !summary) return refuse("BANK", "Bank not found.");
@@ -603,7 +603,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     return base(session, command, false, [{ code: "BATCH", message: "A batch needs a commands array." }]);
   }
   const target = command === "bank.delete"
-    ? summaries(session).find((bank) => !request.bankId || bank.id === request.bankId || bank.name === request.bankId)
+    ? (request.bankId ? bankOf(summaries(session), request.bankId) : summaries(session)[0])
     : undefined;
   const removed = target ? { removed: { conduits: target.conduitCount, circuits: target.circuitCount } } : {};
   const commands = command === "batch" ? request.commands ?? [] : [request];
@@ -745,7 +745,7 @@ function solveOptions(request: CommandRequest): { maxIterations: number; timeCap
 /** Read errors that belong to one bank, whether or not the bank could be read at all. */
 function bankInputErrors(session: Session, bankId: string | undefined): Issue[] {
   const banks = rawBanks(session.document?.raw);
-  const found = bankId ? banks.find((item) => item.id === bankId || item.name === bankId) : banks[0];
+  const found = bankId ? bankOf(banks, bankId) : banks[0];
   if (!found) return [];
   // The parser names a single 'bank' object banks[0].
   const at = `banks[${found.index}]`;
@@ -755,7 +755,7 @@ function bankInputErrors(session: Session, bankId: string | undefined): Issue[] 
 function findBank(session: Session, bankId: string | undefined): NormalizedBank | null {
   const banks = session.parsed?.banks ?? [];
   if (!bankId) return banks[0] ?? null;
-  return banks.find((b) => b.id === bankId || b.name === bankId) ?? null;
+  return bankOf(banks, bankId) ?? null;
 }
 
 /** Every bank in the document, including one that is not complete enough to solve. */

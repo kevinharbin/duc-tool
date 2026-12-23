@@ -166,11 +166,6 @@ export function formatLength(metres: number, units: "us" | "si"): string {
   return `${(metres * IN_PER_M).toFixed(3)} in`;
 }
 
-export function formatRho(kmPerW: number): string {
-  if (!Number.isFinite(kmPerW)) return "—";
-  return `${kmPerW.toFixed(3)} K·m/W`;
-}
-
 export function shellView(input: {
   bank: NormalizedBank | null;
   report: BankSolveReport | null;

@@ -83,6 +83,11 @@ export function unitsOf(root: unknown): "us" | "si" {
   return isRaw(root) && isRaw(root.project) && root.project.units === "si" ? "si" : "us";
 }
 
+/** The bank with this id, or else the one with this name. A file can name one bank after the id of another. */
+export function bankOf<T extends { id: string; name: string }>(banks: readonly T[], key: string): T | undefined {
+  return banks.find((item) => item.id === key) ?? banks.find((item) => item.name === key);
+}
+
 /** Banks in file order, with the document path each one lives at. */
 export function rawBanks(root: unknown): { bank: Raw; path: string; id: string; name: string; index: number }[] {
   if (!isRaw(root)) return [];
@@ -96,7 +101,7 @@ export function rawBanks(root: unknown): { bank: Raw; path: string; id: string; 
 }
 
 export function bankLayout(root: unknown, bankId: string, variant: "basic" | "reinforced" = "basic"): BankLayout | null {
-  const found = rawBanks(root).find((item) => item.id === bankId || item.name === bankId);
+  const found = bankOf(rawBanks(root), bankId);
   if (!found) return null;
   const units = unitsOf(root);
   const { bank } = found;
