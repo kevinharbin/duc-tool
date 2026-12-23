@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createSession, executeCommand, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
+  import { createSession, executeCommand, packCalcRun, type BankSummary, type CommandRequest } from "./commands/dispatch.ts";
   import { bondedShieldCables, rawBankSize } from "./commands/size.ts";
   import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "./engine/limits.ts";
   import type { SolveProgress } from "./engine/solve.ts";
@@ -77,14 +77,12 @@
   let banks = $state<BankSummary[]>([]);
   let selectedBankId = $state("");
   let bank = $state<NormalizedBank | null>(null);
-  let run = $state<CommandResponse | null>(null);
   let heldByBank = $state.raw<Record<string, HeldRun>>({});
   let activeTicket = $state.raw<RunTicket | null>(null);
   let provenance = $state<ProvenanceEntry[]>([]);
   let step = $state<StepId>("file");
   let picked = $state<Selection | null>(null);
   let running = $state(false);
-  let stale = $state(false);
   let progress = $state<SolveProgress | null>(null);
   let maxIterations = $state(DEFAULT_MAX_ITERATIONS);
   let timeCapS = $state(DEFAULT_TIME_CAP_MS / 1000);
@@ -213,7 +211,7 @@
       ? { conduits: ids, circuits: [...new Set(ids.flatMap((id) => layout.conduits.find((item) => item.id === id)?.circuitIds ?? []))] }
       : { conduits: layout.conduits.filter((item) => ids.some((id) => item.circuitIds.includes(id))).map((item) => item.id), circuits: ids };
   });
-  let units = $derived(project?.units === "si" ? "si" : "us");
+  let units = $derived<"us" | "si">(project?.units === "si" ? "si" : "us");
 
   function onFile(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -302,7 +300,6 @@
     step = "results";
     selectedBankId = "";
     bank = null;
-    run = null;
     heldByBank = {};
     activeTicket = null;
     stopSolve();
@@ -428,19 +425,7 @@
     bank = selectedBankId ? executeCommand(session, { command: "bank.get", bankId: selectedBankId }).bank ?? null : null;
     const held = selectedBankId ? heldByBank[selectedBankId] ?? null : null;
     if (held) heldByBank = { ...heldByBank, [selectedBankId]: markStale(held, selectedBankId)! };
-    syncDisplayed();
     if (picked?.kind === "conduit" && !layout?.conduits.some((item) => item.id === picked!.id)) picked = null;
-  }
-
-  function syncDisplayed() {
-    const shown = displayRun({
-      bankId: selectedBankId,
-      held: selectedBankId ? heldByBank[selectedBankId] ?? null : null,
-      runnable: bankCanRun(),
-      fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
-    });
-    run = shown.response;
-    stale = shown.stale;
   }
 
   function bankCanRun(): boolean {
@@ -462,8 +447,6 @@
     runSerial += 1;
     activeTicket = selectedBankId ? { bankId: selectedBankId, runId: runSerial, revisionId: session.revisionId } : null;
     if (!selectedBankId) {
-      run = null;
-      stale = false;
       return;
     }
     const ready = executeCommand(session, { command: "calc.run", bankId: selectedBankId, dryRun: true });
@@ -471,7 +454,6 @@
       ...heldByBank,
       [selectedBankId]: { ticket: activeTicket!, response: ready, stale: false, fingerprint: bankFingerprint(raw, selectedBankId) },
     };
-    syncDisplayed();
   }
 
   function createBank(event: Event) {
@@ -567,7 +549,6 @@
     picked = null;
     const got = executeCommand(session, { command: "bank.get", bankId: id });
     bank = got.bank ?? null;
-    syncDisplayed();
     if (!bankCanRun()) suppressUnrunnable();
     else void runBank();
   }
@@ -628,14 +609,12 @@
       if (outcome.status === "cancelled") {
         const held = heldByBank[ticket.bankId] ?? null;
         if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
-        syncDisplayed();
         status = held?.response.result ? "The run was cancelled. The last good results stay on screen, marked stale." : "The run was cancelled.";
         return;
       }
       if (outcome.status === "error") {
         const held = heldByBank[ticket.bankId] ?? null;
         if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
-        syncDisplayed();
         status = `The solve failed. ${outcome.message}`;
         return;
       }
@@ -651,7 +630,6 @@
           fingerprint: bankFingerprint(raw, ticket.bankId),
         },
       };
-      syncDisplayed();
     } finally {
       if (activeTicket?.runId === ticket.runId) {
         running = false;
@@ -750,7 +728,6 @@
     placing = null;
     selectedBankId = "";
     bank = null;
-    run = null;
     heldByBank = {};
     stopSolve();
     picked = null;

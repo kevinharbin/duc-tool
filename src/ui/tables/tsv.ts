@@ -44,11 +44,3 @@ export function parseTsv(text: string): string[][] {
   if (rows.length > 0 && rows[rows.length - 1]!.length === 1 && rows[rows.length - 1]![0] === "" && source.endsWith("\n")) rows.pop();
   return rows;
 }
-
-export function formatTsv(rows: string[][]): string {
-  return rows.map((row) => row.map(escapeCell).join("\t")).join("\n");
-}
-
-function escapeCell(value: string): string {
-  return /[\t\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}

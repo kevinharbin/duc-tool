@@ -99,7 +99,23 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     }
     rhs[i] = b;
   }
-  return linearSolve(matrix, rhs).map((value) => Math.max(0, value));
+  // No circuit can carry less than 0 A. One that would need to is held at 0 A
+  // and gives no heat, and the others are solved again without it.
+  const off = new Set<number>();
+  let x: number[] = [];
+  for (let pass = 0; pass < 4 * n + 4; pass++) {
+    x = linearSolve(
+      matrix.map((row, i) => off.has(i) ? row.map((_, j) => (i === j ? 1 : 0)) : row.map((c, j) => (off.has(j) ? 0 : c))),
+      rhs.map((b, i) => (off.has(i) ? 0 : b)),
+    );
+    let worst = -1;
+    x.forEach((value, i) => { if (!off.has(i) && value < 0 && (worst < 0 || value < x[worst]!)) worst = i; });
+    if (worst >= 0) { off.add(worst); continue; }
+    const back = [...off].find((i) => rhs[i]! - matrix[i]!.reduce((sum, c, j) => sum + c * x[j]!, 0) > 1e-9);
+    if (back == null) break;
+    off.delete(back);
+  }
+  return x.map((value) => Math.max(0, value));
 }
 
 /** Temperature already used by dielectric loss, which does not scale with I². */

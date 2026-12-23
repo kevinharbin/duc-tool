@@ -65,10 +65,6 @@ const CABLE_LEVEL: Record<string, "family" | "voltageLevel" | "material" | "conf
   cableSize: "size",
 };
 
-export function emptySelection(table: TableKind): SheetSelection {
-  return { table, active: null, anchor: null };
-}
-
 export function selectCell(table: TableKind, cell: CellRef, extend: boolean, current: SheetSelection): SheetSelection {
   if (extend && current.table === table && current.anchor) return { table, active: cell, anchor: current.anchor };
   return { table, active: cell, anchor: cell };

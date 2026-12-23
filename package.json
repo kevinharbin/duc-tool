@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/rename-html.mjs",
     "build:cli": "esbuild tools/run-bank.ts --bundle --platform=node --format=esm --outfile=dist-cli/run-bank.js --banner:js=\"#!/usr/bin/env node\"",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json --threshold error",
     "test": "vitest run",
     "check:offline": "node scripts/check-offline.mjs",
     "drift": "npm run build:cli && node scripts/drift.mjs"
@@ -20,6 +20,7 @@
     "@types/node": "22.15.21",
     "esbuild": "0.25.5",
     "svelte": "5.63.0",
+    "svelte-check": "4.8.0",
     "typescript": "5.8.3",
     "vite": "6.4.6",
     "vite-plugin-singlefile": "2.2.0",
