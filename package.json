@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "@tanstack/table-core": "8.21.3",
     "@types/node": "22.15.21",
     "esbuild": "0.25.5",
     "svelte": "5.33.0",

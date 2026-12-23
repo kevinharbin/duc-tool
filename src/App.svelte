@@ -10,6 +10,7 @@
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
+  import BankTables from "./ui/BankTables.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
@@ -101,10 +102,10 @@
     if (bank) return highlightedIds(bank, picked);
     // A bank that cannot be solved yet still shows what is selected.
     if (!picked || !layout) return { conduits: [], circuits: [] };
-    const { kind, id } = picked;
-    return kind === "conduit"
-      ? { conduits: [id], circuits: layout.conduits.find((item) => item.id === id)?.circuitIds ?? [] }
-      : { conduits: layout.conduits.filter((item) => item.circuitIds.includes(id)).map((item) => item.id), circuits: [id] };
+    const ids = picked.ids?.length ? picked.ids : [picked.id];
+    return picked.kind === "conduit"
+      ? { conduits: ids, circuits: [...new Set(ids.flatMap((id) => layout.conduits.find((item) => item.id === id)?.circuitIds ?? []))] }
+      : { conduits: layout.conduits.filter((item) => ids.some((id) => item.circuitIds.includes(id))).map((item) => item.id), circuits: ids };
   });
   let units = $derived(project?.units === "si" ? "si" : "us");
 
@@ -221,6 +222,17 @@
     applyDocumentView();
     refreshBank();
     return null;
+  }
+
+  /** Dry-run used by the tables to collect per-cell errors before a batch. */
+  function tryEdit(request: CommandRequest): string | null {
+    const done = executeCommand(session, { author: "User (UI)", dryRun: true, ...request });
+    if (!done.ok && done.errors.length > 0) return done.errors.map((issue) => issue.message).join(" ");
+    return null;
+  }
+
+  function commitTable(commands: CommandRequest[], summary: string): string | null {
+    return edit({ command: "batch", commands, summary });
   }
 
   /** Results belong to the inputs they were run with, so a change clears them. */
@@ -388,7 +400,16 @@
     };
   });
 
-  function chooseConduit(id: string) {
+  function chooseConduit(id: string, extend = false) {
+    if (extend && picked?.kind === "conduit") {
+      // From the conduit chosen first to this one, in table order.
+      const order = layout?.conduits.map((item) => item.id) ?? [];
+      const held = picked.ids ?? [picked.id];
+      const from = order.indexOf(picked.id === held[0] ? held[held.length - 1]! : held[0]!);
+      const to = order.indexOf(id);
+      picked = { kind: "conduit", id, ids: order.slice(Math.min(from, to), Math.max(from, to) + 1) };
+      return;
+    }
     picked = { kind: "conduit", id };
   }
 
@@ -488,6 +509,21 @@
           <button type="button" onclick={() => exportDrawing("svg")}>SVG</button>
           <button type="button" onclick={() => exportDrawing("png")}>PNG</button>
         </p>
+        {#if found}
+          <BankTables
+            bankId={found.id}
+            conduits={rawList(found.bank.conduits)}
+            circuits={rawList(found.bank.circuits)}
+            {layout}
+            {units}
+            {locked}
+            drawing={picked}
+            unvalidatedPaths={view.unvalidatedPaths}
+            dryRun={tryEdit}
+            commit={commitTable}
+            ondrawing={(selection) => (picked = selection)}
+          />
+        {/if}
       {:else}
         <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
       {/if}
@@ -960,6 +996,10 @@
     text-align: left;
     padding: 0.4rem 0.5rem;
     white-space: nowrap;
+  }
+  :global(.sheet td) {
+    white-space: nowrap;
+    min-width: 6.5rem;
   }
   :global(.side tr.selected),
   tr.selected {
