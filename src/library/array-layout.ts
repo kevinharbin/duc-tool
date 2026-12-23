@@ -7,13 +7,13 @@
  * inches unless the name ends in M.
  */
 
-import { edgeGapM } from "../engine/geometry.ts";
+import { COVER_MIN_IN, edgeGapM } from "../engine/geometry.ts";
 import type { Issue } from "../engine/types.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { conduitSize, isRaw, rawBanks, rawList, unitsOf, type Raw } from "../schema/layout.ts";
 import { readLength } from "../schema/parse.ts";
 import { allSpacers } from "./project-library.ts";
-import { CUSTOM_SPACER, type SpacerRow } from "./spacers.ts";
+import { CUSTOM_SPACER, SPACERS, type SpacerRow } from "./spacers.ts";
 
 /** Saddle bottom to the underside of the reducer. Core spec section 3 names it as an adjustable constant. */
 export const REDUCER_SEAT_OFFSET_IN = 0.5;
@@ -48,6 +48,20 @@ export function seatOf(conduitOdIn: number, spacer: Pick<SpacerRow, "odIn" | "se
   const seat = REDUCER_SEAT_OFFSET_IN + reducer.b;
   const top = Math.max(seat + conduitOdIn / 2, REDUCER_SEAT_OFFSET_IN + reducer.d - CLIP_ALLOWANCE_IN);
   return { dropIn: spacer.odIn / 2 - seat, holder: "reducer", part: reducer.part, fits: top <= spacer.odIn + SAME };
+}
+
+/** What the first bank of a project is sized for when only its name is given. Kevin Harbin, 23 Dec 2026. The 2 in is the default gap of Core spec section 9. */
+export const FIRST_BANK = { rows: 3, columns: 3, tradeSize: "6", separationIn: 2, topDepthIn: 36 };
+
+/** The concrete that the Array form would make for FIRST_BANK, inches. */
+export function firstBankEnvelope(): { widthIn: number; heightIn: number; topDepthIn: number } {
+  const { rows, columns, tradeSize, separationIn, topDepthIn } = FIRST_BANK;
+  const row = SPACERS.find((item) => item.tradeSize === tradeSize && item.separationIn === separationIn)!;
+  return {
+    widthIn: COVER_MIN_IN.left + (columns - 1) * row.pitchIn + row.odIn + COVER_MIN_IN.right,
+    heightIn: COVER_MIN_IN.top + row.odIn / 2 + (rows - 1) * row.pitchIn + row.baseToCentreIn!,
+    topDepthIn,
+  };
 }
 
 /** The spacer for a trade size, or the smallest one the conduit fits in. */
