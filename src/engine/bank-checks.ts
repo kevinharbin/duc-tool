@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Geometry checks for one bank, including the Reinforced variant and
+ * Geometry and split-phase checks for one bank, including the Reinforced variant and
  * drawing-only items. Core spec section 9.
  */
 
@@ -14,15 +14,17 @@ import {
   reinforcedIssues,
 } from "./reinforced.ts";
 import type { Issue } from "./types.ts";
-import { bankLayout, isRaw, rawBanks, unitsOf } from "../schema/layout.ts";
+import { bankLayout, isRaw, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { splitIssues } from "../schema/split.ts";
 
 export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; warnings: Issue[] } {
   const layout = bankLayout(root, bankId);
   if (!layout) return { errors: [], warnings: [] };
-  const basic = geometryIssues({ envelope: layout.envelope, conduits: layout.conduits });
   const found = rawBanks(root).find((item) => item.id === layout.id);
   const units = unitsOf(root);
   const raw = found?.bank ?? {};
+  const geometry = geometryIssues({ envelope: layout.envelope, conduits: layout.conduits });
+  const basic = { ...geometry, errors: [...geometry.errors, ...rawList(raw.circuits).flatMap((circuit) => splitIssues(circuit, rawList(raw.conduits)))] };
   const settings = isRaw(raw) ? readReinforced(raw, units, layout.envelope?.topDepthM ?? null) : null;
   const unusable = isRaw(raw) ? reinforcedInputIssues(raw, units, found?.path ?? layout.id) : [];
   const grounds = isRaw(raw) ? readBareGrounds(raw, units) : [];

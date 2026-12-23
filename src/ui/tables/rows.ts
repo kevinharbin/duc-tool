@@ -9,6 +9,7 @@ import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 import { isRaw, rawList, type BankLayout, type Raw } from "../../schema/layout.ts";
 import { shownIn } from "../../schema/unit-fields.ts";
+import { isSplit, placesText } from "../../schema/split.ts";
 import { entryLength, shown } from "../edit-types.ts";
 import { cableSelectionOf, conduitTypeParts, ENTERED_SIZE } from "./cascade.ts";
 
@@ -148,7 +149,7 @@ function circuitRow(circuit: Raw): SheetRow {
     kind: "circuit",
     values: {
       id,
-      conduit: shown(circuit.conduitId),
+      conduit: isSplit(circuit) ? placesText(circuit) : shown(circuit.conduitId),
       sets: shown(circuit.sets ?? 1),
       role: shown(circuit.role) || "solve-for",
       currentA: shown(circuit.currentA),

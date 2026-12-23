@@ -12,7 +12,8 @@
   import { allConduitTypes } from "./library/project-library.ts";
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
-  import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
+  import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
+  import { isSplit, movedCable, placesText, splitIssues } from "./schema/split.ts";
   import { spacerIssues, spacerSetup } from "./library/array-layout.ts";
   import ArrayPanel from "./ui/ArrayPanel.svelte";
   import BankDrawing from "./ui/BankDrawing.svelte";
@@ -272,6 +273,18 @@
 
   function warnOnClose(event: BeforeUnloadEvent) {
     if (unsaved) event.preventDefault();
+  }
+
+  /** The same rules the command uses, asked before the drop. */
+  function cableProblem(cable: LayoutCable, conduitId: string): string | null {
+    const circuit = rawList(found?.bank.circuits).find((item) => item.id === cable.circuitId);
+    if (!circuit || !cable.ref) return "This cable cannot be moved on its own.";
+    const moved = movedCable(circuit, cable.ref, conduitId);
+    return typeof moved === "string" ? moved : splitIssues(moved, rawList(found?.bank.conduits))[0]?.message ?? null;
+  }
+
+  function circuitOf(id: string) {
+    return rawList(found?.bank.circuits).find((item) => item.id === id) ?? null;
   }
 
   /** Every change to the bank goes through here, so it is one command and one undo step. */
@@ -708,10 +721,12 @@
           {placingM}
           {locked}
           onselect={chooseConduit}
+          {cableProblem}
+          onmovecable={(cable, conduitId) => (status = edit({ command: "circuit.move", bankId: layout.id, id: cable.circuitId!, ...cable.ref!, conduitId }) ?? "")}
           onmove={moveConduit}
           onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
         />
-        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
+        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each spacerNotes as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
@@ -801,7 +816,7 @@
             <CircuitPanel
               bankId={found.id}
               circuits={rawList(found.bank.circuits)}
-              conduitIds={layout.conduits.map((item) => item.id)}
+              conduits={layout.conduits}
               conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
               report={shownRun.showNumbers ? shownRun.response?.result ?? null : null}
               {units}
@@ -929,13 +944,14 @@
             </thead>
             <tbody>
               {#each view.rows as row (row.circuitId)}
+                {@const circuit = circuitOf(row.circuitId)}
                 <tr class:selected={highlight.circuits.includes(row.circuitId)} use:markRow={row.circuitId}>
                   <td>
                     <button type="button" class:pressed={highlight.circuits.includes(row.circuitId)} use:markPressed={highlight.circuits.includes(row.circuitId)} onclick={() => chooseCircuit(row.circuitId)}>
                       {row.circuitId}
                     </button>
                   </td>
-                  <td>{row.conduitIds.join(", ") || "—"}</td>
+                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} <span class="badge">Split</span>{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
                   <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
                   <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
                   <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
@@ -1292,4 +1308,5 @@
       width: 100%;
     }
   }
+  .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
 </style>

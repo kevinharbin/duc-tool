@@ -25,6 +25,7 @@ import {
   sizeChoices,
   type Choice,
 } from "./cascade.ts";
+import { isSplit, placesText } from "../../schema/split.ts";
 import { circuitOf, conduitOf, type SheetColumn, type SheetRow, type TableKind } from "./rows.ts";
 import { parseTsv } from "./tsv.ts";
 
@@ -111,7 +112,7 @@ export function choicesFor(column: SheetColumn, row: SheetRow, ctx: SheetContext
     const material = row.values.material === ENTERED_SIZE ? null : row.values.material ?? null;
     return withCurrent(sizeChoices(material), row.values.size);
   }
-  if (column.select === "conduit") return ctx.conduitIds.map((id) => ({ value: id, label: id }));
+  if (column.select === "conduit") return withCurrent(ctx.conduitIds.map((id) => ({ value: id, label: id })), row.values.conduit);
   if (column.select === "role") {
     return [
       { value: "solve-for", label: "Solve for" },
@@ -362,7 +363,8 @@ function circuitCommands(
   if (writes.temperatureC != null) load.temperatureC = writes.temperatureC;
   if (writes.loadFactor != null) load.loadFactor = writes.loadFactor;
   if (writes.lossFactor != null) load.lossFactor = writes.lossFactor;
-  if (writes.conduit != null && writes.conduit !== shown(circuit.conduitId)) {
+  // One conduit for a split circuit puts all its cables there.
+  if (writes.conduit != null && writes.conduit !== (isSplit(circuit) ? placesText(circuit) : shown(circuit.conduitId))) {
     if (!ctx.conduitIds.includes(writes.conduit)) return { ok: false, message: `Conduit ${writes.conduit} is not in this bank.`, columnId: "conduit" };
     commands.push({ command: "circuit.move", bankId: ctx.bankId, id: rowId, conduitId: writes.conduit });
   }

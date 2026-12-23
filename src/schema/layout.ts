@@ -21,6 +21,7 @@ import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
 import { isRaw, rawList, type Raw } from "./raw.ts";
 import { conduitY, readLength, readNumber, readTemperature } from "./parse.ts";
+import { circuitPlaces, isNeutralPlace, isSplit, placeLabel, setCountOf, splitContents } from "./split.ts";
 
 export { isRaw, rawList, type Raw };
 
@@ -29,6 +30,8 @@ export interface LayoutCable {
   circuitId: string | null;
   kind: "phase" | "multiconductor" | "neutral" | "ground";
   label: string;
+  /** Which cable of the circuit this is. Null for a 3/C cable and for a ground with no circuit. */
+  ref: { phase: string; set?: number; groundEntry?: number } | null;
   diameterM: number;
   /** From the conduit centre, y down. Null when the cable does not fit. */
   centre: { xM: number; yM: number } | null;
@@ -45,6 +48,8 @@ export interface LayoutConduit {
   typeId: string | null;
   comment: string;
   circuitIds: string[];
+  /** The circuits as shown on the drawing: "C3 (A)" for a split one. */
+  contents: string[];
   cables: LayoutCable[];
   /** Cable area over duct area, 0–1. Grounds and an uncarrying neutral are counted. */
   fill: number;
@@ -177,9 +182,7 @@ export function circuitCableDiameterM(circuit: Raw, units: "us" | "si"): number 
 
 export function circuitConduits(circuit: Raw, conduits: Raw[]): string[] {
   const home = typeof circuit.conduitId === "string" ? circuit.conduitId : typeof conduits[0]?.id === "string" ? conduits[0].id : "";
-  if (!Array.isArray(circuit.placements)) return home ? [home] : [];
-  const ids = rawList(circuit.placements).map((place) => (typeof place.conduitId === "string" ? place.conduitId : home));
-  return [...new Set(ids.length ? ids : [home])];
+  return [...new Set(circuitPlaces(circuit, home).map((place) => place.conduitId))].filter(Boolean);
 }
 
 function conduitLayout(
@@ -211,8 +214,10 @@ function conduitLayout(
       uncounted += 1;
       hints.push(`Circuit ${circuitId} has no cable diameter yet, so its cables are not drawn.`);
     } else cables.push(...circuitCables(circuit, circuitId, id, diameterM, conduits, units));
-    if (circuitConduits(circuit, conduits)[0] === id) uncounted += unsized(circuit.grounds, units);
-    if (circuitConduits(circuit, conduits)[0] === id) cables.push(...groundCables(circuit.grounds, circuitId, units, hints));
+    const home = circuitConduits(circuit, conduits)[0];
+    const placed = circuitPlaces(circuit, home).filter((place) => place.ground != null && place.conduitId === id).map((place) => place.ground!);
+    uncounted += unsized(rawList(circuit.grounds).filter((_, i) => placed.includes(i)), units);
+    cables.push(...groundCables(circuit.grounds, circuitId, units, hints, placed));
   }
   uncounted += unsized(conduit.grounds, units);
   cables.push(...groundCables(conduit.grounds, null, units, hints));
@@ -231,6 +236,10 @@ function conduitLayout(
     typeId: typeof conduit.typeId === "string" ? conduit.typeId : null,
     comment: typeof conduit.comment === "string" ? conduit.comment : "",
     circuitIds,
+    contents: circuits.filter((circuit) => circuitIds.includes(typeof circuit.id === "string" ? circuit.id : "")).map((circuit) => {
+      const held = splitContents(circuit, id);
+      return held == null ? String(circuit.id ?? "") : `${String(circuit.id ?? "")} (${held})`;
+    }),
     cables: cables.map((cable) => {
       const spot = packed.items.find((item) => item.id === cable.id);
       return { ...cable, centre: spot ? { xM: spot.x, yM: spot.y } : null };
@@ -243,29 +252,26 @@ function conduitLayout(
 
 function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diameterM: number, conduits: Raw[], units: "us" | "si"): Omit<LayoutCable, "centre">[] {
   const out: Omit<LayoutCable, "centre">[] = [];
-  const add = (kind: LayoutCable["kind"], label: string, d = diameterM) =>
-    out.push({ id: `${circuitId}|${kind}|${out.length}`, circuitId, kind, label, diameterM: d });
-  const home = circuitConduits(circuit, conduits)[0];
-  if (circuit.construction === "3/C") add("multiconductor", circuitId);
-  else if (Array.isArray(circuit.placements)) {
-    rawList(circuit.placements).forEach((place, i) => {
-      if ((typeof place.conduitId === "string" ? place.conduitId : circuit.conduitId ?? home) !== conduitId) return;
-      if (place.kind === "ground") return;
-      const phase = typeof place.phase === "string" ? place.phase : place.kind === "neutral" ? "N" : "ABC"[i] ?? `P${i + 1}`;
-      add(place.kind === "neutral" ? "neutral" : "phase", phase);
-    });
-  } else {
-    const phases = readNumber(circuit.phases) ?? 3;
-    const sets = Math.max(1, Math.round(readNumber(circuit.sets) ?? 1));
-    for (let i = 0; i < Math.round(phases) * sets; i++) add("phase", "ABC"[i % phases] ?? `P${(i % phases) + 1}`);
+  const add = (kind: LayoutCable["kind"], label: string, ref: LayoutCable["ref"], d = diameterM) =>
+    out.push({ id: `${circuitId}|${kind}|${out.length}`, circuitId, kind, label, ref, diameterM: d });
+  if (circuit.construction === "3/C") {
+    add("multiconductor", circuitId, null);
+    return out;
   }
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
   const shield = isRaw(circuit.cable) && isRaw(circuit.cable.shield) ? circuit.cable.shield : null;
   const neutralIsShield = shield?.form === "wires" || shield?.form === "concentric-neutral";
-  if (neutral && !neutralIsShield && circuit.construction !== "3/C" && (typeof neutral.conduitId === "string" ? neutral.conduitId : home) === conduitId) {
-    const sets = Array.isArray(circuit.placements) ? 1 : Math.max(1, Math.round(readNumber(circuit.sets) ?? 1));
-    for (let i = 0; i < sets; i++) add("neutral", "N", readLength(neutral.outerDiameter, units) ?? diameterM);
+  const split = isSplit(circuit);
+  const sets = setCountOf(circuit);
+  for (const place of circuitPlaces(circuit, circuitConduits(circuit, conduits)[0])) {
+    if (place.conduitId !== conduitId || place.ground != null) continue;
+    const label = split ? `${circuitId}-${placeLabel(place, sets)}` : place.phase;
+    const ref = { phase: place.phase, set: place.set ?? 1 };
+    if (place.phase !== "N") add("phase", label, ref);
+    else if (!neutralIsShield) add("neutral", label, ref, readLength(neutral?.outerDiameter, units) ?? diameterM);
   }
+  // Older files may place a neutral without describing it. It is drawn like the phases.
+  if (!neutral) for (const place of rawList(circuit.placements)) if (isNeutralPlace(place) && place.conduitId === conduitId) add("neutral", "N", null);
   return out;
 }
 
@@ -273,8 +279,9 @@ function unsized(grounds: unknown, units: "us" | "si"): number {
   return rawList(grounds).filter((ground) => readLength(ground.outerDiameter, units) == null).length;
 }
 
-function groundCables(value: unknown, circuitId: string | null, units: "us" | "si", hints: string[]): Omit<LayoutCable, "centre">[] {
+function groundCables(value: unknown, circuitId: string | null, units: "us" | "si", hints: string[], only?: number[]): Omit<LayoutCable, "centre">[] {
   return rawList(value).flatMap((ground, i) => {
+    if (only && !only.includes(i)) return [];
     const diameterM = readLength(ground.outerDiameter, units);
     if (diameterM == null) {
       hints.push(`Ground ${String(ground.size ?? i + 1)}${circuitId ? ` on circuit ${circuitId}` : ""} has no diameter, so it is not drawn or counted.`);
@@ -286,6 +293,7 @@ function groundCables(value: unknown, circuitId: string | null, units: "us" | "s
       circuitId,
       kind: "ground" as const,
       label: "G",
+      ref: circuitId == null ? null : { phase: "ground", groundEntry: i + 1 },
       diameterM,
     }));
   });
