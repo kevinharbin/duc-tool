@@ -12,6 +12,8 @@
   import BankDrawing from "./ui/BankDrawing.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
+  import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
+  import AutosavePanel from "./ui/AutosavePanel.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
@@ -70,6 +72,12 @@
   let bankAction = $state<{ kind: "rename" | "copy" | "delete"; name: string; problem: string } | null>(null);
   const host = browserHost();
   const recents = indexedDbRecents();
+  const autosaves = indexedDbAutosave();
+  let autosaveProblem = $state<string | null>(null);
+  const autosaver = new Autosaver(autosaves, (problem) => (autosaveProblem = problem));
+  /** The autosave panel: closed, offering unsaved work at launch, or opened from the menu. */
+  let recovery = $state.raw<{ launch: boolean; projects: AutosaveProject[] } | null>(null);
+  let release = () => undefined as void;
 
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
@@ -121,8 +129,57 @@
     reader.readAsText(file);
   }
 
+  $effect(() => {
+    // Every edit, undo and redo replaces `raw`. Reading a file does too, but then nothing is unsaved.
+    if (raw != null && unsaved) autosaver.changed(() => (unsaved ? { text: projectText() ?? "", projectName: project?.name ?? "" } : null));
+  });
+
+  function projectText(): string | null {
+    const saved = executeCommand(session, { command: "project.save" });
+    return saved.ok && saved.saved != null ? `${JSON.stringify(saved.saved, null, 2)}\n` : null;
+  }
+
+  function beginAutosave(key: string, savedAs: string | null) {
+    release();
+    release = holdOpen(key);
+    autosaver.begin({ key, fileName, savedText: savedAs, handle });
+  }
+
+  async function showAutosaves(launch: boolean) {
+    if (!launch) await autosaver.flush();
+    try {
+      const [all, elsewhere] = await Promise.all([autosaves.projects(), openElsewhere()]);
+      const list = all.filter((item) => !elsewhere.has(item.key) || (!launch && item.key === autosaver.key)).sort((a, b) => b.at.localeCompare(a.at));
+      const projects = launch ? list.filter((item) => item.unsaved) : list;
+      recovery = launch && projects.length === 0 ? null : { launch, projects };
+    } catch (err) {
+      // A browser that blocks its database has nothing to offer.
+      if (!launch) status = `Autosave is not available in this browser. ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
+  function restoreAutosave(from: AutosaveProject, version: AutosaveVersion): boolean {
+    if (!mayLeave()) return false;
+    if (!openText(from.fileName, version.text, from.handle ?? null, from)) return false;
+    recovery = null;
+    status = `Restored the version of ${new Date(version.at).toLocaleString()}. ${from.fileName ? "It is not in the file until you save." : "It has never been saved to a file."}`;
+    return true;
+  }
+
+  async function discardAutosave(from: AutosaveProject) {
+    if (!window.confirm(`Delete every autosaved version of ${from.fileName || from.projectName || "this project"}? This cannot be undone.${from.fileName ? " The project file is not touched." : ""}`)) return;
+    try {
+      await autosaves.remove(from.key);
+    } catch (err) {
+      status = `The autosave was not deleted. ${err instanceof Error ? err.message : String(err)}`;
+      return;
+    }
+    const left = recovery?.projects.filter((item) => item.key !== from.key) ?? [];
+    recovery = recovery && (left.length > 0 || !recovery.launch) ? { ...recovery, projects: left } : null;
+  }
+
   /** Loads the text of a project file. False when it is not JSON, and then the open project stays. */
-  function openText(name: string, text: string, from: FileHandle | null): boolean {
+  function openText(name: string, text: string, from: FileHandle | null, restored: AutosaveProject | null = null): boolean {
     let body: unknown;
     try {
       body = JSON.parse(stripJsonComments(text)) as unknown;
@@ -133,14 +190,14 @@
     const opened = executeCommand(session, { command: "project.open", project: body });
     fileName = name;
     handle = from;
-    source = { name, text };
+    source = restored ? (restored.savedText == null ? null : { name, text: restored.savedText }) : { name, text };
     readOnly = opened.readOnly ?? false;
     loadError = "";
     status = "";
     placing = null;
     applyDocumentView();
     // A file brought up to a newer schema differs from the one on disk, so it counts as unsaved.
-    savedText = opened.warnings.some((issue) => issue.code === "SCHEMA_MIGRATED") ? null : JSON.stringify(raw);
+    savedText = opened.warnings.some((issue) => issue.code === "SCHEMA_MIGRATED") || restored ? null : JSON.stringify(raw);
     issues = [...opened.errors, ...opened.warnings];
     step = "results";
     selectedBankId = "";
@@ -148,6 +205,7 @@
     run = null;
     picked = null;
     if (banks[0]) selectBank(banks[0].id);
+    beginAutosave(restored?.key ?? projectKey(name, project?.name ?? ""), source?.text ?? null);
     return true;
   }
 
@@ -158,7 +216,12 @@
 
   /** True when it is fine to leave the open project. */
   function mayLeave(): boolean {
-    return !unsaved || window.confirm("This project has unsaved changes. Continue and lose them?");
+    if (!unsaved) return true;
+    if (!window.confirm("This project has unsaved changes. Continue and lose them?")) return false;
+    // The last version stays under Restore autosave, but it is not offered again at launch.
+    void autosaver.flush().then(() => undefined);
+    void autosaver.settled();
+    return true;
   }
 
   async function openAny() {
@@ -186,9 +249,8 @@
     if (readOnly && !asNew) return;
     // Ctrl+S inside an entry box: take the entry first.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    const saved = executeCommand(session, { command: "project.save" });
-    if (!saved.ok || saved.saved == null) return;
-    const text = `${JSON.stringify(saved.saved, null, 2)}\n`;
+    const text = projectText();
+    if (text == null) return;
     const at = JSON.stringify(raw);
     const suggested = fileName || (project.name && project.name !== "Untitled" ? project.name : DEFAULT_FILE_NAME);
     const outcome: SaveOutcome = asNew ? await saveFileAs(host, suggested, text) : await saveFile(host, handle, suggested, text);
@@ -201,12 +263,14 @@
     if (outcome.status === "saved") handle = outcome.handle;
     savedText = at;
     source = { name: outcome.name, text };
+    void autosaver.settled({ fileName: outcome.name, savedText: text, handle });
     status = outcome.status === "saved" ? `Saved ${outcome.name}.` : `Downloaded ${outcome.name}. This browser cannot write over the open file.`;
     await remember(outcome.name, outcome.status === "saved" ? outcome.handle : null);
   }
 
   function revert() {
     if (!source || !window.confirm(`Go back to ${source.name} as last opened or saved? The changes since then are lost.`)) return;
+    void autosaver.settled();
     openText(source.name, source.text, handle);
   }
 
@@ -359,6 +423,7 @@
     picked = null;
     applyDocumentView();
     savedText = JSON.stringify(raw);
+    beginAutosave(projectKey("", ""), null);
     step = "project";
   }
 
@@ -382,6 +447,12 @@
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", warnOnClose);
     void recents.list().then((list) => (recent = list));
+    void showAutosaves(true);
+    // Closing the page does not wait for the 2 s.
+    const hide = () => void autosaver.flush();
+    const hidden = () => document.visibilityState === "hidden" && hide();
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("beforeunload", warnOnClose);
@@ -440,6 +511,7 @@
         onsave={() => save(false)}
         onsaveas={() => save(true)}
         onrevert={revert}
+        onautosaves={() => showAutosaves(false)}
       />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
@@ -451,6 +523,10 @@
     IEC-style, unverified. No calculation is run for IEC-style.
   </p>
 
+  {#if autosaveProblem}<p class="notice" role="alert">{autosaveProblem}</p>{/if}
+  {#if recovery}
+    <AutosavePanel store={autosaves} projects={recovery.projects} launch={recovery.launch} onrestore={restoreAutosave} ondiscard={discardAutosave} onclose={() => (recovery = null)} />
+  {/if}
   {#if status}<p class="status" role="status">{status}</p>{/if}
   {#if loadError}<p class="notice" role="alert">{loadError}</p>{/if}
   {#if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
