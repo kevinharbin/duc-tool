@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Spreadsheet rows for positions, conduits, circuits and cables.
+ * Values are the strings the forms show, so the same unit parser reads them.
+ */
+
+import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
+import { findRow } from "../../library/picker.ts";
+import { isRaw, rawList, type BankLayout, type Raw } from "../../schema/layout.ts";
+import { shownIn } from "../../schema/unit-fields.ts";
+import { entryLength, shown } from "../edit-types.ts";
+import { cableSelectionOf, conduitTypeParts, ENTERED_SIZE } from "./cascade.ts";
+
+export type TableKind = "positions" | "conduits" | "circuits" | "cables";
+
+export interface SheetColumn {
+  id: string;
+  header: string;
+  editable: boolean;
+  select?: "material" | "size" | "conduit" | "role" | "bonding" | "family" | "voltageLevel" | "cableMaterial" | "configuration" | "cableSize" | "libraryId";
+}
+
+export interface SheetRow {
+  id: string;
+  kind: "conduit" | "circuit";
+  values: Record<string, string>;
+}
+
+export const TABLE_KINDS: { id: TableKind; label: string }[] = [
+  { id: "positions", label: "Positions" },
+  { id: "conduits", label: "Conduits" },
+  { id: "circuits", label: "Circuits" },
+  { id: "cables", label: "Cables" },
+];
+
+export function columnsFor(kind: TableKind, units: "us" | "si"): SheetColumn[] {
+  const length = units === "us" ? "in" : "mm";
+  const rho = units === "us" ? "C·cm/W" : "K·m/W";
+  if (kind === "positions") {
+    return [
+      { id: "id", header: "Id", editable: true },
+      { id: "x", header: `x (${length})`, editable: true },
+      { id: "y", header: `y (${length})`, editable: true },
+      { id: "contents", header: "Contents", editable: false },
+    ];
+  }
+  if (kind === "conduits") {
+    return [
+      { id: "id", header: "Id", editable: true },
+      { id: "material", header: "Material", editable: true, select: "material" },
+      { id: "size", header: "Size", editable: true, select: "size" },
+      { id: "wallRho", header: `Wall ρ (${rho})`, editable: true },
+      { id: "comment", header: "Comment", editable: true },
+      { id: "contents", header: "Contents", editable: false },
+    ];
+  }
+  if (kind === "circuits") {
+    return [
+      { id: "id", header: "Id", editable: true },
+      { id: "conduit", header: "Conduit", editable: true, select: "conduit" },
+      { id: "sets", header: "Sets per phase", editable: true },
+      { id: "role", header: "Load", editable: true, select: "role" },
+      { id: "currentA", header: "Current (A)", editable: true },
+      { id: "temperatureC", header: "Conductor °C", editable: true },
+      { id: "loadFactor", header: "Load factor", editable: true },
+      { id: "lossFactor", header: "Loss factor", editable: true },
+      { id: "bonding", header: "Bonding", editable: true, select: "bonding" },
+      { id: "comment", header: "Comment", editable: true },
+    ];
+  }
+  return [
+    { id: "id", header: "Circuit", editable: false },
+    { id: "libraryId", header: "Library id", editable: true, select: "libraryId" },
+    { id: "family", header: "Family", editable: true, select: "family" },
+    { id: "voltageLevel", header: "Voltage", editable: true, select: "voltageLevel" },
+    { id: "cableMaterial", header: "Material", editable: true, select: "cableMaterial" },
+    { id: "configuration", header: "Configuration", editable: true, select: "configuration" },
+    { id: "cableSize", header: "Size", editable: true, select: "cableSize" },
+    { id: "insulationRho", header: `Insulation ρ (${rho})`, editable: true },
+    { id: "jacketRho", header: `Jacket ρ (${rho})`, editable: true },
+    { id: "shieldRdc20", header: units === "us" ? "Shield µΩ/ft" : "Shield Ω/m", editable: true },
+    { id: "example", header: "Thermal", editable: false },
+  ];
+}
+
+export function rowsFor(
+  kind: TableKind,
+  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[] },
+): SheetRow[] {
+  if (kind === "positions" || kind === "conduits") {
+    return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
+  }
+  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units)));
+}
+
+function conduitRow(
+  kind: "positions" | "conduits",
+  conduit: Raw,
+  index: number,
+  input: { layout: BankLayout | null; units: "us" | "si" },
+): SheetRow {
+  const id = shown(conduit.id) || `conduit-${index + 1}`;
+  const place = input.layout?.conduits.find((item) => item.index === index);
+  const parts = conduitTypeParts(shown(conduit.typeId) || null);
+  const contents = place?.circuitIds.join(", ") || "";
+  if (kind === "positions") {
+    return {
+      id,
+      kind: "conduit",
+      values: {
+        id,
+        x: place ? entryLength(place.xM, input.units) : shown(conduit.x),
+        y: place ? entryLength(place.yM, input.units) : shown(conduit.y),
+        contents,
+      },
+    };
+  }
+  return {
+    id,
+    kind: "conduit",
+    values: {
+      id,
+      material: parts?.materialLabel ?? ENTERED_SIZE,
+      size: parts ? `${parts.size} in` : enteredSize(conduit, place, input.units),
+      wallRho: shownIn(conduit.wallRho, input.units, "rho"),
+      comment: shown(conduit.comment),
+      contents,
+    },
+  };
+}
+
+function enteredSize(conduit: Raw, place: { outerDiameterM: number } | undefined, units: "us" | "si"): string {
+  if (place) return units === "us" ? `${entryLength(place.outerDiameterM, units)} in` : `${entryLength(place.outerDiameterM, units)} mm`;
+  return shown(conduit.outerDiameter) || shown(conduit.innerDiameter);
+}
+
+function circuitRow(circuit: Raw): SheetRow {
+  const id = shown(circuit.id);
+  return {
+    id,
+    kind: "circuit",
+    values: {
+      id,
+      conduit: shown(circuit.conduitId),
+      sets: shown(circuit.sets ?? 1),
+      role: shown(circuit.role) || "solve-for",
+      currentA: shown(circuit.currentA),
+      temperatureC: shown(circuit.temperatureC),
+      loadFactor: shown(circuit.loadFactor),
+      lossFactor: shown(circuit.lossFactor),
+      bonding: shown(circuit.bonding) || "none",
+      comment: shown(circuit.comment),
+    },
+  };
+}
+
+function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si"): SheetRow {
+  const id = shown(circuit.id);
+  const cable = isRaw(circuit.cable) ? circuit.cable : {};
+  const libraryId = shown(cable.libraryId);
+  const row = libraryId ? findRow(builtinCables, libraryId) : undefined;
+  const selection = cableSelectionOf(row);
+  const shield = isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null;
+  const example = unvalidatedPaths.some((path) => path.includes(`circuits`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
+    || (libraryId !== "" && !checkedCableIds.has(libraryId));
+  return {
+    id,
+    kind: "circuit",
+    values: {
+      id,
+      libraryId,
+      family: selection.family ?? "",
+      voltageLevel: selection.voltageLevel ?? "",
+      cableMaterial: selection.material ?? shown(cable.material),
+      configuration: selection.configuration ?? (circuit.construction === "3/C" ? "3/C" : circuit.construction === "1/C" ? "1/C" : ""),
+      cableSize: selection.size ?? (cable.sizeKcmil != null ? `${cable.sizeKcmil} kcmil` : shown(cable.size)),
+      insulationRho: shownIn(cable.insulationRho, units, "rho"),
+      jacketRho: shownIn(cable.jacketRho, units, "rho"),
+      shieldRdc20: shownIn(shield?.rdc20, units, "resistance"),
+      example: example ? "EXAMPLE DATA" : "",
+    },
+  };
+}
+
+export function circuitOf(circuits: Raw[], id: string): Raw | undefined {
+  return circuits.find((circuit) => shown(circuit.id) === id);
+}
+
+export function conduitOf(conduits: Raw[], id: string): Raw | undefined {
+  return conduits.find((conduit) => shown(conduit.id) === id);
+}
+
+export function groundsOf(circuit: Raw): Raw[] {
+  return rawList(circuit.grounds);
+}

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
-import type { Raw } from "../src/schema/layout.ts";
+import { bankLayout, rawBanks, type Raw } from "../src/schema/layout.ts";
 import { parseProject, stripJsonComments } from "../src/schema/parse.ts";
 import { shownIn } from "../src/schema/unit-fields.ts";
 import { originIn } from "../src/ui/edit-types.ts";
@@ -22,6 +22,10 @@ function bareProject(units: "us" | "si"): Raw {
       id: "B", name: "B", method: "neher-mcgrath", solveMode: "B", frequencyHz: 60, installation: "duct-bank",
       ambientEarthC: 20, earthRho: 90 * rho, concreteRho: 55 * rho, provenance: "import",
       envelope: { width: 30 * k, height: 20 * k, topDepth: 36 * k },
+      reinforced: { enabled: true, barDiameter: 0.75 * k, spacing: 10 * k, clear: 2 * k, cover: 3.5 * k, topDepth: 48 * k, minClear: 1 * k, minCover: 2 * k, minTopDepth: 40 * k },
+      bareGrounds: [{ id: "G1", x: 14 * k, y: 15 * k, outerDiameter: 0.5 * k }],
+      warningTape: { shown: true, depth: 9 * k },
+      array: { rows: 1, columns: 2, pitchH: 12 * k, pitchV: 11 * k, x0: 8 * k, wallRho: 480 * rho },
       conduits: [
         { id: "D1", x: 8 * k, y: 8 * k, innerDiameter: 5.047 * k, wallThickness: 0.258 * k, wallRho: 480 * rho, metallic: false, grounds: [{ count: 1, outerDiameter: 0.3 * k }] },
         { id: "D2", x: 20 * k, y: 8 * k, depth: 44 * k, innerDiameter: 5.047 * k, outerDiameter: 5.563 * k, wallRho: 480 * rho, metallic: false },
@@ -41,7 +45,12 @@ function open(project: unknown): Session {
 }
 const send = (session: Session, request: CommandRequest) => executeCommand(session, request);
 const switchTo = (session: Session, units: string) => send(session, { command: "project.update", project: { units } });
-const solve = (session: Session) => JSON.stringify(send(session, { command: "calc.run" }).result);
+const solve = (session: Session) => {
+  const run = send(session, { command: "calc.run" });
+  return JSON.stringify([run.result, run.reinforcedResult]);
+};
+/** Everything that is drawn, in metres, with the Reinforced variant. */
+const drawn = (session: Session) => JSON.stringify(rawBanks(session.document!.raw).map((bank) => bankLayout(session.document!.raw, bank.id, "reinforced")));
 
 describe("unit switch", () => {
   it("leaves every parsed number and every result identical to the last bit, there and back", () => {
@@ -50,6 +59,7 @@ describe("unit switch", () => {
       const session = open(project);
       const banks = JSON.stringify(parseProject(session.document!.raw).banks);
       const result = solve(session);
+      const before = drawn(session);
       expect(result).toContain("currentA");
       const from = session.parsed!.project!.units;
       for (const units of from === "us" ? ["si", "us"] : ["us", "si"]) {
@@ -57,8 +67,19 @@ describe("unit switch", () => {
         expect(session.parsed!.project!.units).toBe(units);
         expect(JSON.stringify(session.parsed!.banks)).toBe(banks);
         expect(solve(session)).toBe(result);
+        expect(drawn(session)).toBe(before);
       }
     }
+  });
+
+  it("leaves no bare length behind in the array, Reinforced and drawing items", () => {
+    const session = open(bareProject("us"));
+    expect(executeCommand(session, { command: "calc.run" }).reinforcedResult?.final).toBe(true);
+    switchTo(session, "si");
+    const bank = rawBanks(session.document!.raw)[0]!.bank as Record<string, Raw>;
+    expect(bank.array).toMatchObject({ rows: 1, columns: 2, pitchH: "12 in", pitchV: "11 in", x0: "8 in", wallRho: "480 Ccm/W" });
+    expect(Object.values(bank.reinforced!).filter((value) => typeof value === "number")).toEqual([]);
+    expect(bank.warningTape!.depth).toBe("9 in");
   });
 
   it("is one undo step, keeps the source of each value and leaves other fields alone", () => {

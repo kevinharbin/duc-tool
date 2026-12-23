@@ -25,6 +25,7 @@ const FIELDS: Record<string, UnitKind> = {
     "width", "height", "topDepth", "x", "y", "depth", "innerDiameter", "idIn", "wallThickness", "outerDiameter",
     "overallDiameter", "phaseSpacing", "conductorDiameter", "insulationOuterDiameter", "insulationThickness",
     "jacketThickness", "jacketOuterDiameter", "thickness", "wireSize", "wireDiameter", "meanDiameter",
+    "x0", "pitchH", "pitchV", "barDiameter", "spacing", "clear", "cover", "minClear", "minCover", "minTopDepth",
   ].map((key) => [key, "section" as const])),
   ...Object.fromEntries([
     "earthRho", "earthRhoKmPerW", "concreteRho", "concreteRhoKmPerW", "wallRho", "wallThermalResistivity", "insulationRho", "jacketRho",
@@ -34,7 +35,7 @@ const FIELDS: Record<string, UnitKind> = {
 };
 
 /** Objects and lists inside a bank that hold such fields. Anything else in the file is left alone. */
-const HOLDERS = new Set(["envelope", "conduits", "circuits", "grounds", "neutral", "burial", "placements", "cable", "shield", "metallicLayer"]);
+const HOLDERS = new Set(["envelope", "conduits", "circuits", "grounds", "neutral", "burial", "placements", "cable", "shield", "metallicLayer", "array", "reinforced", "bareGrounds", "warningTape"]);
 
 function isBare(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
