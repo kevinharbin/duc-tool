@@ -11,6 +11,9 @@
 
 import { COVER_MIN_IN } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
+import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
+import { cellOf, spacerSetup } from "../library/array-layout.ts";
+import { CUSTOM_SPACER } from "../library/spacers.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { findConduitType } from "../library/conduits.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
@@ -42,6 +45,10 @@ export interface EditorRequest {
   soil?: Raw;
   /** geometry.set, bank.create */
   envelope?: { width?: unknown; height?: unknown; topDepth?: unknown };
+  /** geometry.set: rows, columns and spacing. See commands/array.ts. */
+  array?: ArrayEntry;
+  /** conduit.update: a conduit moved off a vendor spacer takes the whole bank to custom spacing. */
+  toCustom?: boolean;
   /** conduit.add, conduit.update: fields as in the project file, plus typeId for a built-in type. */
   conduit?: Raw;
   /** circuit.add, circuit.update, load.set: fields as in the project file. */
@@ -96,6 +103,7 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "soil.set": soilSet,
   "geometry.set": geometrySet,
   "geometry.fitCover": fitCover,
+  "geometry.convertToFree": convertToFree,
   "conduit.add": conduitAdd,
   "conduit.update": conduitUpdate,
   "conduit.delete": conduitDelete,
@@ -281,7 +289,33 @@ function envelopeOf(units: "us" | "si", envelope: NonNullable<EditorRequest["env
   };
 }
 
+function setArray(ctx: Context, entry: ArrayEntry, topDepth: unknown): Write[] {
+  const next = arrayBank({
+    ...ctx,
+    fields: (given) => conduitFields(ctx, given),
+    newId: (taken) => newId(taken, undefined, "D", "Conduit"),
+    length: (value, name) => length(value, name, ctx.units, name === "top depth" ? "zero-up" : "positive"),
+    written: (metres) => written(metres, ctx.units),
+    refuse: (code, message) => {
+      throw new Refusal(code, message);
+    },
+  }, entry, topDepth);
+  return ["envelope", "layoutMode", "array", "spacer", "conduits"].map((key) => ({ path: `${ctx.path}.${key}`, value: next[key] }));
+}
+
+/** Drops the array and the spacer and keeps every conduit where it is. There is no way back but Undo. */
+function convertToFree(ctx: Context): Write[] {
+  if (ctx.bank.layoutMode !== "array") throw new Refusal("FREE_LAYOUT", "This bank already has a free layout.");
+  return [
+    { path: `${ctx.path}.layoutMode`, value: "free" },
+    { path: `${ctx.path}.array`, value: undefined },
+    { path: `${ctx.path}.spacer`, value: undefined },
+    { path: `${ctx.path}.conduits`, value: withoutCell(ctx.conduits) },
+  ];
+}
+
 function geometrySet(ctx: Context, request: EditorRequest): Write[] {
+  if (request.array) return setArray(ctx, request.array, request.envelope?.topDepth);
   const next = request.envelope;
   if (!next) throw new Refusal("ENVELOPE", "Give the envelope width, height or top depth.");
   if (!isRaw(ctx.bank.envelope)) return [{ path: `${ctx.path}.envelope`, value: envelopeOf(ctx.units, next) }];
@@ -294,6 +328,7 @@ function geometrySet(ctx: Context, request: EditorRequest): Write[] {
 
 /** Sizes the envelope to the default cover. The conduits keep their spacing; the top depth stays as entered. */
 function fitCover(ctx: Context): Write[] {
+  if (spacerSetup(ctx.root, ctx.bank)) return setArray(ctx, { fitEnvelope: true }, undefined);
   const layout = bankLayout(ctx.root, ctx.bankId);
   if (!layout || layout.conduits.length === 0) throw new Refusal("CONDUITS", "Add a conduit before setting the cover.");
   if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before the cover can be set.");
@@ -346,6 +381,7 @@ function conduitFields(ctx: Context, given: Raw): Raw {
 
 function conduitAdd(ctx: Context, request: EditorRequest): Write[] {
   const given = request.conduit ?? {};
+  if (spacerSetup(ctx.root, ctx.bank)) throw new Refusal("SPACER_POSITION", "A vendor spacer sets the positions. Add a row or column to the array, or change to custom spacing.");
   const fields = conduitFields(ctx, given);
   const id = newId(ctx.conduits, fields.id, "D", "Conduit");
   if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit centre: x from the left face and y down from the top face.");
@@ -361,6 +397,10 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const current = ctx.conduits[index]!;
   const fields = conduitFields(ctx, request.conduit ?? {});
   const writes: Write[] = [];
+  if (spacerSetup(ctx.root, ctx.bank) && ["x", "y", "depth"].some((key) => fields[key] !== undefined)) {
+    if (!request.toCustom) throw new Refusal("SPACER_POSITION", "A vendor spacer sets this position, so it cannot be typed. Change to custom spacing first.");
+    writes.push({ path: `${ctx.path}.spacer`, value: { vendor: CUSTOM_SPACER } });
+  }
   // Entered diameters replace a built-in type, so the type name must not stay behind.
   const resized = ["innerDiameter", "outerDiameter", "wallThickness", "metallic", "magnetic"].some((key) => request.conduit?.[key] !== undefined);
   if (resized && !request.conduit?.typeId && current.typeId != null) fields.typeId = undefined;
@@ -396,6 +436,11 @@ function conduitDelete(ctx: Context, request: EditorRequest): Write[] {
     throw new Refusal("CONDUIT_IN_USE", `Conduit ${request.id} holds ${inside.map((item) => String(item.id)).join(", ")}. Move or remove the circuits first, or delete them with the conduit.`);
   }
   const writes: Write[] = [{ path: `${ctx.path}.conduits`, value: ctx.conduits.filter((_, i) => i !== index) }];
+  const cell = cellOf(ctx.conduits[index]!);
+  if (cell && isRaw(ctx.bank.array)) {
+    // The position stays in the array as a blank one.
+    writes.push({ path: `${ctx.path}.array.blank`, value: [...(Array.isArray(ctx.bank.array.blank) ? ctx.bank.array.blank : []), `${cell.row + 1},${cell.column + 1}`] });
+  }
   if (inside.length > 0) writes.push({ path: `${ctx.path}.circuits`, value: ctx.circuits.filter((circuit) => !inside.includes(circuit)) });
   return writes;
 }

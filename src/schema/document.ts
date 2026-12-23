@@ -194,6 +194,8 @@ const CONDUIT: Schema = {
   pipeLossFactor: { input: true },
   comment: { input: true },
   grounds: { array: GROUND },
+  /** Row and column in the array. */
+  cell: { array: "opaque" },
   provenance: {},
 };
 
@@ -238,6 +240,8 @@ const BANK: Schema = {
   warningTape: { array: "opaque" },
   drawingNotes: { array: "opaque" },
   spacer: { array: "opaque" },
+  /** Array entry: rows, columns, pitches and helpers. */
+  array: { array: "opaque" },
   provenance: {},
 };
 
