@@ -82,7 +82,7 @@ export const HELP = {
   innerDiameter: "Inside diameter of the conduit. It decides how many cables fit.",
   outerDiameter: "Outside diameter of the conduit.",
   magneticSteel: "Tick this for steel that a magnet sticks to. Current in the cables then makes extra heat in the conduit wall.",
-  wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables.",
+  wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables. Left blank, a built-in PVC conduit uses 600 °C·cm/W (6.0 K·m/W) and steel uses its own value.",
   fill: "Share of the conduit's inside area that the cables take up. Over the limit the tool warns but still runs [N11].",
   jamRatio: "Conduit inside diameter divided by cable diameter, for three equal cables. In a certain range the three cables can wedge side by side in a bend while being pulled [N12].",
   conduitComment: "A note about this conduit. It is saved in the file and does not affect the results.",

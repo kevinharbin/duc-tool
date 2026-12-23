@@ -31,6 +31,7 @@ import type {
   SolveMode,
 } from "../engine/types.ts";
 import type { Issue } from "../engine/types.ts";
+import { PVC_WALL_LINE, pvcWallRho } from "../library/conduits.ts";
 import { fToC } from "../engine/units.ts";
 
 export const SCHEMA_VERSION = 1;
@@ -358,6 +359,9 @@ function parseConduit(
     assumptions.push(
       `Conduit ${id || path}: wallRho omitted on magnetic steel. 0.020 K·m/W (2.0 °C·cm/W) is used. ${STEEL_WALL_THERMAL_RESISTIVITY_SOURCE}.`,
     );
+  } else if (suppliedRho == null && !metallic && pvcWallRho(raw.typeId) != null) {
+    wallRho = pvcWallRho(raw.typeId);
+    if (!assumptions.includes(PVC_WALL_LINE)) assumptions.push(PVC_WALL_LINE);
   } else {
     wallRho = requiredQuantity(suppliedRho, `${path}.wallRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.wallRho`));
   }

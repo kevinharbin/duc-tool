@@ -3,9 +3,21 @@
  * Built-in conduit types. Dimensions are the ones signed off in Core spec
  * v1.0.1 section 3, which names the manufacturer sources. Read-only.
  *
- * There is no built-in wall thermal resistivity for PVC: the spec gives no
- * number, so it is entered. Steel uses the engine's cited default.
+ * A wall thermal resistivity left blank uses the built-in value of the
+ * material: PVC below, and steel the engine's cited default.
  */
+
+/**
+ * PVC conduit wall, 6.0 K·m/W = 600 °C·cm/W. One value for Sch 40 and Sch 80:
+ * it is a property of the material, and the wall thickness is counted apart.
+ */
+export const PVC_WALL_THERMAL_RESISTIVITY_KM_PER_W = 6;
+
+export const PVC_WALL_THERMAL_RESISTIVITY_SOURCE =
+  "IEC 60287-2-1, thermal resistivity of PVC duct, as listed by Cableizer (symbol ρd). Chosen by Kevin Harbin, 2026-12-23";
+
+/** Said once for a bank, however many conduits use the value. */
+export const PVC_WALL_LINE = `PVC conduits with no wall thermal resistivity entered use 6.0 K·m/W (600 °C·cm/W). ${PVC_WALL_THERMAL_RESISTIVITY_SOURCE}.`;
 
 export type ConduitMaterial = "sch40-pvc" | "sch80-pvc" | "rgs";
 
@@ -67,6 +79,18 @@ export const CONDUIT_TYPES: ConduitType[] = CONDUIT_MATERIALS.flatMap((material,
     }];
   }),
 );
+
+/** The wall value a conduit of this built-in PVC type has when none is entered, K·m/W. Null for every other conduit. */
+export function pvcWallRho(typeId: unknown): number | null {
+  const material = typeof typeId === "string" ? findConduitType(typeId)?.material : null;
+  return material === "sch40-pvc" || material === "sch80-pvc" ? PVC_WALL_THERMAL_RESISTIVITY_KM_PER_W : null;
+}
+
+/** The same as the text of an entry box in project units. */
+export function pvcWallText(typeId: unknown, units: "us" | "si"): string {
+  const value = pvcWallRho(typeId);
+  return value == null ? "" : String(units === "us" ? value * 100 : value);
+}
 
 export function findConduitType(id: string, types: readonly ConduitType[] = CONDUIT_TYPES): ConduitType | undefined {
   return types.find((type) => type.id === id);

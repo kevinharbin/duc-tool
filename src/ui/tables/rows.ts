@@ -5,6 +5,7 @@
  */
 
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
+import { pvcWallText } from "../../library/conduits.ts";
 import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 import { isRaw, type BankLayout, type Raw } from "../../schema/layout.ts";
@@ -130,7 +131,8 @@ function conduitRow(
       id,
       material: parts?.materialLabel ?? ENTERED_SIZE,
       size: parts ? `${parts.size} in` : enteredSize(conduit, place, input.units),
-      wallRho: shownIn(conduit.wallRho, input.units, "rho"),
+      // A blank one shows the built-in value that the run uses.
+      wallRho: shownIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
       comment: shown(conduit.comment),
       contents,
     },

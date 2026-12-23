@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { COMMENT_LIMIT } from "../commands/limits.ts";
-  import { CONDUIT_MATERIALS, findConduitType, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
+  import { CONDUIT_MATERIALS, findConduitType, pvcWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
@@ -163,7 +163,8 @@
   <div class="grid">
     <Field label="Id" tip="conduitId" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
     <Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
-      hint={selected.metallic === false ? "Needed for PVC. The library gives no value." : "Blank uses the steel default"} />
+      placeholder={pvcWallText(selected.typeId, units)}
+      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (IEC 60287-2-1)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />
   </div>
   <p class="note">{selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
   {#if drawn}
@@ -202,7 +203,7 @@
       </select>
     </label>
   {/if}
-  <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" disabled={locked} /></label>
+  <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" placeholder={material === "other" ? "" : pvcWallText(size, units)} disabled={locked} /></label>
   <label data-tip="conduitX"><span class="tip">x ({unit})</span> <input bind:value={x} inputmode="decimal" disabled={locked} /></label>
   <label data-tip="conduitY"><span class="tip">y ({unit})</span> <input bind:value={y} inputmode="decimal" disabled={locked} /></label>
 </div>

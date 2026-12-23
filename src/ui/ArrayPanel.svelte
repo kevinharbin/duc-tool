@@ -3,7 +3,7 @@
   /** Rows, columns and spacing. Each Apply is one command. */
   import Term from "./Term.svelte";
   import { gridOf, spacerFor, spacerPlacements, spacerSetup } from "../library/array-layout.ts";
-  import type { ConduitType } from "../library/conduits.ts";
+  import { pvcWallText, type ConduitType } from "../library/conduits.ts";
   import { M_PER_IN } from "../engine/units.ts";
   import { allSpacers } from "../library/project-library.ts";
   import { CUSTOM_SPACER } from "../library/spacers.ts";
@@ -160,7 +160,7 @@
             {#each types as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.materialLabel}</option>{/each}
           </select>
         </label>
-        <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={form.wallRho} inputmode="decimal" /></label>
+        <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={form.wallRho} inputmode="decimal" placeholder={pvcWallText(form.typeId, units)} /></label>
         <label data-tip="arraySpacer"><span class="tip">Spacer</span>
           <select bind:value={form.vendor}>
             {#each vendors as name (name)}<option value={name}>{name}</option>{/each}
