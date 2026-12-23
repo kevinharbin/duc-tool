@@ -23,6 +23,9 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { geometryIssues } from "../engine/geometry.ts";
 import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
+import { soilWarnings } from "../schema/soil.ts";
+import { bankSvg } from "../drawing/bank-svg.ts";
+import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
 import { applyWrites, authorOf } from "./edit.ts";
 import { EDITOR_COMMANDS, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
@@ -46,6 +49,10 @@ export interface CommandRequest extends EditorRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
+  /** drawing.export */
+  scope?: string;
+  format?: string;
+  layers?: string[];
   /** cable.pick */
   library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
@@ -79,6 +86,10 @@ export interface CommandResponse {
   result?: BankSolveReport;
   method?: string;
   verified?: boolean;
+  /** validate, calc.run: fill and jam ratio of each conduit. */
+  conduitChecks?: DuctCheck[];
+  /** drawing.export */
+  drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number };
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
@@ -220,8 +231,10 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const geometry = geometryIssues({ envelope: bank.envelope, conduits: bank.conduits.filter((conduit) => !conduit.directBuried) });
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
+    const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
+    geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank));
     if (geometry.errors.length > 0) {
-      return base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]);
+      return { ...base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]), conduitChecks };
     }
     if (command === "validate") {
       const result = solveBank(bank);
@@ -231,6 +244,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
         result,
         method: result.method,
         verified: result.verified,
+        conduitChecks,
       };
     }
     if (request.dryRun) {
@@ -250,15 +264,49 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       result,
       method: result.method,
       verified: result.verified,
+      conduitChecks,
     };
   }
+  if (command === "drawing.export") return exportDrawing(session, request);
   if (command === "results.get") {
     return base(session, command, false, [{ code: "NOT_IMPLEMENTED", message: "results.get needs a previous calc.run held by a host. Use calc.run; it returns the result." }]);
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
   }]);
+}
+
+/** One bank's cross-section. The heat map is not drawn in this build. */
+function exportDrawing(session: Session, request: CommandRequest): CommandResponse {
+  const command = request.command;
+  const refuse = (code: string, message: string) => base(session, command, false, [{ code, message }]);
+  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "This build exports one bank at a time.");
+  const format = request.format ?? "svg";
+  if (format === "png") return refuse("FORMAT", "PNG is made in the app window. Ask for svg here.");
+  if (format !== "svg") return refuse("FORMAT", `'${format}' is not in this build. Ask for svg.`);
+  const banks = rawBanks(session.document?.raw);
+  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  const layout = found ? bankLayout(session.document?.raw, found.id) : null;
+  const summary = summaries(session).find((item) => item.id === found?.id);
+  if (!layout || !summary) return refuse("BANK", "Bank not found.");
+  for (const layer of request.layers ?? []) {
+    if (layer !== "heat-map") return refuse("LAYER", `There is no layer '${layer}'.`);
+    return refuse("HEAT_MAP", summary.solveMode === "B" ? "A mode B bank has no heat map, so it cannot be exported." : "The heat map is not in this build.");
+  }
+  const drawn = bankSvg(layout, session.parsed?.project?.units === "si" ? "si" : "us", session.parsed?.project?.name ?? "");
+  if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
+  const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
+  return {
+    ...base(session, command, true, [], missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : []),
+    method: summary.method,
+    verified: summary.method === "neher-mcgrath",
+    drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...drawn },
+  };
+}
+
+function fileSafe(name: string): string {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "bank";
 }
 
 function writeCommand(session: Session, request: CommandRequest): CommandResponse {

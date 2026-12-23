@@ -36,6 +36,8 @@ export interface LayoutConduit {
   cables: LayoutCable[];
   /** Cable area over duct area, 0–1. Grounds and an uncarrying neutral are counted. */
   fill: number;
+  /** Circuits and grounds left out of the fill because they have no diameter yet. */
+  uncounted: number;
   /** Plain-language problems with the contents. */
   hints: string[];
 }
@@ -143,6 +145,7 @@ function conduitLayout(
   const cables: Omit<LayoutCable, "centre">[] = [];
   const circuitIds: string[] = [];
   let arrangement: Arrangement | null = null;
+  let uncounted = 0;
   for (const circuit of circuits) {
     if (!circuitConduits(circuit, conduits).includes(id)) continue;
     const circuitId = typeof circuit.id === "string" ? circuit.id : "";
@@ -154,10 +157,14 @@ function conduitLayout(
     }
     if (circuit.arrangement === "equilateral" || circuit.arrangement === "cradled" || circuit.arrangement === "flat") arrangement = circuit.arrangement;
     const diameterM = circuitCableDiameterM(circuit, units);
-    if (diameterM == null) hints.push(`Circuit ${circuitId} has no cable diameter yet, so its cables are not drawn.`);
-    else cables.push(...circuitCables(circuit, circuitId, id, diameterM, conduits, units));
+    if (diameterM == null) {
+      uncounted += 1;
+      hints.push(`Circuit ${circuitId} has no cable diameter yet, so its cables are not drawn.`);
+    } else cables.push(...circuitCables(circuit, circuitId, id, diameterM, conduits, units));
+    if (circuitConduits(circuit, conduits)[0] === id) uncounted += unsized(circuit.grounds, units);
     if (circuitConduits(circuit, conduits)[0] === id) cables.push(...groundCables(circuit.grounds, circuitId, units, hints));
   }
+  uncounted += unsized(conduit.grounds, units);
   cables.push(...groundCables(conduit.grounds, null, units, hints));
   for (const cable of new Map(cables.filter((item) => item.diameterM > place.innerDiameterM).map((item) => [item.circuitId ?? item.id, item])).values()) {
     hints.push(`Cable OD ${toIn(cable.diameterM)} in${cable.circuitId ? ` on circuit ${cable.circuitId}` : ""} is larger than the ${toIn(place.innerDiameterM)} in duct ID.`);
@@ -179,6 +186,7 @@ function conduitLayout(
       return { ...cable, centre: spot ? { xM: spot.x, yM: spot.y } : null };
     }),
     fill: cables.reduce((sum, cable) => sum + cable.diameterM ** 2, 0) / place.innerDiameterM ** 2,
+    uncounted,
     hints,
   };
 }
@@ -209,6 +217,10 @@ function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diame
     for (let i = 0; i < sets; i++) add("neutral", "N", readLength(neutral.outerDiameter, units) ?? diameterM);
   }
   return out;
+}
+
+function unsized(grounds: unknown, units: "us" | "si"): number {
+  return rawList(grounds).filter((ground) => readLength(ground.outerDiameter, units) == null).length;
 }
 
 function groundCables(value: unknown, circuitId: string | null, units: "us" | "si", hints: string[]): Omit<LayoutCable, "centre">[] {

@@ -4,7 +4,7 @@
   import { createSession, executeCommand, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
   import type { Issue, NormalizedBank } from "./engine/types.ts";
   import type { ProvenanceEntry } from "./schema/document.ts";
-  import { readRho, readTemperature, stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
+  import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import { written } from "./commands/editor.ts";
   import { geometryIssues } from "./engine/geometry.ts";
   import { findConduitType } from "./library/conduits.ts";
@@ -12,11 +12,13 @@
   import BankDrawing from "./ui/BankDrawing.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
-  import Field from "./ui/Field.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
+  import MethodPanel from "./ui/MethodPanel.svelte";
+  import SoilPanel from "./ui/SoilPanel.svelte";
+  import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
-  import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
+  import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
   import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
     formatResultNumber,
@@ -74,6 +76,7 @@
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
   let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
+  let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
   let locked = $derived(readOnly || running);
   let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
   let placingM = $derived.by(() => {
@@ -266,14 +269,27 @@
     }
   }
 
-  const setSoil = (key: string, kind: "rho" | "temperature") => (text: string) => {
-    if (!found) return null;
-    if (text !== "" && (kind === "rho" ? !((readRho(text, units) ?? 0) > 0) : readTemperature(text) == null)) {
-      return kind === "rho" ? "Enter a number above zero, or a value with a unit." : "Enter a temperature in °C.";
+  function applySize(check: DuctCheck) {
+    if (!layout || !check.suggestedSize) return;
+    status = edit({ command: "conduit.update", bankId: layout.id, id: check.conduitId, conduit: { typeId: check.suggestedSize.typeId } }) ?? "";
+  }
+
+  async function exportDrawing(format: "svg" | "png") {
+    if (!layout) return;
+    const done = executeCommand(session, { command: "drawing.export", bankId: layout.id, format: "svg" });
+    if (!done.drawing) {
+      status = done.errors.map((issue) => issue.message).join(" ");
+      return;
     }
-    const unit = kind === "rho" && Number.isFinite(Number(text)) ? (units === "us" ? " Ccm/W" : " K·m/W") : "";
-    return edit({ command: "document.set", path: `${found.path}.${key}`, value: text === "" ? undefined : `${text}${unit}` });
-  };
+    const { svg, fileName: svgName, widthIn, heightIn } = done.drawing;
+    const name = format === "svg" ? svgName : svgName.replace(/\.svg$/, ".png");
+    try {
+      host.download(name, format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, widthIn, heightIn));
+      status = [`Downloaded ${name}.`, ...done.warnings.map((issue) => issue.message)].join(" ");
+    } catch (err) {
+      status = `${name} was not made. ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
 
   function syncHistory() {
     undoSteps = session.undo.length;
@@ -449,6 +465,7 @@
           {units}
           selected={highlight.conduits}
           blocked={blockedIds}
+          warned={checks.filter((item) => item.messages.length > 0).map((item) => item.conduitId)}
           {placingM}
           {locked}
           onselect={chooseConduit}
@@ -458,6 +475,19 @@
         <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
+        {#each checks.filter((item) => item.messages.length > 0) as check (check.conduitId)}
+          <div class="duct-warning" role="status">
+            {#each check.messages as message (message)}<p>{message}</p>{/each}
+            {#if check.suggestedSize}
+              <p>{check.suggestedSize.label} clears both checks.{#if check.suggestedSize.touches.length} At the present spacing it would block the run: {check.suggestedSize.touches.join(" ")}{/if}
+                <button type="button" disabled={locked} onclick={() => applySize(check)}>Apply {check.suggestedSize.label} to {check.conduitId}</button></p>
+            {:else}<p>{check.suggestedSizeReason}</p>{/if}
+          </div>
+        {/each}
+        <p class="export">Export drawing (this bank):
+          <button type="button" onclick={() => exportDrawing("svg")}>SVG</button>
+          <button type="button" onclick={() => exportDrawing("png")}>PNG</button>
+        </p>
       {:else}
         <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
       {/if}
@@ -502,6 +532,7 @@
             <ConduitPanel
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
+              {checks}
               {layout}
               {units}
               {locked}
@@ -526,24 +557,17 @@
             <p>Add or open a bank first.</p>
           {/if}
         {:else if step === "soil"}
-          <h2>Soil / thermal</h2>
           {#if found}
-            <p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
-            {#each [
-              { key: "ambientEarthC", alias: "ambientC", label: "Ambient earth (°C)", kind: "temperature" },
-              { key: "earthRho", alias: "earthRhoKmPerW", label: "Earth ρ", kind: "rho" },
-              { key: "concreteRho", alias: "concreteRhoKmPerW", label: "Concrete ρ", kind: "rho" },
-            ] as const as item (item.key)}
-              {@const key = found.bank[item.key] == null && found.bank[item.alias] != null ? item.alias : item.key}
-              <Field label={item.label} value={shown(found.bank[key])} disabled={locked} oncommit={setSoil(key, item.kind)}
-                hint={view.unvalidatedPaths.some((path) => path.endsWith(`.${key}`)) ? "EXAMPLE DATA" : ""} />
-            {/each}
+            {#key found.id}
+              <SoilPanel bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {edit} />
+            {/key}
           {:else}
+            <h2>Soil / thermal</h2>
             <p>Add or open a bank first.</p>
           {/if}
         {:else if step === "run"}
           <h2>Run</h2>
-          <p>{view.methodLabel || "No bank open"}{view.solveMode ? `, solve mode ${view.solveMode}` : ""}</p>
+          {#if found}<MethodPanel bankId={found.id} bank={found.bank} {locked} {edit} />{:else}<p>No bank open</p>{/if}
           {#if selectedBankId && !locked}
             <button type="button" onclick={runBank}>Run</button>
           {:else}
@@ -665,7 +689,7 @@
       {/if}
       {#if !view.iec && run}
         {#each run.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</p>{/each}
-        {#each run.warnings.filter((issue) => !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
+        {#each run.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
           <p class="hint">{issue.message}</p>
         {/each}
       {:else if fileErrors.length > 0}
@@ -753,6 +777,17 @@
   }
   .bank-form button {
     margin-top: 0.5rem;
+  }
+  .duct-warning {
+    margin: 0.4rem 0;
+    padding: 0.5rem 0.75rem;
+    background: #fff4d6;
+    border: 2px solid #8a5a00;
+    border-radius: 0.35rem;
+    font-weight: 600;
+  }
+  .duct-warning p {
+    margin: 0.2rem 0;
   }
   .new-bank {
     display: grid;

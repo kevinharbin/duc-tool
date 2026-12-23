@@ -6,6 +6,7 @@
    * click. Each drop is one change.
    */
   import { concreteCover } from "../engine/geometry.ts";
+  import { centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import { defaultSnap, snapConduit } from "./snap.ts";
@@ -15,6 +16,8 @@
     units: "us" | "si";
     selected: string[];
     blocked: string[];
+    /** Conduits that fail the fill or jam check. */
+    warned: string[];
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
     locked: boolean;
@@ -22,9 +25,7 @@
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
   }
-  let { layout, units, selected, blocked, placingM, locked, onselect, onmove, onplace }: Props = $props();
-
-  const COLOURS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
+  let { layout, units, selected, blocked, warned, placingM, locked, onselect, onmove, onplace }: Props = $props();
 
   let svg = $state<SVGSVGElement | null>(null);
   let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
@@ -41,16 +42,8 @@
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
 
-  function lines(values: number[]): number[] {
-    const out: number[] = [];
-    for (const value of [...values].sort((a, b) => a - b)) {
-      if (out.length === 0 || value - out[out.length - 1]! > 0.0005 * M_PER_IN) out.push(value);
-    }
-    return out.map((value) => value * IN_PER_M);
-  }
-
   function show(inches: number): string {
-    return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
+    return showLength(inches, units);
   }
 
   function colour(circuitId: string | null): string {
@@ -161,10 +154,11 @@
       role="button"
       tabindex="0"
       data-conduit={conduit.id}
-      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}`}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}`}
       aria-pressed={selected.includes(conduit.id)}
       class="conduit"
       class:selected={selected.includes(conduit.id)}
+      class:warned={warned.includes(conduit.id)}
       class:blocked={blocked.includes(conduit.id)}
       onpointerdown={(event) => press(event, conduit.id)}
       onkeydown={(event) => key(event, conduit.id)}
@@ -176,7 +170,7 @@
           {@const x = cx + cable.centre.xM * IN_PER_M}
           {@const y = cy + cable.centre.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
-          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} fill={cable.kind === "ground" ? "#4d8b57" : cable.kind === "neutral" ? "#d8d2c6" : colour(cable.circuitId)} class="cable" />
+          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} fill={cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" />
           {#if cable.kind !== "multiconductor"}
             <text {x} y={y + cr * 0.35} font-size={cr} text-anchor="middle" class:light={cable.kind !== "neutral"}>{cable.label}</text>
           {/if}
@@ -220,6 +214,7 @@
   .bore { fill: #fff; stroke: #8a8175; vector-effect: non-scaling-stroke; }
   .cable { stroke: #1c1915; stroke-width: 0.75; vector-effect: non-scaling-stroke; }
   .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
+  .warned .wall { fill: #f2cf7a; stroke: #8a5a00; stroke-width: 3; }
   .blocked .wall { fill: #e9b3ab; stroke: #a11d1d; stroke-width: 3; }
   .dimension { stroke: #1c1915; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
