@@ -35,12 +35,14 @@
     locked: boolean;
     ctx: SheetContext;
     drawing: Selection | null;
+    /** Rows with an AI change nobody has reviewed. */
+    changed: string[];
     circuits: SheetContext["circuits"];
     dryRun: DryRun;
     commit: (commands: CommandRequest[], summary: string) => string | null;
     ondrawing: (selection: Selection | null) => void;
   }
-  let { kind, rows, units, locked, ctx, drawing, circuits, dryRun, commit, ondrawing }: Props = $props();
+  let { kind, rows, units, locked, ctx, drawing, changed, circuits, dryRun, commit, ondrawing }: Props = $props();
 
   let columns = $derived(columnsFor(kind, units));
   let view = $state<SheetViewState>({ sorting: [], columnFilters: [] });
@@ -360,7 +362,7 @@
                     onblur={finishEdit}
                   />
                 {:else}
-                  <span>{valueOf(row, column.id) || "—"}</span>
+                  <span>{valueOf(row, column.id) || "—"}</span>{#if column === columns[0] && changed.includes(row.id)}<span class="ai">AI change</span>{/if}
                 {/if}
                 {#if active && !locked}
                   <button type="button" class="fill" aria-label="Fill down" onpointerdown={(event) => beginFill(event, row.id)}></button>

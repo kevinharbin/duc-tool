@@ -23,12 +23,14 @@
     selectedId: string | null;
     /** The conduit fields a click on the drawing will place, or null. */
     placing: Raw | null;
+    /** Conduits with an AI change nobody has reviewed. */
+    changed: string[];
     origin: Origin;
     edit: Edit;
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
@@ -107,7 +109,7 @@
           {@const id = shown(conduit.id)}
           {@const place = layout.conduits.find((item) => item.index === i)}
           <tr class:selected={id === selectedId}>
-            <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button></td>
+            <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button>{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</td>
             <td>{typeLabel(conduit)}</td>
             <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked || fixed} oncommit={set(id, "x")} /></td>
             <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked || fixed} oncommit={set(id, "y")} /></td>

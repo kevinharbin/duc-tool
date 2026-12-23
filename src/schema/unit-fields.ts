@@ -45,17 +45,33 @@ function isBare(value: unknown): boolean {
 /** Every bare number in the banks, with the unit it is read in now written out. */
 export function writeOutUnits(root: Raw, units: UnitSystem): { path: string; value: string }[] {
   const out: { path: string; value: string }[] = [];
+  for (const { bank, path } of rawBanks(root)) walkBare(bank, units, (_holder, _key, value, at) => out.push({ path: `${path}.${at}`, value }));
+  return out;
+}
+
+/** A copy of a file with the unit written onto every bare number in its banks. */
+export function withUnits(root: unknown, units: UnitSystem): unknown {
+  const copy = structuredClone(root);
+  for (const { bank } of rawBanks(copy)) writeOutFields(bank, units);
+  return copy;
+}
+
+/** The same for a bank, conduit or circuit, or some of its fields, in place. */
+export function writeOutFields(holder: Raw, units: UnitSystem): void {
+  walkBare(holder, units, (item, key, value) => (item[key] = value));
+}
+
+function walkBare(root: Raw, units: UnitSystem, found: (holder: Raw, key: string, value: string, path: string) => void): void {
   const walk = (holder: Raw, path: string) => {
     for (const [key, value] of Object.entries(holder)) {
       const kind = Object.hasOwn(FIELDS, key) ? FIELDS[key] : undefined;
-      if (kind && isBare(value)) out.push({ path: `${path}.${key}`, value: `${String(value).trim()} ${BARE_UNIT[kind][units]}` });
+      if (kind && isBare(value)) found(holder, key, `${String(value).trim()} ${BARE_UNIT[kind][units]}`, `${path}${key}`);
       if (!HOLDERS.has(key)) continue;
-      if (Array.isArray(value)) value.forEach((item, i) => isRaw(item) && walk(item, `${path}.${key}[${i}]`));
-      else if (isRaw(value)) walk(value, `${path}.${key}`);
+      if (Array.isArray(value)) value.forEach((item, i) => isRaw(item) && walk(item, `${path}${key}[${i}].`));
+      else if (isRaw(value)) walk(value, `${path}${key}.`);
     }
   };
-  for (const { bank, path } of rawBanks(root)) walk(bank, path);
-  return out;
+  walk(root, "");
 }
 
 const SYSTEM: Record<string, UnitSystem> = {

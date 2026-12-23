@@ -16,6 +16,8 @@
     units: "us" | "si";
     locked: boolean;
     drawing: Selection | null;
+    /** What an AI client changed and nobody has reviewed. */
+    changed: { conduits: string[]; circuits: string[] };
     unvalidatedPaths: string[];
     /** The project's own cable rows. */
     ownCables: OwnCable[];
@@ -23,7 +25,7 @@
     commit: (commands: CommandRequest[], summary: string) => string | null;
     ondrawing: (selection: Selection | null) => void;
   }
-  let { bankId, conduits, circuits, layout, units, locked, drawing, unvalidatedPaths, ownCables, dryRun, commit, ondrawing }: Props = $props();
+  let { bankId, conduits, circuits, layout, units, locked, drawing, changed, unvalidatedPaths, ownCables, dryRun, commit, ondrawing }: Props = $props();
 
   let kind = $state<TableKind>("positions");
   let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCableIds: ownCables.map((item) => item.row.id) });
@@ -38,7 +40,7 @@
     {/each}
   </div>
   {#key `${bankId}|${kind}`}
-    <SpreadsheetTable {kind} {rows} {units} {locked} {ctx} {drawing} {circuits} {dryRun} {commit} {ondrawing} />
+    <SpreadsheetTable {kind} {rows} {units} {locked} {ctx} {drawing} changed={kind === "circuits" || kind === "cables" ? changed.circuits : changed.conduits} {circuits} {dryRun} {commit} {ondrawing} />
   {/key}
 </section>
 

@@ -35,7 +35,8 @@ import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-c
 import { overrideOf, valuesFor } from "../standards/values.ts";
 import { dataSnapshot, libraryChanges, type LibraryChange } from "./data-snapshot.ts";
 import { cachedIn, cacheResult, checkSaved, inputHash, resultsCache, type CachedResult } from "./results-cache.ts";
-import { applyWrites, authorOf } from "./edit.ts";
+import { applyReviewCommand, applyWrites, authorOf, isReviewCommand } from "./edit.ts";
+import { REVIEW_COMMANDS, reviewList, type ReviewEntry } from "./review.ts";
 import { EDITOR_COMMANDS, editorLibrary, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
 import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
@@ -59,6 +60,9 @@ export interface CommandRequest extends EditorRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
+  /** review.accept, review.revert, review.done: place of the revision in the log, and of the change in it. */
+  entry?: number;
+  change?: number;
   /** drawing.export */
   scope?: string;
   format?: string;
@@ -126,6 +130,8 @@ export interface CommandResponse {
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
   libraryRefs?: LibraryRef[];
+  /** review.list: AI revisions that no person has reviewed. */
+  review?: ReviewEntry[];
   /** library.changes: built-in rows that are not what this file was made with. */
   libraryChanges?: LibraryChange[];
   /** results.check with dryRun: ids of the banks whose saved results are still to be solved again. */
@@ -241,7 +247,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       libraryRefs: session.document.libraryRefs,
     };
   }
-  if (command === "document.set" || command === "batch" || isEditorCommand(command)) {
+  if (command === "document.set" || command === "batch" || isEditorCommand(command) || isReviewCommand(command)) {
     return writeCommand(session, request);
   }
   if (command === "undo" || command === "redo") {
@@ -333,6 +339,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank, solveOptions(request)) : undefined;
     return packCalcRun(session, result, geometry.warnings, conduitChecks, reinforcedResult, bank.id);
   }
+  if (command === "review.list") return { ...base(session, command, true), review: reviewList(session.document?.raw) };
   if (command === "library.changes") {
     return { ...base(session, command, true), libraryChanges: libraryChanges(session.document?.raw, editorLibrary()) };
   }
@@ -343,7 +350,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.check, library.changes, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.check, library.changes, drawing.export.`,
   }]);
 }
 
@@ -484,12 +491,8 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     : undefined;
   const removed = target ? { removed: { conduits: target.conduitCount, circuits: target.circuitCount } } : {};
   const commands = command === "batch" ? request.commands ?? [] : [request];
-  const outcome = applyWrites(session.document, commands, {
-    author: authorOf(request),
-    summary: request.summary,
-    nextRevisionId: String(session.revisionId + 1),
-    at: session.now(),
-  });
+  const meta = { author: authorOf(request), summary: request.summary, nextRevisionId: String(session.revisionId + 1), at: session.now() };
+  const outcome = isReviewCommand(command) ? applyReviewCommand(session.document, request, meta) : applyWrites(session.document, commands, meta);
   if (!outcome.ok) {
     return base(session, command, false, [{ code: outcome.code, message: outcome.message, path: outcome.path }]);
   }
