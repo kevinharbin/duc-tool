@@ -388,7 +388,7 @@ export default function App() {
             ["L3", "LV: RHH/RHW-2/USE-2", "1/C, XLPE, 90 °C, direct-burial rated", "Cu and Al, 14 AWG–1000 kcmil", "Vendor (Cu); Generic (Al)", "UL 44, UL 854; ICEA S-95-658", "Southwire RHH/RHW-2/USE-2 Copper (SPEC 10010)"],
             ["L4", "LV: TC-ER multiconductor", "3/C and 4/C XHHW-2 with ground, PVC jacket", "Cu and Al, 14 AWG–1000 kcmil", "Vendor (Cu); Generic (Al)", "UL 1277; ICEA S-95-658", "Southwire CU 600/1000 V XLPE PVC jacket XHHW-2, CT rated"],
             ["L5", "LV: MC feeder", "3/C and 4/C, aluminum armor, with or without PVC jacket", "Cu and Al, 14 AWG–1000 kcmil", "Vendor where dimensions are published; Generic otherwise", "UL 1569; ICEA S-95-658", "Prysmian Feeder MC"],
-            ["L6", "LV: VFD cable, TC-ER, symmetrical grounds", "XLPE conductors, three symmetrical grounds, shield, jacket", "Cu and Al, per data sheet", "Vendor (Cu); Generic (Al)", "UL 1277; ICEA S-95-658", "Southwire Machine Flex TCU VFD (SPEC 45442); Prysmian CVTC VFD (SPEC 4580); Prysmian AIRGUARD VFD (SPEC 10400)"],
+            ["L6", "LV: VFD cable, TC-ER, symmetrical grounds", "XLPE conductors, three symmetrical grounds, shield, jacket", "Cu and Al, per data sheet", "Vendor (Cu); Generic (Al)", "UL 1277; ICEA S-95-658", "Southwire Machine Flex TCU VFD (SPEC 45442); Prysmian CVTC VFD (SPEC 4580); Prysmian AIRGUARD VFD (SPEC 10400); Prysmian AIRGUARD EX VFD (SPEC 10000) for 250 kcmil and larger"],
             ["M1", "MV-105 EPR, 1/C, tape shield", "5/8, 15, 25 kV; 100% and 133%; 5 mil Cu tape; PVC or CPE jacket", "Cu and Al, smallest practical ICEA size to 1000 kcmil", "Vendor (15 kV 133% Cu and Al); Generic (other ratings)", "ICEA S-93-639; UL 1072", "Prysmian Uniblend (SPEC 6355, 6360); Southwire SPEC 46304 and SIMpull PVC MV-105"],
             ["M2", "MV-105 EPR, 3/C, tape shield", "5/8, 15, 25 kV; 100% and 133%; grounds; PVC or CPE jacket", "Cu and Al, smallest practical ICEA size to 1000 kcmil", "Vendor (15 kV 133% Cu); Generic (others)", "ICEA S-93-639; UL 1072", "Southwire SPEC 46402; Prysmian 3/C EPR MV-105"],
             ["M5", "MV-105 EPR, 1/C, concentric neutral", "5/8, 15, 25 kV; 100% and 133%; Cu concentric neutral; PVC jacket", "Cu and Al, smallest practical ICEA size to 1000 kcmil", "Vendor (15 kV 133% Cu); Generic (others)", "ICEA S-94-649; UL 1072", "Southwire 15 kV NL-EPR 133% concentric neutral SIMpull PVC MV-105"],
@@ -421,6 +421,7 @@ export default function App() {
             { title: "Prysmian Industrial and Construction line card", site: "na.prysmian.com", href: "https://na.prysmian.com/sites/na.prysmian.com/files/2025-04/Prysmian%20%26%20Encore_Industrial%20%26%20Construction%20Line%20Card.pdf" },
             { title: "Prysmian CVTC VFD TC-ER (SPEC 4580)", site: "na.prysmian.com", href: "https://na.prysmian.com/product-center/electrification/cvtc-vfd-cable-spec-4580" },
             { title: "Prysmian AIRGUARD VFD (SPEC 10400)", site: "na.prysmian.com", href: "https://na.prysmian.com/sites/na.prysmian.com/files/media/products/AIRGUARD%C2%AE%20VFD%20SPEC%2010400.pdf" },
+            { title: "Prysmian AIRGUARD EX VFD (SPEC 10000)", site: "na.prysmian.com", href: "https://na.prysmian.com/sites/na.prysmian.com/files/media/products/AIRGUARD%C2%AE%20EX%20VFD%20SPEC%2010000.pdf" },
           ]}
         />
       </Section>
