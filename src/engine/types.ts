@@ -45,6 +45,8 @@ export interface NormalizedConductor {
   kind: ConductorKind;
   /** Phase sequence label: A, B, C, or N. Null for an unlabelled ground. */
   phase: string | null;
+  /** Parallel set of a split circuit. Spacing is then taken within the set. */
+  set?: number;
   material: Metal;
   /** Null when rdc20OhmPerM is supplied directly. */
   sizeKcmil: number | null;

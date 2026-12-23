@@ -3,12 +3,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "svelte/compiler";
-import { ABOUT, HELP, REQUIRED_TERMS } from "../src/library/help.ts";
+import * as help from "../src/library/help.ts";
+import { ABOUT, CABLE_VALUE_HELP, COLUMN_HELP, HELP, REQUIRED_TERMS, TABLE_HELP } from "../src/library/help.ts";
+import { CABLE_VALUES } from "../src/library/cable-values.ts";
+import { VENDOR_COLUMNS } from "../src/library/vendor-csv.ts";
+import { columnsFor, TABLE_KINDS } from "../src/ui/tables/rows.ts";
 
 const files = ["src/App.svelte", ...readdirSync("src/ui").filter((name) => name.endsWith(".svelte")).map((name) => `src/ui/${name}`)];
 const INPUTS = new Set(["input", "select", "textarea", "Field", "CommentBox"]);
 /** Hidden behind a button, so nobody can point at them. */
-const HIDDEN = ['class="file-input"'];
+const HIDDEN = ['type="file"'];
+const lists = help as unknown as Record<string, Record<string, string | Record<string, string>>>;
 
 interface Node { type?: string; name?: string; start: number; end: number; attributes?: Node[]; value?: unknown; [key: string]: unknown }
 
@@ -23,6 +28,8 @@ function check(source: string) {
   };
   /** Keys a tooltip attribute can name, or an empty list when that cannot be told. */
   const keysOf = (tip: string): string[] => {
+    const named = /\b(\w+_HELP)\[/.exec(tip)?.[1];
+    if (named && lists[named]) return Object.values(lists[named]).flatMap((item) => (typeof item === "string" ? [item] : Object.values(item)));
     const direct = literals(tip);
     if (direct.length > 0) return direct;
     if (/^tip=\{item\.tip\}$/.test(tip)) return [...source.matchAll(/\btip: "(\w+)"/g)].map((match) => match[1]!);
@@ -60,7 +67,13 @@ describe("tooltips", () => {
     // Guards against the search finding nothing.
     expect(count("CircuitPanel.svelte")).toBeGreaterThanOrEqual(18);
     expect(count("ConduitPanel.svelte")).toBeGreaterThanOrEqual(13);
-    expect(count("App.svelte")).toBe(5);
+    expect(count("App.svelte")).toBe(6);
+  });
+
+  it("exist for every column and cable value that is listed in code", () => {
+    for (const { id } of TABLE_KINDS) for (const column of columnsFor(id, "us")) expect(TABLE_HELP[id]?.[column.id], `${id} ${column.id}`).toBeDefined();
+    for (const column of VENDOR_COLUMNS.slice(1)) expect(COLUMN_HELP[column.name], column.name).toBeDefined();
+    for (const item of CABLE_VALUES) expect(CABLE_VALUE_HELP[item.key], item.key).toBeDefined();
   });
 
   it("are missed when an input has none or names an unknown entry", () => {
@@ -76,7 +89,7 @@ describe("tooltips", () => {
     // Every other entry is shown somewhere.
     const used = new Set(found.flatMap((item) => item.used));
     const unused = Object.keys(HELP).filter((key) => !used.has(key));
-    expect(unused).toEqual(["spacerColumn", "saddleDrop", "reducerSeat", "splitCircuit"].filter((key) => !used.has(key)));
+    expect(unused).toEqual([]);
   });
 });
 

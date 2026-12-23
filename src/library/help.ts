@@ -15,12 +15,69 @@ export const HELP = {
   method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard; it gives no numbers in this version.",
   solveMode: "What the run looks for. A raises every circuit by the same share until one reaches its limit. B finds each circuit's own limit. C keeps the entered loads and finds temperatures. D follows each circuit's own load setting.",
 
+  // Project
+  projectName: "The name of the project. It is printed on exported drawings and used in file names.",
+  projectNumber: "Your own job or project number.",
+  engineer: "The engineer responsible for this project.",
+  codeEdition: "The electrical code edition the project is designed to. It is a record only: the checks here follow the 2026 edition.",
+  units: "How plain numbers are read and shown. Switching writes the old unit onto the values already entered, so no result changes.",
+
+  // Array layout
+  arrayRows: "How many conduits stand one above the other.",
+  arrayColumns: "How many conduits lie side by side.",
+  arrayConduit: "The conduit put in each new position. Conduits that are already there keep their own type.",
+  arraySpacer: "A maker's duct spacer, which then sets every spacing, or spacings you enter yourself.",
+  pitchH: "Distance between the centres of neighbouring conduits in the same row.",
+  pitchV: "Distance between the centres of one row and the next. Leave it blank to use the horizontal distance.",
+  rowCounts: "Number of conduits in each row from the top, for rows that are not all the same, such as 1, 2 for a triangle.",
+  stagger: "Shifts every second row sideways by half a space, so its conduits sit between the ones above.",
+  separation: "Clear distance the spacer keeps between two neighbouring conduits of its own size.",
+  blankPositions: "Places in the array with no conduit. Give row and column, counted from the top left.",
+  fitConcrete: "Sets the width and height of the concrete from the array and its cover.",
+
+  // Drawing
+  hideRebar: "Leaves the reinforcing bars out of the picture. Results do not change.",
+  bareGroundX: "Distance from the left face of the concrete to the bare ground wire.",
+  bareGroundY: "Distance from the top face of the concrete down to the bare ground wire.",
+  bareGroundSize: "Size of the bare ground wire in the concrete. It is drawn only and adds no heat.",
+  warningTape: "Draws the warning tape above the bank. It does not affect the results.",
+  tapeDepth: "Distance from finished grade down to the warning tape.",
+  drawingNotes: "Text printed with the drawing. It does not affect the results.",
+
+  // Reinforced road crossing
+  reinforced: "A second version of this bank with a cage of steel bars, for road crossings. It has a larger concrete envelope, so it is solved separately. The bars themselves never enter the calculation.",
+  barSize: "Reinforcing bar size. A larger number is a thicker bar.",
+  barClear: "Gap between the outside of the outer conduits and the nearest bar.",
+  barCover: "Concrete between the outside of the bars and the face of the bank.",
+  barSpacing: "Largest distance between the centres of neighbouring bars. The tool may place them closer to come out even.",
+  reinforcedTopDepth: "Distance from finished grade down to the top of the reinforced concrete.",
+  minClear: "The tool warns when the gap between a conduit and a bar is smaller than this.",
+  minCover: "The tool warns when a bar has less concrete over it than this.",
+  minTopDepth: "The tool warns when the reinforced concrete is shallower than this.",
+  extent: "How far along the route the reinforcement goes. It is a note on the drawing.",
+
+  // Libraries
+  wallThickness: "Thickness of the conduit wall. The inside diameter is the outside diameter less two walls.",
+  metallicType: "Tick this when the conduit is made of metal. A circuit cannot be split across metal conduit [N29].",
+  valueSource: "The document this row comes from. A row with no source is marked EXAMPLE DATA.",
+  spacerVendor: "Maker of the duct spacer.",
+  spacerPart: "The maker's part number.",
+  trenchToCentre: "Height of the bottom conduit's centre above the trench bottom when it rests on this spacer.",
+  replaceRows: "When a row in the file has the same type_id as one in the project, the new one takes its place. Without this, such a row is refused.",
+  pasteRows: "Copy rows in a spreadsheet and paste them here. The columns are the ones in the template.",
+  newCableRow: "A unique name for the cable you are about to enter.",
+  draftCables: "Also lists cables you entered that no second person has checked and approved yet.",
+
+  // Running
+  iterationCap: "The most rounds of calculation a run may take. A run that reaches it has not settled, so its numbers are not final.",
+  timeCap: "The longest a run may take. A run that reaches it stops without final numbers.",
+
   // Conduits
   conduitId: "A short name for the conduit, such as D1. Circuits refer to it, and it appears on the drawing.",
   conduitX: "Distance from the left face of the concrete to the conduit centre.",
   conduitY: "Distance from the top face of the concrete down to the conduit centre.",
   conduitType: "What the conduit is made of. Steel conduit adds heat of its own when current flows in the cables inside it.",
-  tradeSize: "The nominal size the conduit is sold by. Its real diameters come from the built-in table.",
+  tradeSize: "The nominal size the conduit is sold by. Its real diameters come from the conduit library.",
   innerDiameter: "Inside diameter of the conduit. It decides how many cables fit.",
   outerDiameter: "Outside diameter of the conduit.",
   magneticSteel: "Tick this for steel that a magnet sticks to. Current in the cables then makes extra heat in the conduit wall.",
@@ -56,6 +113,19 @@ export const HELP = {
   moveCircuit: "Moves the whole circuit, with its neutral and grounds, to another conduit.",
   splitCircuit: "A circuit whose phases run in separate conduits. This is only allowed in nonmetallic conduit; it is refused in metallic conduit [N29]. Wider spacing raises the shield circulating loss when shields are bonded at both ends.",
 
+  splitPlace: "The conduit this one cable lies in.",
+  tableContents: "The circuits and cables in this conduit.",
+  tableThermal: "Shows EXAMPLE DATA when a thermal value used here has no cited source.",
+
+  // Values of one cable
+  conductorResistance: "Resistance of the conductor to direct current at 20 °C. A higher value means more heat for the same current.",
+  conductorDiameter: "Diameter of the bare conductor.",
+  insulationDiameter: "Diameter over the insulation, without any shield or jacket.",
+  insulationThickness: "Thickness of the insulation. Thicker insulation holds more heat in.",
+  jacketThickness: "Thickness of the cable's outer covering.",
+  normalLimit: "The highest conductor temperature allowed all the time.",
+  emergencyLimit: "The highest conductor temperature allowed in short emergencies.",
+
   // Cables
   family: "The kind of cable, such as low-voltage single conductor or medium-voltage shielded.",
   voltageLevel: "Voltage class and thickness class of the insulation.",
@@ -69,12 +139,37 @@ export const HELP = {
   jacket: "Material of the cable's outer covering.",
   overallOd: "Outside diameter of the finished cable.",
   catalogNumber: "The maker's order number.",
-  libraryId: "The name of this row in the built-in cable library.",
+  libraryId: "The name of this row in the cable library.",
   insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it.",
   jacketRho: "Thermal resistivity of the jacket. Leave it blank to use the insulation value.",
   shieldResistance: "Resistance of the metal shield to direct current. It decides how much current circulates when both ends are bonded.",
   phaseSpacing: "Distance between the centres of neighbouring phase cables. It is only used for the resistance shown in this picker.",
   racOverride: "Rac is the resistance of the conductor to alternating current, which is a little higher than to direct current. A value entered here replaces the computed one in this picker.",
+
+  // Cables entered in the project
+  rowStatus: "Draft while it is being entered, approved once a second person has checked it, retired when it should no longer be used.",
+  catalogTitle: "Title of the data sheet or catalog the values were copied from.",
+  catalogPage: "Page of the data sheet with these values.",
+  catalogDate: "Issue or revision date of the data sheet.",
+  sourceUrl: "Web address of the data sheet. The tool only stores it and never opens it.",
+  enteredBy: "Initials of the person who typed the values in.",
+  checkedBy: "Initials of a second person who compared the values with the data sheet.",
+  entryDate: "The day the values were entered.",
+  voltageRating: "Rated voltage of the cable in kilovolts.",
+  insulationLevel: "How thick the insulation is for its voltage class. A higher level is for systems that take longer to clear a ground fault.",
+  conductorArea: "Conductor cross-section in kcmil. It must match the size.",
+  skinFactor: "Adjusts how much alternating current crowds toward the conductor surface. Blank means 1.",
+  proximityFactor: "Adjusts how much nearby cables disturb the current in this one. Blank means 1.",
+  insulationMaterial: "What the insulation is made of.",
+  keptOnly: "Kept with the row for reference. The calculation does not use it.",
+  shieldType: "How the metal shield around the insulation is built.",
+  shieldThickness: "Thickness of the shield tape, or the wire diameter for a wire shield.",
+  shieldDiameter: "Diameter measured to the middle of the shield metal.",
+  armorType: "Metal armor over the cable, if it has any.",
+  armorThickness: "Thickness of the metal armor.",
+  shortCircuitLimit: "The highest conductor temperature allowed during a short circuit.",
+  emergencySource: "Where the emergency temperature limit came from.",
+  rowNotes: "Anything a reviewer should know about this cable.",
 
   // Soil
   earthRho: "ρ (rho) is thermal resistivity: how strongly a material resists heat. Dry soil has a high value and lowers the ampacity. Use a field or laboratory test where there is one.",
@@ -93,6 +188,44 @@ export const HELP = {
 } as const satisfies Record<string, string>;
 
 export type HelpKey = keyof typeof HELP;
+
+/** Values in a circuit's cable, by field. */
+export const CABLE_VALUE_HELP: Record<string, HelpKey> = {
+  rdc20: "conductorResistance", conductorDiameter: "conductorDiameter", insulationOuterDiameter: "insulationDiameter", insulationThickness: "insulationThickness",
+  jacketThickness: "jacketThickness", jacketOuterDiameter: "overallOd", tempNormalC: "normalLimit", tempEmergC: "emergencyLimit",
+};
+
+/** Fields of a project conduit type or spacer. */
+export const LIBRARY_HELP = {
+  materialLabel: "conduitType", tradeSize: "tradeSize", odIn: "outerDiameter", wallIn: "wallThickness", source: "valueSource",
+  vendor: "spacerVendor", partBase: "spacerPart", separationIn: "separation", baseToCentreIn: "trenchToCentre",
+} as const satisfies Record<string, HelpKey>;
+
+/** Columns of the tables under the drawing. */
+export const TABLE_HELP: Record<string, Record<string, HelpKey>> = {
+  positions: { id: "conduitId", x: "conduitX", y: "conduitY", contents: "tableContents" },
+  conduits: { id: "conduitId", material: "conduitType", size: "tradeSize", wallRho: "wallRho", comment: "conduitComment", contents: "tableContents" },
+  circuits: {
+    id: "circuitId", conduit: "moveCircuit", sets: "sets", role: "circuitLoad", currentA: "current", temperatureC: "conductorTemperature",
+    loadFactor: "loadFactor", lossFactor: "lossFactor", bonding: "bonding", comment: "circuitComment",
+  },
+  cables: {
+    id: "circuitId", libraryId: "libraryId", family: "family", voltageLevel: "voltageLevel", cableMaterial: "material", configuration: "configuration",
+    cableSize: "size", insulationRho: "insulationRho", jacketRho: "jacketRho", shieldRdc20: "shieldResistance", example: "tableThermal",
+  },
+};
+
+/** Columns of the project cable table, by CSV name. */
+export const COLUMN_HELP: Record<string, HelpKey> = {
+  status: "rowStatus", vendor: "vendor", product: "productLine", catalog_number: "catalogNumber", catalog_title: "catalogTitle", catalog_page: "catalogPage",
+  catalog_rev_date: "catalogDate", source_url: "sourceUrl", entered_by: "enteredBy", checked_by: "checkedBy", entry_date: "entryDate",
+  voltage_kV: "voltageRating", insulation_level_pct: "insulationLevel", cores: "configuration", cond_material: "material", cond_size: "size", cond_area_kcmil: "conductorArea",
+  stranding: "stranding", ks: "skinFactor", kp: "proximityFactor", cond_od_in: "conductorDiameter", rdc_20C_ohm_kft: "conductorResistance",
+  ins_material: "insulationMaterial", ins_thk_in: "insulationThickness", ins_rho: "insulationRho", ins_sic: "keptOnly", ins_df: "keptOnly",
+  shield_type: "shieldType", shield_thk_in: "shieldThickness", shield_mean_dia_in: "shieldDiameter", shield_rdc_ohm_kft: "shieldResistance",
+  armor_type: "armorType", armor_thk_in: "armorThickness", jacket_material: "jacket", jacket_thk_in: "jacketThickness", jacket_rho: "jacketRho", overall_od_in: "overallOd",
+  temp_normal_C: "normalLimit", temp_emerg_C: "emergencyLimit", temp_sc_C: "shortCircuitLimit", temp_emerg_source: "emergencySource", notes: "rowNotes",
+};
 
 /** Terms the core spec names, section 9. */
 export const REQUIRED_TERMS: HelpKey[] = [

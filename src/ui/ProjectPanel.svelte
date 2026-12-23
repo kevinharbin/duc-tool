@@ -1,0 +1,44 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  /** Project header fields and the unit system. */
+  import type { ProjectHeader } from "../schema/parse.ts";
+  import Field from "./Field.svelte";
+  import type { Edit } from "./edit-types.ts";
+
+  interface Props {
+    project: ProjectHeader;
+    locked: boolean;
+    edit: Edit;
+  }
+  let { project, locked, edit }: Props = $props();
+
+  const EDITIONS = ["NFPA 70-2026"];
+  let problem = $state("");
+  const set = (key: string) => (text: string) => edit({ command: "project.update", project: { [key]: text } });
+  const choose = (event: Event, key: string) => (problem = set(key)((event.currentTarget as HTMLSelectElement).value) ?? "");
+</script>
+
+<h2>Project</h2>
+<div class="fields">
+  <Field tip="projectName" label="Name" numeric={false} value={project.name} disabled={locked} oncommit={set("name")} />
+  <Field tip="projectNumber" label="Number" numeric={false} value={project.number} disabled={locked} oncommit={set("number")} />
+  <Field tip="engineer" label="Engineer" numeric={false} value={project.engineer} disabled={locked} oncommit={set("engineer")} />
+  <label data-tip="codeEdition"><span class="tip">Code edition</span>
+    <select value={project.codeEdition} disabled={locked} onchange={(event) => choose(event, "codeEdition")}>
+      {#each [...new Set([...EDITIONS, project.codeEdition])] as edition (edition)}<option value={edition}>{edition}</option>{/each}
+    </select>
+  </label>
+  <label data-tip="units"><span class="tip">Units</span>
+    <select value={project.units} disabled={locked} onchange={(event) => choose(event, "units")}>
+      <option value="us">US (in, ft, °C·cm/W)</option>
+      <option value="si">SI (mm, m, K·m/W)</option>
+    </select>
+  </label>
+</div>
+<p class="note">A bare number is read in these units. A unit can always be typed, such as 36 in or 914 mm. Switching units is one Undo step and does not change any result.</p>
+{#if !EDITIONS.includes(project.codeEdition)}<p class="hint" role="status">This tool's [N#] references are for NFPA 70-2026.</p>{/if}
+{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+
+<style>
+  .fields { display: grid; gap: 0.6rem; }
+</style>

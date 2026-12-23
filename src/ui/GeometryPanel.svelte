@@ -5,7 +5,8 @@
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
-  import { shown, type Edit } from "./edit-types.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
+  import type { Edit, Origin } from "./edit-types.ts";
   import { formatLength } from "./model.ts";
 
   interface Props {
@@ -14,9 +15,10 @@
     layout: BankLayout;
     units: "us" | "si";
     locked: boolean;
+    origin: Origin;
     edit: Edit;
   }
-  let { bankId, envelope, layout, units, locked, edit }: Props = $props();
+  let { bankId, envelope, layout, units, locked, origin, edit }: Props = $props();
 
   let unit = $derived(units === "us" ? "in" : "mm");
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits: layout.conduits }));
@@ -29,9 +31,9 @@
 <h2>Geometry</h2>
 <p class="note">A bare number is read in {unit}. A unit can be typed, such as 36 in or 914 mm.</p>
 <div class="grid">
-  <Field label="Width" tip="envelopeWidth" value={shown(envelope?.width)} disabled={locked} oncommit={set("width")} />
-  <Field label="Height" tip="envelopeHeight" value={shown(envelope?.height)} disabled={locked} oncommit={set("height")} />
-  <Field label="Top depth" tip="topDepth" value={shown(envelope?.topDepth)} disabled={locked} oncommit={set("topDepth")} hint="Grade to top of concrete" />
+  <Field label="Width" tip="envelopeWidth" value={shownIn(envelope?.width, units, "section")} origin={origin("envelope.width")} disabled={locked} oncommit={set("width")} />
+  <Field label="Height" tip="envelopeHeight" value={shownIn(envelope?.height, units, "section")} origin={origin("envelope.height")} disabled={locked} oncommit={set("height")} />
+  <Field label="Top depth" tip="topDepth" value={shownIn(envelope?.topDepth, units, "section")} origin={origin("envelope.topDepth")} disabled={locked} oncommit={set("topDepth")} hint="Grade to top of concrete" />
 </div>
 <button type="button" disabled={locked || layout.conduits.length === 0} onclick={() => (fitProblem = edit({ command: "geometry.fitCover", bankId }) ?? "")}>
   Set dimensions based on standard cover

@@ -6,6 +6,7 @@
  * do not change the document. Undo history stays in the session.
  */
 
+import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "../engine/limits.ts";
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { PickerState } from "../library/picker.ts";
 import type { RacComputation } from "../library/rac.ts";
@@ -21,15 +22,25 @@ import {
   type RevisionEntry,
 } from "../schema/document.ts";
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
-import { geometryIssues } from "../engine/geometry.ts";
-import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
+import { bankChecks } from "../engine/bank-checks.ts";
+import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
+import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { allSpacers } from "../library/project-library.ts";
+import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
+import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
+import { checkVendorRow, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
-import { applyWrites, authorOf } from "./edit.ts";
-import { EDITOR_COMMANDS, isEditorCommand, type EditorRequest } from "./editor.ts";
+import { overrideOf, valuesFor } from "../standards/values.ts";
+import { dataSnapshot, libraryChanges, type LibraryChange } from "./data-snapshot.ts";
+import { cachedIn, cacheResult, checkSaved, inputHash, resultsCache, type CachedResult } from "./results-cache.ts";
+import { applyReviewCommand, applyWrites, authorOf, isReviewCommand } from "./edit.ts";
+import { REVIEW_COMMANDS, reviewList, type ReviewEntry } from "./review.ts";
+import { EDITOR_COMMANDS, editorLibrary, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
 import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
+import { overCapIssue, rawBankSize } from "./size.ts";
 
 export const COMMAND_INTERFACE_VERSION = 1;
 
@@ -49,10 +60,22 @@ export interface CommandRequest extends EditorRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
+  /** review.accept, review.revert, review.done: place of the revision in the log, and of the change in it. */
+  entry?: number;
+  change?: number;
   /** drawing.export */
   scope?: string;
   format?: string;
   layers?: string[];
+  /** cable.export: a header and column notes, with no rows. */
+  template?: boolean;
+  /** cable.pick: also offer project rows that are still drafts. */
+  drafts?: boolean;
+  /** spacer.list: any of these narrows the list. */
+  spacer?: { vendor?: string; tradeSize?: string; separationIn?: number };
+  /** calc.run */
+  maxIterations?: number;
+  timeCapMs?: number;
   /** cable.pick */
   library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
@@ -80,20 +103,39 @@ export interface CommandResponse {
   banks?: BankSummary[];
   /** bank.delete: what went with the bank. */
   removed?: { conduits: number; circuits: number };
-  /** True when the file was written by a newer version. It can be read, not changed or run. */
+  /** True when the file was written by a newer version, or a bank is over the hard cap. It can be read, not changed or run. */
   readOnly?: boolean;
+  readOnlyReason?: "schema" | "over-cap" | null;
   bank?: NormalizedBank;
   result?: BankSolveReport;
+  /** calc.run with dryRun: the Reinforced variant as it would be solved. Null when the bank has none. */
+  reinforcedBank?: NormalizedBank | null;
+  /** Reinforced variant, solved when the bank has one. */
+  reinforcedResult?: BankSolveReport;
   method?: string;
   verified?: boolean;
   /** validate, calc.run: fill and jam ratio of each conduit. */
   conduitChecks?: DuctCheck[];
+  /** bank.get: centre and saddle drop of each conduit in a vendor spacer. */
+  placements?: SpacerPlacement[];
   /** drawing.export */
-  drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number };
+  drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
+  /** spacer.list: built-in rows, then the project's own. */
+  spacers?: SpacerRow[];
+  /** cable.export */
+  csv?: { fileName: string; text: string };
+  /** cable.add, cable.update: what the rows still need, by row and column. */
+  cableIssues?: CellIssue[];
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
   libraryRefs?: LibraryRef[];
+  /** review.list: AI revisions that no person has reviewed. */
+  review?: ReviewEntry[];
+  /** library.changes: built-in rows that are not what this file was made with. */
+  libraryChanges?: LibraryChange[];
+  /** results.check with dryRun: ids of the banks whose saved results are still to be solved again. */
+  savedResults?: string[];
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
   libraryVersion?: string;
   libraryRowCount?: number;
@@ -106,6 +148,7 @@ export interface BankSummary {
   method: string;
   solveMode: string;
   conduitCount: number;
+  cableCount: number;
   circuitCount: number;
 }
 
@@ -125,8 +168,11 @@ export interface Session {
   parsed: ParseResult | null;
   document: ProjectDocument | null;
   readOnly: boolean;
+  readOnlyReason: "schema" | "over-cap" | null;
   undo: DocSnapshot[];
   redo: DocSnapshot[];
+  /** Results worked out since the project was opened, by bank id. */
+  results: Map<string, CachedResult>;
   now: () => string;
 }
 
@@ -136,8 +182,10 @@ export function createSession(options?: { now?: () => string }): Session {
     parsed: null,
     document: null,
     readOnly: false,
+    readOnlyReason: null,
     undo: [],
     redo: [],
+    results: new Map(),
     now: options?.now ?? (() => new Date().toISOString()),
   };
 }
@@ -159,24 +207,30 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const parsed = parseProject(project);
     document.notices = notices;
     parsed.warnings = [...notices, ...document.warnings, ...parsed.warnings];
-    session.readOnly = readOnly;
+    const cap = overCapIssue(document.raw);
+    session.readOnly = readOnly || cap != null;
+    session.readOnlyReason = readOnly ? "schema" : cap ? "over-cap" : null;
     session.document = document;
     session.parsed = parsed;
     session.undo = [];
     session.redo = [];
+    session.results = new Map();
     session.revisionId += 1;
+    const { problem } = overrideOf(document.raw);
+    if (problem) parsed.warnings.push({ code: "STANDARDS", message: problem, path: "standardsOverride" });
     return {
       ok: parsed.ok,
       command,
       interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
-      warnings: parsed.warnings,
+      warnings: cap ? [...parsed.warnings, cap] : parsed.warnings,
       errors: parsed.errors,
       assumptions: parsed.assumptions,
       project: parsed.project,
       banks: summaries(session),
-      readOnly,
+      readOnly: session.readOnly,
+      readOnlyReason: session.readOnlyReason,
       provenance: document.provenance,
       revisionLog: document.revisionLog,
       libraryRefs: document.libraryRefs,
@@ -186,18 +240,26 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
     return {
       ...base(session, command, true, session.parsed?.errors ?? [], session.parsed?.warnings ?? session.document.warnings),
-      saved: saveDocument(session.document),
+      saved: withKeptData(session, saveDocument(session.document)),
       project: session.parsed?.project,
       provenance: session.document.provenance,
       revisionLog: session.document.revisionLog,
       libraryRefs: session.document.libraryRefs,
     };
   }
-  if (command === "document.set" || command === "batch" || isEditorCommand(command)) {
+  if (command === "document.set" || command === "batch" || isEditorCommand(command) || isReviewCommand(command)) {
     return writeCommand(session, request);
   }
   if (command === "undo" || command === "redo") {
     return historyCommand(session, command);
+  }
+  if (command === "cable.export") return exportCables(session, request);
+  if (command === "spacer.list") {
+    return {
+      ...base(session, command, true),
+      libraryVersion: SPACER_LIBRARY_VERSION,
+      spacers: listSpacers(allSpacers(session.document?.raw), request.spacer ?? {}),
+    };
   }
   if (command === "cable.pick") {
     if (!cablePickImpl) {
@@ -218,63 +280,166 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "bank.get") {
     const bank = findBank(session, request.bankId);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
-    return { ...base(session, command, true), bank };
+    const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
+    const placements = inFile ? spacerPlacements(session.document?.raw, inFile.bank) : [];
+    return { ...base(session, command, true), bank, ...(placements.length ? { placements } : {}) };
   }
   if (command === "validate" || command === "calc.run") {
-    if (session.readOnly) return base(session, command, false, [READ_ONLY]);
+    if (session.readOnly) return base(session, command, false, [readOnlyIssue(session)]);
     const bank = findBank(session, request.bankId);
     const inputErrors = bankInputErrors(session, request.bankId);
     // A circuit or conduit that could not be read would be left out of the heat calculation, so it blocks the run.
     if (inputErrors.length > 0) return base(session, command, false, inputErrors, session.parsed.warnings);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
+    const rawBank = rawBanks(session.document?.raw).find((item) => item.id === bank.id || item.name === bank.id);
+    if (rawBank) {
+      const cap = overCapIssue({ banks: [rawBank.bank] });
+      if (cap) return base(session, command, false, [cap]);
+    }
     const layout = session.document ? bankLayout(session.document.raw, bank.id) : null;
-    const geometry = geometryIssues({ envelope: bank.envelope, conduits: bank.conduits.filter((conduit) => !conduit.directBuried) });
+    const geometry = session.document ? bankChecks(session.document.raw, bank.id) : { errors: [], warnings: [] };
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
-    const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
+    const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
+    if (inFile) geometry.warnings.push(...spacerIssues(session.document?.raw, inFile.bank));
+    const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout, valuesFor(session.document?.raw)) : [];
     geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank));
+    if (rawBank) {
+      const size = rawBankSize(rawBank.bank);
+      if (largeModel(size)) geometry.warnings.push({ code: "LARGE_MODEL", message: largeModelMessage(size) });
+    }
     if (geometry.errors.length > 0) {
       return { ...base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]), conduitChecks };
     }
+    const reinforcedBank = rawBank ? reinforcedSolverBank(bank, rawBank.bank, unitsOf(session.document?.raw)) : null;
     if (command === "validate") {
-      const result = solveBank(bank);
+      const result = solveBank(bank, solveOptions(request));
+      const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank, solveOptions(request)) : undefined;
       return {
-        ...base(session, command, session.parsed.ok && result.errors.length === 0, [...session.parsed.errors, ...result.errors], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings]),
+        ...base(session, command, session.parsed.ok && result.errors.length === 0 && (reinforcedResult?.errors.length ?? 0) === 0, [...session.parsed.errors, ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])]),
         assumptions: result.assumptions,
         result,
+        reinforcedResult,
         method: result.method,
         verified: result.verified,
         conduitChecks,
       };
     }
     if (request.dryRun) {
-      return base(session, command, true, [], [{ code: "DRY_RUN", message: "Dry run: the bank was not solved." }]);
+      return {
+        ...base(session, command, true, [], [...session.parsed.warnings, ...geometry.warnings, { code: "DRY_RUN", message: "Dry run: the bank was not solved." }]),
+        bank,
+        reinforcedBank,
+        method: bank.method,
+        verified: bank.method !== "iec-style",
+        conduitChecks,
+      };
     }
-    const result = solveBank(bank);
-    session.revisionId += 1;
-    return {
-      ok: result.ok,
-      command,
-      interfaceVersion: COMMAND_INTERFACE_VERSION,
-      revisionId: session.revisionId,
-      units: "si",
-      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings],
-      errors: [...session.parsed.errors, ...result.errors],
-      assumptions: [...session.parsed.assumptions, ...result.assumptions],
-      result,
-      method: result.method,
-      verified: result.verified,
-      conduitChecks,
-    };
+    const result = solveBank(bank, solveOptions(request));
+    const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank, solveOptions(request)) : undefined;
+    return packCalcRun(session, result, geometry.warnings, conduitChecks, reinforcedResult, bank.id);
   }
+  if (command === "review.list") return { ...base(session, command, true), review: reviewList(session.document?.raw) };
+  if (command === "library.changes") {
+    return { ...base(session, command, true), libraryChanges: libraryChanges(session.document?.raw, editorLibrary()) };
+  }
+  if (command === "results.check") return checkResults(session, request);
   if (command === "drawing.export") return exportDrawing(session, request);
   if (command === "results.get") {
     return base(session, command, false, [{ code: "NOT_IMPLEMENTED", message: "results.get needs a previous calc.run held by a host. Use calc.run; it returns the result." }]);
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.check, library.changes, drawing.export.`,
   }]);
+}
+
+/** Holds a result for the next save, with the inputs as they are now. */
+function keepResult(session: Session, bankId: string, result: BankSolveReport, reinforced?: BankSolveReport): void {
+  const raw = session.document?.raw;
+  const found = rawBanks(raw).find((item) => item.id === bankId);
+  const kept = found ? cacheResult(raw, found.bank, result, session.now(), reinforced) : null;
+  if (kept) session.results.set(bankId, kept);
+}
+
+/** The document with the built-in data it uses and its last results. A file from a newer version is copied as it is. */
+function withKeptData(session: Session, saved: unknown): unknown {
+  if (session.readOnly || typeof saved !== "object" || saved === null || Array.isArray(saved)) return saved;
+  const { dataSnapshot: _, resultsCache: __, ...rest } = saved as Record<string, unknown>;
+  const results = resultsCache(saved, session.results);
+  return { ...rest, dataSnapshot: dataSnapshot(saved, editorLibrary()), ...(results ? { resultsCache: results } : {}) };
+}
+
+/**
+ * Works the saved results out again and lists the ones that differ. With
+ * dryRun nothing is solved: `savedResults` names the banks to solve, and the
+ * page does that in a worker and calls checkSaved.
+ */
+function checkResults(session: Session, request: CommandRequest): CommandResponse {
+  const raw = session.document?.raw;
+  const warnings: Issue[] = [];
+  const toSolve: string[] = [];
+  const saved = cachedIn(raw);
+  for (const { bank, id, name } of session.readOnly ? [] : rawBanks(raw)) {
+    const before = saved.get(id);
+    if (!before) continue;
+    if (before.inputHash !== inputHash(raw, bank)) {
+      warnings.push({ code: "RESULTS_INPUTS", message: `The inputs of bank ${name} were changed outside the tool after its results were saved, so the saved results are not used.`, path: name });
+      continue;
+    }
+    toSolve.push(id);
+    if (request.dryRun) continue;
+    const ready = executeCommand(session, { command: "calc.run", bankId: id, dryRun: true });
+    const report = ready.ok && ready.bank ? solveBank(ready.bank, solveOptions(request)) : null;
+    const reinforced = report && ready.reinforcedBank ? solveBank(ready.reinforcedBank, solveOptions(request)) : undefined;
+    warnings.push(...checkSaved(raw, id, report, reinforced));
+  }
+  return { ...base(session, "results.check", true, [], warnings), ...(request.dryRun ? { savedResults: toSolve } : {}) };
+}
+/** Pack a worker result into the same calc.run response the main-thread command returns. */
+export function packCalcRun(
+  session: Session,
+  result: BankSolveReport,
+  geometryWarnings: Issue[] = [],
+  conduitChecks?: CommandResponse["conduitChecks"],
+  reinforcedResult?: BankSolveReport,
+  /** The bank it belongs to. The next save then carries the result, so the document must not have changed since the run started. */
+  bankId?: string,
+): CommandResponse {
+  if (bankId) keepResult(session, bankId, result, reinforcedResult);
+  session.revisionId += 1;
+  return {
+    ok: result.ok && (reinforcedResult?.ok ?? true),
+    command: "calc.run",
+    interfaceVersion: COMMAND_INTERFACE_VERSION,
+    revisionId: session.revisionId,
+    units: "si",
+    warnings: [...(session.parsed?.warnings ?? []), ...geometryWarnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
+    errors: [...(session.parsed?.errors ?? []), ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
+    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions],
+    result,
+    reinforcedResult,
+    method: result.method,
+    verified: result.verified,
+    conduitChecks,
+  };
+}
+
+/** The project's cable rows as CSV, in project units unless the request names others. */
+function exportCables(session: Session, request: CommandRequest): CommandResponse {
+  const units = request.units ?? (session.parsed?.project?.units === "si" ? "si" : "us");
+  if (request.template) return { ...base(session, request.command, true), csv: { fileName: "cable-template.csv", text: vendorTemplate(units) } };
+  if (!session.document) return base(session, request.command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
+  const name = fileSafe(session.parsed?.project?.name ?? "project");
+  return { ...base(session, request.command, true), csv: { fileName: `${name}-cables.csv`, text: writeVendorCsv(projectCables(session.document.raw), units) } };
+}
+
+function cableIssuesOf(session: Session, request: CommandRequest): CellIssue[] {
+  if (request.csv != null) return readVendorCsv(String(request.csv)).issues;
+  const rows = projectCables(session.document?.raw);
+  const row = request.command === "cable.update" ? rows.find((item) => item.type_id === request.id) : rows.at(-1);
+  const check = row ? checkVendorRow(row) : null;
+  return check ? [...check.errors, ...check.notes] : [];
 }
 
 /** One bank's cross-section. The heat map is not drawn in this build. */
@@ -294,14 +459,19 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
     if (layer !== "heat-map") return refuse("LAYER", `There is no layer '${layer}'.`);
     return refuse("HEAT_MAP", summary.solveMode === "B" ? "A mode B bank has no heat map, so it cannot be exported." : "The heat map is not in this build.");
   }
-  const drawn = bankSvg(layout, session.parsed?.project?.units === "si" ? "si" : "us", session.parsed?.project?.name ?? "");
+  const units = session.parsed?.project?.units === "si" ? "si" : "us";
+  const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "");
   if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
+  const reinforcedLayout = bankLayout(session.document?.raw, found!.id, "reinforced");
+  const stacked = reinforcedLayout?.variant === "reinforced" && reinforcedLayout.envelope
+    ? bankSvg(layout, units, session.parsed?.project?.name ?? "", reinforcedLayout)
+    : drawn;
   const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
   return {
     ...base(session, command, true, [], missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : []),
     method: summary.method,
     verified: summary.method === "neher-mcgrath",
-    drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...drawn },
+    drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...(stacked ?? drawn) },
   };
 }
 
@@ -312,7 +482,7 @@ function fileSafe(name: string): string {
 function writeCommand(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   if (!session.document) return base(session, command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
-  if (session.readOnly) return base(session, command, false, [READ_ONLY]);
+  if (session.readOnly) return base(session, command, false, [readOnlyIssue(session)]);
   if (command === "batch" && !Array.isArray(request.commands)) {
     return base(session, command, false, [{ code: "BATCH", message: "A batch needs a commands array." }]);
   }
@@ -321,12 +491,8 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     : undefined;
   const removed = target ? { removed: { conduits: target.conduitCount, circuits: target.circuitCount } } : {};
   const commands = command === "batch" ? request.commands ?? [] : [request];
-  const outcome = applyWrites(session.document, commands, {
-    author: authorOf(request),
-    summary: request.summary,
-    nextRevisionId: String(session.revisionId + 1),
-    at: session.now(),
-  });
+  const meta = { author: authorOf(request), summary: request.summary, nextRevisionId: String(session.revisionId + 1), at: session.now() };
+  const outcome = isReviewCommand(command) ? applyReviewCommand(session.document, request, meta) : applyWrites(session.document, commands, meta);
   if (!outcome.ok) {
     return base(session, command, false, [{ code: outcome.code, message: outcome.message, path: outcome.path }]);
   }
@@ -352,6 +518,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
   trimStack(session.undo);
   const parsed = reparse(session);
   return {
+    ...(command.startsWith("cable.") ? { cableIssues: cableIssuesOf(session, request) } : {}),
     ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
     ...documentView(session),
     author,
@@ -444,6 +611,21 @@ const READ_ONLY: Issue = {
   message: "This file was written by a newer version of the tool. It is open for reading only. Update the tool to change or run it.",
 };
 
+const OVER_CAP_READ_ONLY: Issue = {
+  code: "READ_ONLY",
+  message: "This file is over the hard cap of 500 conduits or 1,500 cables. It is open for reading only, and runs are blocked.",
+};
+
+function readOnlyIssue(session: Session): Issue {
+  return session.readOnlyReason === "over-cap" ? OVER_CAP_READ_ONLY : READ_ONLY;
+}
+
+function solveOptions(request: CommandRequest): { maxIterations: number; timeCapMs: number } {
+  const maxIterations = Number.isFinite(request.maxIterations) && (request.maxIterations ?? 0) > 0 ? Math.round(request.maxIterations!) : DEFAULT_MAX_ITERATIONS;
+  const timeCapMs = Number.isFinite(request.timeCapMs) && (request.timeCapMs ?? 0) > 0 ? Math.round(request.timeCapMs!) : DEFAULT_TIME_CAP_MS;
+  return { maxIterations, timeCapMs };
+}
+
 /** Read errors that belong to one bank, whether or not the bank could be read at all. */
 function bankInputErrors(session: Session, bankId: string | undefined): Issue[] {
   const banks = rawBanks(session.document?.raw);
@@ -470,6 +652,7 @@ function summaries(session: Session): BankSummary[] {
       method: parsed?.method ?? (bank.method === "iec-style" ? "iec-style" : "neher-mcgrath"),
       solveMode: parsed?.solveMode ?? (typeof bank.solveMode === "string" ? bank.solveMode : "B"),
       conduitCount: parsed?.conduits.length ?? rawList(bank.conduits).length,
+      cableCount: rawBankSize(bank).cables,
       circuitCount: parsed?.circuits.length ?? rawList(bank.circuits).length,
     };
   });

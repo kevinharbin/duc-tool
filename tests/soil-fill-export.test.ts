@@ -125,8 +125,8 @@ describe("fill and jam", () => {
       index: 0, id: "B", name: "B", envelope: null,
       conduits: [{
         index: 0, id: "D1", xM: 0, yM: 0, innerDiameterM: innerIn * M_PER_IN, outerDiameterM: (innerIn + 0.5) * M_PER_IN,
-        metallic: false, typeId: null, comment: "", circuitIds: ["C1"], fill: 0, uncounted, hints: [],
-        cables: cables.map((d, i) => ({ id: String(i), circuitId: "C1", kind: "phase", label: "A", diameterM: d * M_PER_IN, centre: null })),
+        metallic: false, typeId: null, comment: "", circuitIds: ["C1"], contents: ["C1"], fill: 0, uncounted, hints: [],
+        cables: cables.map((d, i) => ({ id: String(i), circuitId: "C1", kind: "phase", label: "A", diameterM: d * M_PER_IN, ref: null, centre: null })),
       }],
     } satisfies BankLayout;
     return ductChecks(layout)[0]!;

@@ -29,6 +29,8 @@ export interface RevisionEntry {
   summary: string;
   reviewStatus: string | null;
   at: string | null;
+  /** The fields an unreviewed revision changed, for review. See commands/review.ts. */
+  changes?: unknown[];
 }
 
 export interface LibraryRef {
@@ -61,6 +63,9 @@ type Field = {
 type Schema = Record<string, Field>;
 
 const LIBRARY_KEYS = new Set(["libraryId", "libraryRef", "typeId"]);
+
+/** These names reach the program's own objects, not the project. */
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const PLUS_MINUS_KEY = /plusMinus|plus_minus|uncertaintyBand|uncertainty|±/i;
 
@@ -108,6 +113,7 @@ const CABLE: Schema = {
 const PLACEMENT: Schema = {
   kind: { input: true },
   phase: { input: true },
+  set: { input: true },
   conduitId: { input: true },
   depth: { input: true },
   x: { input: true },
@@ -139,6 +145,7 @@ const GROUND: Schema = {
   material: { input: true },
   bare: { input: true },
   insulated: { input: true },
+  conduitId: { input: true },
   comment: { input: true },
   provenance: {},
 };
@@ -194,6 +201,8 @@ const CONDUIT: Schema = {
   pipeLossFactor: { input: true },
   comment: { input: true },
   grounds: { array: GROUND },
+  /** Row and column in the array. */
+  cell: { array: "opaque" },
   provenance: {},
 };
 
@@ -201,6 +210,38 @@ const ENVELOPE: Schema = {
   width: { input: true },
   height: { input: true },
   topDepth: { input: true },
+  provenance: {},
+};
+
+const REINFORCED: Schema = {
+  enabled: { input: true },
+  barSize: { input: true, defaultTag: "default" },
+  barDiameter: { input: true },
+  spacing: { input: true, defaultTag: "default" },
+  clear: { input: true, defaultTag: "default" },
+  cover: { input: true, defaultTag: "default" },
+  topDepth: { input: true },
+  extent: { input: true, defaultTag: "default" },
+  minClear: { input: true, defaultTag: "default" },
+  minCover: { input: true, defaultTag: "default" },
+  minTopDepth: { input: true, defaultTag: "default" },
+  provenance: {},
+};
+
+const BARE_GROUND: Schema = {
+  id: { input: true },
+  x: { input: true },
+  y: { input: true },
+  size: { input: true, defaultTag: "default" },
+  material: { input: true, defaultTag: "default" },
+  bare: { input: true, defaultTag: "default" },
+  outerDiameter: { input: true },
+  provenance: {},
+};
+
+const WARNING_TAPE: Schema = {
+  shown: { input: true },
+  depth: { input: true, defaultTag: "default" },
   provenance: {},
 };
 
@@ -233,11 +274,13 @@ const BANK: Schema = {
   conduits: { array: CONDUIT },
   circuits: { array: CIRCUIT },
   comment: { input: true },
-  reinforced: { array: "opaque" },
-  bareGrounds: { array: "opaque" },
-  warningTape: { array: "opaque" },
-  drawingNotes: { array: "opaque" },
+  reinforced: { object: REINFORCED },
+  bareGrounds: { array: BARE_GROUND },
+  warningTape: { object: WARNING_TAPE },
+  drawingNotes: { input: true },
   spacer: { array: "opaque" },
+  /** Array entry: rows, columns, pitches and helpers. */
+  array: { array: "opaque" },
   provenance: {},
 };
 
@@ -247,6 +290,7 @@ const REVISION: Schema = {
   summary: { input: true },
   reviewStatus: { input: true },
   at: { input: true },
+  changes: { array: "opaque" },
   provenance: {},
 };
 
@@ -266,10 +310,20 @@ const ROOT: Schema = {
   project: { object: PROJECT },
   banks: { array: BANK },
   bank: { object: BANK },
+  standardsOverride: { array: "opaque" },
+  dataSnapshot: { array: "opaque" },
+  resultsCache: { array: "opaque" },
+  /** Rows that belong to this project. */
+  library: { array: "opaque" },
 };
 
 export function isProvenanceTag(value: string): value is ProvenanceTag {
   return value === "library" || value === "user" || value === "import" || value === "default" || /^\[N\d+\]$/.test(value);
+}
+
+/** The source of a value in plain words. */
+export function provenanceLabel(tag: ProvenanceTag): string {
+  return { library: "library", user: "entered", import: "imported", default: "default" }[tag as string] ?? `default ${tag}`;
 }
 
 export function isPlusMinusPath(path: string): boolean {
@@ -290,12 +344,18 @@ export function loadDocument(input: unknown): ProjectDocument {
   return doc;
 }
 
+/** The newest entries. A revision that waits for review is never dropped. */
+function capLog(log: unknown[], limit: number): unknown[] {
+  let over = log.length - limit;
+  return log.filter((entry) => over <= 0 || (isRecord(entry) && entry.reviewStatus === "unreviewed" && Array.isArray(entry.changes)) || (over--, false));
+}
+
 /** Drops the oldest authored revisions until the log is within the cap. */
 export function trimRevisionLog(doc: ProjectDocument, limit: number): void {
   if (!isRecord(doc.raw) || !isRecord(doc.raw.project) || !Array.isArray(doc.raw.project.revisionLog)) return;
   const log = doc.raw.project.revisionLog;
   if (log.length <= limit) return;
-  doc.raw.project.revisionLog = log.slice(log.length - limit);
+  doc.raw.project.revisionLog = capLog(log, limit);
   refresh(doc);
 }
 
@@ -342,13 +402,16 @@ export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry):
     summary: entry.summary,
     reviewStatus: entry.reviewStatus,
     at: entry.at,
+    ...(entry.changes ? { changes: entry.changes } : {}),
   });
-  project.revisionLog = prior.length > REVISION_LOG_LIMIT ? prior.slice(prior.length - REVISION_LOG_LIMIT) : prior;
+  project.revisionLog = capLog(prior, REVISION_LOG_LIMIT);
   refresh(doc);
 }
 
 export function setInput(doc: ProjectDocument, path: string, value: unknown, tag: ProvenanceTag = "user"): SetInputResult {
   if (parsePath(path).length === 0) return { ok: false, code: "PATH", message: "A document path is required." };
+  const parts = parsePath(path);
+  if (parts.some((part) => UNSAFE_KEYS.has(part.key))) return { ok: false, code: "PATH", message: `The path '${path}' is not a project field.` };
   if (isPlusMinusPath(path)) {
     return {
       ok: false,

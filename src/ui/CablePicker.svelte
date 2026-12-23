@@ -3,15 +3,24 @@
   import type { HelpKey } from "../library/help.ts";
   import type { PickerLevel } from "../library/picker.ts";
   import "../commands/register-cables.ts";
-  import { createSession, executeCommand } from "../commands/dispatch.ts";
+  import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
+
+  import { readLength, readResistance } from "../schema/parse.ts";
 
   interface Props {
+    units?: "us" | "si";
     /** Told which row the choices lead to, or null. With it, the row can be put in a circuit. */
     onresolve?: (id: string | null) => void;
+    /** The open project, whose own cables are then offered too. */
+    project?: Session;
+    /** Changes with the document, so the rows are read again. */
+    raw?: unknown;
   }
-  let { onresolve }: Props = $props();
+  let { units = "us", onresolve, project, raw }: Props = $props();
 
-  const session = createSession();
+  const alone = createSession();
+  let session = $derived((void raw, project ?? alone));
+  let drafts = $state(false);
 
   let selection = $state<Record<string, string>>({});
   let overrideText = $state("");
@@ -23,19 +32,16 @@
     overallOd: "overallOd", catalogNumber: "catalogNumber", id: "libraryId",
   };
 
-  function numeric(text: string): number | undefined {
-    const trimmed = text.trim();
-    if (!trimmed) return undefined;
-    const value = Number(trimmed);
-    return Number.isFinite(value) ? value : undefined;
-  }
+  let spacingM = $derived(spacingText.trim() ? readLength(spacingText, units) ?? undefined : undefined);
+  let override = $derived(overrideText.trim() ? readResistance(overrideText, units) ?? undefined : undefined);
 
   let view = $derived(
     executeCommand(session, {
       command: "cable.pick",
       selection,
-      racOverrideOhmPerFt: numeric(overrideText),
-      spacingM: numeric(spacingText),
+      drafts,
+      racOverrideOhmPerFt: override == null ? undefined : override * 0.3048,
+      spacingM,
     }),
   );
 
@@ -101,6 +107,7 @@
     number of matching rows. A row that has not been checked against its cited
     sheet is marked EXAMPLE DATA. {onresolve ? "Nothing changes in the bank until the cable is added." : "This picker is read-only and does not change the open bank."}
   </p>
+  {#if project}<label class="drafts" data-tip="draftCables"><span><input type="checkbox" bind:checked={drafts} /> <span class="tip">Show draft project cables</span></span></label>{/if}
   <p class="library">{view.libraryVersion} · {view.libraryRowCount} rows</p>
   {#if view.picker}
     <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>
@@ -164,11 +171,11 @@
   {/if}
   <div class="overrides">
     <label data-tip="phaseSpacing">
-      <span class="tip">Phase spacing (m)</span>
+      <span class="tip">Phase spacing ({units === "us" ? "in" : "mm"})</span>
       <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
     </label>
     <label data-tip="racOverride">
-      <span class="tip">Rac override (Ω/ft)</span>
+      <span class="tip">Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})</span>
       <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
     </label>
     <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
@@ -272,6 +279,9 @@
     border-radius: 0.3rem;
     width: 10rem;
     max-width: 100%;
+  }
+  .drafts input {
+    width: auto;
   }
   .reset {
     background: transparent;

@@ -1,33 +1,46 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** Circuits in the selected conduit. Core spec section 9. Every change is one command. */
+  import { CABLE_VALUE_HELP } from "../library/help.ts";
   import "../commands/register-cables.ts";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
   import type { BankSolveReport } from "../engine/report.ts";
   import { builtinCables } from "../library/builtin.ts";
   import { isShieldedRow } from "../library/to-cable.ts";
+  import { pickerCables } from "../library/vendor-csv.ts";
+  import type { Session } from "../commands/dispatch.ts";
   import { isRaw, rawList, type LayoutConduit, type Raw } from "../schema/layout.ts";
   import CablePicker from "./CablePicker.svelte";
   import CommentBox from "./CommentBox.svelte";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
+  import { isSplit, placesText } from "../schema/split.ts";
+  import SplitTable from "./SplitTable.svelte";
+  import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
+  import { cableFromRow } from "../library/to-cable.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatResultNumber } from "./model.ts";
 
   interface Props {
     bankId: string;
     circuits: Raw[];
-    conduitIds: string[];
+    conduits: { id: string; metallic: boolean }[];
     conduit: LayoutConduit | null;
     report: BankSolveReport | null;
     units: "us" | "si";
     locked: boolean;
+    /** Circuits with an AI change nobody has reviewed. */
+    changed: string[];
     edit: Edit;
+    session: Session;
+    raw: unknown;
   }
-  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit }: Props = $props();
+  let { bankId, circuits, conduits, conduit, report, units, locked, changed, edit, session, raw }: Props = $props();
 
   const GROUND_SIZES = [...new Set(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean);
 
+  let conduitIds = $derived(conduits.map((item) => item.id));
   let conduitId = $derived(conduit?.id ?? null);
   let here = $derived(circuits.filter((circuit) => conduit?.circuitIds.includes(shown(circuit.id))));
 
@@ -41,8 +54,9 @@
   let groundSize = $state<Record<string, string>>({});
   let groundBare = $state<Record<string, boolean>>({});
 
-  let row = $derived(builtinCables.find((item) => item.id === rowId) ?? null);
-  let needsShield = $derived(row != null && isShieldedRow(row));
+  let row = $derived(builtinCables.find((item) => item.id === rowId) ?? pickerCables(raw, true).find((item) => item.row.id === rowId)?.row ?? null);
+  // A project row carries its own shield resistance.
+  let needsShield = $derived(row != null && !row.vendorRow && isShieldedRow(row));
 
   $effect(() => {
     // Another conduit starts with the form closed, so a cable is never added to the wrong one.
@@ -104,6 +118,22 @@
     tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { grounds: rawList(circuit.grounds).filter((_, i) => i !== index) } }));
   }
 
+  /** Each cable value, with the library value beside it when the cable came from a row. */
+  function cableValues(circuit: Raw) {
+    const cable = isRaw(circuit.cable) ? circuit.cable : {};
+    const row = libraryCable(cable, (id, entry) => {
+      const found = builtinCables.find((item) => item.id === id) ?? pickerCables(raw, true).find((item) => item.row.id === id)?.row;
+      return found ? cableFromRow(found, entry) : { ok: false, message: "" };
+    });
+    return CABLE_VALUES.filter((item) => cable[item.key] != null || row?.[item.key] != null || item.key === "tempEmergC").map((item) => {
+      const show = (value: unknown) => (item.kind === "temperature" ? shown(value) : shownIn(value, units, item.kind));
+      const changed = row != null && JSON.stringify(cable[item.key]) !== JSON.stringify(row[item.key]);
+      return { ...item, value: show(cable[item.key]), changed, inLibrary: row != null, libraryText: show(row?.[item.key]) || "blank" };
+    });
+  }
+
+  const setCable = (id: string, key: string) => (text: string) => edit({ command: "circuit.update", bankId, id, cableValues: { [key]: text } });
+
   function shielded(circuit: Raw): boolean {
     return isRaw(circuit.cable) && (isRaw(circuit.cable.shield) || isRaw(circuit.cable.metallicLayer));
   }
@@ -123,8 +153,11 @@
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
-    <CablePicker onresolve={(id) => (rowId = id)} />
-    <p class="note">The data sheets do not give thermal resistivity or shield resistance, so they are entered here.</p>
+    <CablePicker {units} project={session} {raw} onresolve={(id) => (rowId = id)} />
+    {#if rowId}
+      <button type="button" disabled={locked} onclick={() => { const id = rowId!; problem = edit({ command: "cable.add", copyOf: id }) ?? `${id} was copied as a draft. It is under Project cable types below.`; }}>Copy to project and edit</button>
+    {/if}
+    <p class="note">{row?.vendorRow ? "A thermal resistivity left blank here is taken from the project row." : "The data sheets do not give thermal resistivity or shield resistance, so they are entered here."}</p>
     <div class="grid">
       <label data-tip="insulationRho"><span class="tip">Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={insulationRho} inputmode="decimal" /></label>
       <label data-tip="jacketRho"><span class="tip">Jacket ρ</span> <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
@@ -152,12 +185,22 @@
     {@const single = circuit.construction !== "3/C"}
     {@const answer = solved(id)}
     <section class="circuit" aria-label={`Circuit ${id}`}>
-      <h3>Circuit {id}</h3>
+      <h3>Circuit {id}{#if isSplit(circuit)} <span class="badge">Split</span>{/if}{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</h3>
+      {#if isSplit(circuit)}<p class="note">{placesText(circuit)}. Conductors in separate conduits carry equal current in each parallel set.</p>{/if}
       <p class="cable">
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
       </p>
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
+      <details>
+        <summary>Cable values</summary>
+        {#each cableValues(circuit) as item (item.key)}
+          <div class="cable-value">
+            <Field tip={CABLE_VALUE_HELP[item.key]!} label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed ? "entered, changed from the library" : "library"} oncommit={setCable(id, item.key)} />
+            {#if item.changed}<button type="button" disabled={locked} onclick={() => tell(edit({ command: "circuit.update", bankId, id, resetCable: [item.key] }))}>Reset to library ({item.libraryText})</button>{/if}
+          </div>
+        {/each}
+      </details>
       <div class="grid">
         <Field label="Id" tip="circuitId" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
         {#if single && !Array.isArray(circuit.placements)}
@@ -188,7 +231,7 @@
           </select>
         </label>
         {#if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
-          <Field tip="runLength" label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shown(circuit.runLength)} disabled={locked} oncommit={set(id, "runLength")} />
+          <Field tip="runLength" label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shownIn(circuit.runLength, units, "run")} disabled={locked} oncommit={set(id, "runLength")} />
         {/if}
       </div>
 
@@ -237,6 +280,7 @@
         <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>
       </p>
 
+      {#if single}<SplitTable {bankId} {circuit} {conduits} {locked} {edit} />{/if}
       <CommentBox label="Circuit comment" tip="circuitComment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
       <div class="ground">
         <label data-tip="moveCircuit"><span class="tip">Move to</span>
@@ -254,6 +298,8 @@
 
 <style>
   .circuit { border-top: 1px solid #c9c0b2; padding: 0.7rem 0; }
+  .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
+  .cable-value { margin: 0.4rem 0; }
   .form { border: 1px solid #a99f8f; border-radius: 0.4rem; padding: 0.7rem; margin: 0.6rem 0; background: #faf8f3; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; align-items: start; }
   .ground { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.35rem 0; }
