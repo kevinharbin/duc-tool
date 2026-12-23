@@ -104,7 +104,7 @@ describe("schema and commands", () => {
   it("refuses an unknown command instead of guessing", () => {
     const session = createSession();
     executeCommand(session, { command: "project.open", project: tinyBank() });
-    const res = executeCommand(session, { command: "report.export" });
+    const res = executeCommand(session, { command: "report.guess" });
     expect(res.ok).toBe(false);
     expect(res.errors[0]?.code).toBe("NOT_IMPLEMENTED");
   });

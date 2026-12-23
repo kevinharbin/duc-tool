@@ -5,6 +5,7 @@
    * centre-line dimensions. A conduit is moved by dragging it, or placed by a
    * click. Each drop is one change.
    */
+  import { resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
   import { cableTextSize, centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
@@ -46,24 +47,7 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
 
-  /** Lines of a result label: the conduit and its first value together, or the conduit alone on top. */
-  function tagLines(conduit: BankLayout["conduits"][number], oneLine: boolean): string[] {
-    const name = `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`;
-    const [first, ...rest] = overlay?.ducts[conduit.id]?.label ?? [];
-    if (!first) return [name];
-    return oneLine ? [`${name} · ${first}`, ...rest] : [name, first, ...rest];
-  }
-  /** Result labels are longer than names, so they are fitted between neighbours in a row. */
-  let resultTags = $derived.by(() => {
-    if (!overlay) return { oneLine: true, size: text };
-    let pitch = Infinity;
-    conduits.forEach((a, i) => conduits.slice(i + 1).forEach((b) => {
-      if (Math.abs(a.yM - b.yM) < Math.max(a.outerDiameterM, b.outerDiameterM) / 2 && a.xM !== b.xM) pitch = Math.min(pitch, Math.abs(a.xM - b.xM) * IN_PER_M);
-    }));
-    /** Size at which the longest line leaves a gap to the next label. */
-    const fits = (oneLine: boolean) => pitch / (0.64 * Math.max(1, ...conduits.flatMap((item) => tagLines(item, oneLine).map((line) => line.length))));
-    return fits(true) >= text ? { oneLine: true, size: text } : { oneLine: false, size: Math.min(text, fits(false)) };
-  });
+  let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let pad = $derived(span * 0.17);
   let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
   let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
@@ -180,8 +164,8 @@
 <svelte:window onkeydown={escape} />
 
 {#snippet resultTag(conduit: BankLayout["conduits"][number], cx: number, top: number)}
-  {@const lines = tagLines(conduit, resultTags.oneLine)}
-  {@const size = resultTags.size}
+  {@const lines = tags.lines[conduit.id] ?? []}
+  {@const size = tags.size}
   {#each lines as line, i (i)}
     <text x={cx} y={top - size * (0.25 + 1.1 * (lines.length - 1 - i))} font-size={size} text-anchor="middle" class="tag">{line}</text>
   {/each}

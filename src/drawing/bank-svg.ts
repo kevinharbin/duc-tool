@@ -9,6 +9,7 @@
 import { concreteCover } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import type { BankLayout } from "../schema/layout.ts";
+import { resultTags } from "./result-tags.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 export const CIRCUIT_COLOURS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
@@ -20,6 +21,15 @@ export interface BankSvg {
   svg: string;
   widthIn: number;
   heightIn: number;
+}
+
+/** Results drawn over the conduits of one sheet. */
+export interface SvgOverlay {
+  ducts: Record<string, { label: string[]; fill: string | null; over: boolean }>;
+  /** Replaces "cross-section" in the title. */
+  title: string;
+  /** What the results are. It stands where a plain drawing says that it shows none. */
+  note: string;
 }
 
 /** Distinct centre lines, in inches. */
@@ -35,8 +45,8 @@ export function showLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
 }
 
-export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null): BankSvg | null {
-  const first = drawSheet(layout, units, projectName);
+export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null, overlay: SvgOverlay | null = null): BankSvg | null {
+  const first = drawSheet(layout, units, projectName, overlay);
   if (!first) return null;
   if (!below) return first;
   const second = drawSheet(below, units, projectName);
@@ -53,7 +63,7 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
   return { svg, widthIn, heightIn };
 }
 
-function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string): BankSvg | null {
+function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, overlay: SvgOverlay | null = null): BankSvg | null {
   if (!layout.envelope && layout.conduits.length === 0) return null;
   const extras = drawingExtent(layout);
   const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), extras.right, 0);
@@ -80,7 +90,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
 
   out.push(`<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" fill="#ffffff"/>`);
   const variant = layout.variant === "reinforced" ? " Reinforced" : "";
-  say(box.x + text, box.y + text * 1.6, `${layout.name}${variant} cross-section${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
+  say(box.x + text, box.y + text * 1.6, `${layout.name}${variant} ${overlay?.title ?? "cross-section"}${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
   if (layout.envelope) {
     out.push(`<rect id="concrete" x="0" y="0" width="${n(width)}" height="${n(height)}" fill="#e7e1d6" stroke="${INK}" stroke-width="${n(line * 1.5)}"/>`);
     say(box.x + text, box.y + text * 3, `Top at ${show(layout.envelope.topDepthM * IN_PER_M)} ${unit}, concrete ${show(width)} x ${show(height)} ${unit}`);
@@ -101,13 +111,14 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
   const rows = centreLines(layout.conduits.map((conduit) => conduit.yM));
   const below = maxY + text * 2.6;
   const beside = maxX + text * 2.6;
-  columns.forEach((x, i) => {
+  // A results drawing has no dimensions, so that they never cross its longer labels.
+  if (!overlay) columns.forEach((x, i) => {
     stroke(x, maxY, x, below + text * 0.5, dash);
     if (i === 0) return;
     stroke(columns[i - 1]!, below, x, below);
     say((columns[i - 1]! + x) / 2, below - text * 0.35, show(x - columns[i - 1]!), middle);
   });
-  rows.forEach((y, i) => {
+  if (!overlay) rows.forEach((y, i) => {
     stroke(maxX, y, beside + text * 0.5, y, dash);
     if (i === 0) return;
     stroke(beside, rows[i - 1]!, beside, y);
@@ -116,36 +127,41 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
 
   const tags: (() => void)[] = [];
   const circuits = [...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))];
+  const results = overlay ? resultTags(layout.conduits, Object.fromEntries(Object.entries(overlay.ducts).map(([id, duct]) => [id, duct.label])), text) : null;
   for (const conduit of layout.conduits) {
     const cx = conduit.xM * IN_PER_M;
     const cy = conduit.yM * IN_PER_M;
     const r = (conduit.outerDiameterM / 2) * IN_PER_M;
     out.push(`<g data-conduit="${xml(conduit.id)}">`);
-    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#c9c0b2" stroke="${INK}" stroke-width="${n(line)}"/>`);
-    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n((conduit.innerDiameterM / 2) * IN_PER_M)}" fill="#ffffff" stroke="#8a8175" stroke-width="${n(line * 0.7)}"/>`);
+    const duct = overlay?.ducts[conduit.id];
+    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#c9c0b2" stroke="${duct?.over ? "#a11d1d" : INK}" stroke-width="${n(duct?.over ? line * 4 : line)}"/>`);
+    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n((conduit.innerDiameterM / 2) * IN_PER_M)}" fill="${duct?.fill ?? "#ffffff"}" stroke="#8a8175" stroke-width="${n(line * 0.7)}"/>`);
     for (const cable of conduit.cables) {
       if (!cable.centre) continue;
       const x = cx + cable.centre.xM * IN_PER_M;
       const y = cy + cable.centre.yM * IN_PER_M;
       const cr = (cable.diameterM / 2) * IN_PER_M;
-      const fill = cable.kind === "ground" ? GROUND_COLOUR
+      const fill = duct?.fill ? "#ffffff" : cable.kind === "ground" ? GROUND_COLOUR
         : cable.kind === "neutral" ? NEUTRAL_COLOUR
         : cable.circuitId ? CIRCUIT_COLOURS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLOURS.length]! : "#6a635a";
       out.push(`<circle data-cable="${cable.kind}" cx="${n(x)}" cy="${n(y)}" r="${n(cr)}" fill="${fill}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
       if (cable.kind !== "multiconductor") {
-        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cableTextSize(cr, cable.label))}" text-anchor="middle" fill="${cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
+        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cableTextSize(cr, cable.label))}" text-anchor="middle" fill="${duct?.fill || cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
       }
     }
     // Drawn last, over a halo, so a dimension line never runs through a label.
     const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}`;
-    tags.push(() => {
-      say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(text * 0.35)}" stroke-linejoin="round" aria-hidden="true"`);
-      say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold"`);
-    });
+    const lines = results?.lines[conduit.id] ?? [label];
+    const size = results?.size ?? text;
+    tags.push(() => lines.forEach((content, i) => {
+      const y = cy - r - size * (0.25 + 1.1 * (lines.length - 1 - i));
+      say(cx, y, content, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(size * 0.35)}" stroke-linejoin="round" aria-hidden="true"`, size);
+      say(cx, y, content, `${middle} font-weight="bold"`, size);
+    }));
     out.push("</g>");
   }
 
-  for (const cover of concreteCover({ envelope: layout.envelope, conduits: layout.conduits })) {
+  for (const cover of overlay ? [] : concreteCover({ envelope: layout.envelope, conduits: layout.conduits })) {
     const conduit = layout.conduits.find((item) => item.id === cover.conduitId)!;
     const cx = conduit.xM * IN_PER_M;
     const cy = conduit.yM * IN_PER_M;
@@ -180,12 +196,12 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
     say(0, y - text * 0.35, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.75);
   }
   const bar = scaleBar(Math.max(width, height), units);
-  const barY = below + text * 2.6;
+  const barY = overlay ? maxY + text * 1.6 : below + text * 2.6;
   stroke(0, barY, bar.inches, barY, ' data-scale-bar="true"');
   stroke(0, barY - text * 0.4, 0, barY + text * 0.4);
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
-  say(0, barY + text * 1.9, `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
+  say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
   if (layout.drawingNotes) say(0, barY + text * 3.1, layout.drawingNotes, "", text * 0.8);
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;

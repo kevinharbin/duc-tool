@@ -40,6 +40,7 @@
   import type { LibraryChange } from "./commands/data-snapshot.ts";
   import { checkSaved } from "./commands/results-cache.ts";
   import DataPanel from "./ui/DataPanel.svelte";
+  import { printReport } from "./ui/print-report.ts";
   import ResultDetails from "./ui/ResultDetails.svelte";
   import ResultsStep from "./ui/ResultsStep.svelte";
   import { ductLabel, ductText, heatColour, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
@@ -530,6 +531,17 @@
     }
   }
 
+  async function exportReport(allPositions: boolean) {
+    if (!found) return;
+    const bankId = found.id;
+    status = "Preparing the report…";
+    // The temperatures at the entered loads are worked out now, so the message is painted first.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const done = executeCommand(session, { command: "report.export", bankId, allPositions });
+    status = done.report ? "The report is in the print window. Choose Save as PDF there." : done.errors.map((issue) => issue.message).join(" ");
+    if (done.report) printReport(done.report);
+  }
+
   function syncHistory() {
     undoSteps = session.undo.length;
     redoSteps = session.redo.length;
@@ -883,6 +895,8 @@
         onsaveas={() => save(true)}
         onrevert={revert}
         onautosaves={() => showAutosaves(false)}
+        onreport={() => exportReport(false)}
+        hasBank={found != null}
       />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
@@ -1102,8 +1116,8 @@
             onraisecap={raiseCapForRun}
           />
         {:else if step === "results"}
-          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p>
-          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} />{/if}
+          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button>
+          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} />{/if}
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>

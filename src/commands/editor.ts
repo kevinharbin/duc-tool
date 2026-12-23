@@ -117,6 +117,8 @@ export interface EditorLibrary {
   cable(id: string, entry: CableEntry, root: unknown): CableResult;
   /** A built-in row, to copy. */
   row(id: string): CableRow | undefined;
+  /** The built-in rows checked against their published sheet. */
+  checked: ReadonlySet<string>;
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
   /** The cable a row gives. The row may be the one a project file kept. */
   build(row: CableRow, entry: CableEntry): CableResult;
