@@ -2,11 +2,12 @@
 <script lang="ts">
   /** Rows, columns and spacing. Each Apply is one command. */
   import Term from "./Term.svelte";
-  import { spacerPlacements, spacerSetup } from "../library/array-layout.ts";
+  import { gridOf, spacerFor, spacerPlacements, spacerSetup } from "../library/array-layout.ts";
   import type { ConduitType } from "../library/conduits.ts";
+  import { M_PER_IN } from "../engine/units.ts";
   import { allSpacers } from "../library/project-library.ts";
   import { CUSTOM_SPACER } from "../library/spacers.ts";
-  import { isRaw, rawList, type Raw } from "../schema/layout.ts";
+  import { bankLayout, isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit } from "./edit-types.ts";
 
@@ -57,6 +58,24 @@
   let vendors = $derived([...new Set(spacers.map((row) => row.vendor))]);
   let separations = $derived([...new Set(spacers.filter((row) => row.vendor === form.vendor && fits(row.tradeSize)).map((row) => row.separationIn))].sort((a, b) => a - b));
 
+  /** Conduits placed by hand, and the rows and columns they stand in. */
+  let standing = $derived(isArray || empty ? [] : (bankLayout(raw, bankId)?.conduits ?? []));
+  let grid = $derived(standing.length ? gridOf(standing.map((item) => ({ x: item.xM, y: item.yM, r: item.outerDiameterM / 2 }))) : null);
+  let largestIn = $derived(Math.max(0, ...standing.map((item) => item.outerDiameterM / M_PER_IN)));
+  let holding = $derived([...new Set(spacers.filter((row) => row.vendor === form.vendor && spacerFor(spacers, row.vendor, row.separationIn, largestIn)).map((row) => row.separationIn))].sort((a, b) => a - b));
+  const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  function arrange(event: Event) {
+    event.preventDefault();
+    if (!form.separation) return (problem = "Choose the separation.");
+    problem = edit({
+      command: "geometry.set",
+      bankId,
+      envelope: form.topDepth.trim() ? { topDepth: form.topDepth } : undefined,
+      array: { arrange: true, spacer: { vendor: form.vendor, separation: Number(form.separation) }, fitEnvelope: form.fit },
+    }) ?? "";
+  }
+
   /** Vendor sizes for the chosen conduit, or all of them when it has no spacer of its own size. */
   function fits(size: string): boolean {
     const trade = types.find((type) => type.id === form.typeId)?.tradeSize;
@@ -105,7 +124,28 @@
 
 <h2>Array</h2>
 {#if !isArray && !empty}
-  <p class="note">This bank has a free layout. Array entry starts from a bank with no conduits.</p>
+  <h3>Arrange on spacers</h3>
+  <p class="note">These conduits were placed by hand.{grid ? ` They stand in ${many(grid.rows, "row")} and ${many(grid.columns, "column")}.` : ""} Choose a spacer to line them up on it. Each conduit keeps its size and its circuits. Undo puts them back.</p>
+  <form onsubmit={arrange}>
+    <fieldset disabled={locked}>
+      <div class="grid">
+        <label data-tip="arraySpacer"><span class="tip">Spacer</span>
+          <select bind:value={form.vendor} onchange={() => (form.separation = "")}>
+            {#each vendors as name (name)}<option value={name}>{name}</option>{/each}
+          </select>
+        </label>
+        <label data-tip="separation"><span class="tip">Separation (in)</span>
+          <select bind:value={form.separation}>
+            <option value="">Choose</option>
+            {#each holding as value (value)}<option value={String(value)}>{value}</option>{/each}
+          </select>
+        </label>
+        {#if !isRaw(bank.envelope)}<label data-tip="topDepth"><span class="tip">Top depth ({unit})</span> <input bind:value={form.topDepth} inputmode="decimal" /></label>{/if}
+        <label class="check" data-tip="fitConcrete"><input type="checkbox" bind:checked={form.fit} /> <span class="tip">Size the concrete to fit</span></label>
+      </div>
+      <button type="submit">Arrange on spacers</button>
+    </fieldset>
+  </form>
 {:else}
   <form onsubmit={apply}>
     <fieldset disabled={locked}>

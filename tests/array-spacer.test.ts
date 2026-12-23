@@ -189,3 +189,61 @@ it("sizes the first bank as the Array form would for the same conduits", () => {
   expect(made.conduits).toHaveLength(9);
   expect(made.envelope).toEqual({ width: `${size.widthIn} in`, height: `${size.heightIn} in`, topDepth: `${size.topDepthIn} in` });
 });
+
+describe("arranging hand-placed conduits on spacers", () => {
+  const arrange = (session: Session, more: object = {}) => send(session, { command: "geometry.set", array: { arrange: true, spacer: CARLON, fitEnvelope: true, ...more } });
+  const cells = (session: Session) => Object.fromEntries(bankOf(session).conduits.map((c) => [c.id, `${(c.cell as Raw).row},${(c.cell as Raw).column}`]));
+  function free(places: [number, number, string?][]): Session {
+    const session = createSession();
+    send(session, { command: "project.create", units: "us" });
+    send(session, { command: "bank.create", name: "B", envelope: { width: 40, height: 40, topDepth: 30 } });
+    for (const [x, y, size] of places) expect(send(session, { command: "conduit.add", conduit: { typeId: `sch40-pvc-${size ?? "4"}`, wallRho: 480, x, y } }).changes).toBeTruthy();
+    return session;
+  }
+
+  it("keeps ids, order, sizes and circuits, and lands where the Array form would", () => {
+    // Uneven spacing, not entered row by row.
+    const session = free([[20.4, 6], [8, 14.2], [8.3, 6.4], [20, 13.8]]);
+    const cable = { material: "Cu", sizeKcmil: 250, conductorDiameter: "0.5 in", insulationThickness: "0.1 in", insulationRho: "350 Ccm/W", tempNormalC: 90 };
+    send(session, { command: "circuit.add", conduitId: "D2", circuit: { cable } });
+    const circuits = structuredClone(bankOf(session).circuits);
+    const before = structuredClone(bankOf(session));
+    expect(arrange(session).changes).toBeTruthy();
+    send(session, { command: "undo" });
+    expect(bankOf(session)).toEqual(before);
+    send(session, { command: "redo" });
+    expect(bankOf(session).circuits).toEqual(circuits);
+    expect(bankOf(session).conduits.map((c) => c.id)).toEqual(["D1", "D2", "D3", "D4"]);
+    expect(cells(session)).toEqual({ D1: "0,1", D2: "1,0", D3: "0,0", D4: "1,1" });
+    const made = start({ rows: 2, columns: 2, typeId: "sch40-pvc-4", wallRho: 480, spacer: CARLON, fitEnvelope: true });
+    expect(Object.values(at(session)).map(String).sort()).toEqual(Object.values(at(made)).map(String).sort());
+    expect(bankOf(session).envelope).toMatchObject({ width: (bankOf(made).envelope as Raw).width, height: (bankOf(made).envelope as Raw).height, topDepth: "30 in" });
+    expect(codes(session)).not.toContain("OVERLAP");
+  });
+
+  it("leaves gaps blank and puts mixed sizes on one bottom in one row", () => {
+    const session = free([[5, 5, "6"], [15, 7, "2"], [35, 5, "6"], [35, 15, "6"], [25, 15, "6"]]);
+    expect(arrange(session).changes).toBeTruthy();
+    expect(cells(session)).toEqual({ D1: "0,0", D2: "0,1", D3: "0,3", D4: "1,3", D5: "1,2" });
+    expect((bankOf(session).array as Raw).blank).toEqual(["1,3", "2,1", "2,2"]);
+  });
+
+  it("straightens staggered and centred rows without adding columns", () => {
+    const stagger = free([[5, 5], [12, 5], [19, 5], [8.5, 12], [15.5, 12], [22.5, 12]]);
+    arrange(stagger);
+    expect(bankOf(stagger).array).toMatchObject({ rows: 2, columns: 3 });
+    expect(cells(stagger)).toEqual({ D1: "0,0", D2: "0,1", D3: "0,2", D4: "1,0", D5: "1,1", D6: "1,2" });
+    const pyramid = free([[8.5, 5], [5, 12], [12, 12]]);
+    arrange(pyramid);
+    expect(bankOf(pyramid).array).toMatchObject({ rows: 2, columns: 2, blank: ["1,2"] });
+  });
+
+  it("refuses what it cannot place, and changes nothing", () => {
+    const session = free([[5, 5], [6, 6]]);
+    const before = structuredClone(session.document!.raw);
+    expect(arrange(session).errors[0]).toMatchObject({ code: "ARRANGE", message: "D1 and D2 stand in the same row and column. Move one of them first." });
+    expect(session.document!.raw).toEqual(before);
+    expect(arrange(free([])).ok).toBe(false);
+    expect(arrange(start({ rows: 1, columns: 2, typeId: "sch40-pvc-4", spacer: CARLON })).errors[0]!.code).toBe("ARRANGE");
+  });
+});

@@ -30,8 +30,10 @@
     edit: Edit;
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
+    /** Opens the Geometry step, where the spacers are. */
+    ongeometry: () => void;
   }
-  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
@@ -151,6 +153,10 @@
   <p class="note">x is from the left face and y is down from the top face, both to the conduit centre. Click a heading to sort the list.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
+{#if !fixed}
+  <p class="note">{conduits.length > 0 ? "To line these up on a vendor's spacers, " : "To place rows and columns on a vendor's spacers, "}<button type="button" class="link" onclick={ongeometry}>use Array in the Geometry step</button>.</p>
+{/if}
+
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
   {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
@@ -212,5 +218,6 @@
   td :global(.field) { width: 5.2rem; }
   td { white-space: normal; }
   .sort { font: inherit; font-weight: 650; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; }
+  .link { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .sort:hover { text-decoration: underline; }
 </style>
