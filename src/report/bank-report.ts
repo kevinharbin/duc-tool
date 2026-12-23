@@ -8,6 +8,7 @@
 import { bankSvg, showLength } from "../drawing/bank-svg.ts";
 import type { BankSolveReport, CircuitReport } from "../engine/report.ts";
 import type { Issue, NormalizedBank, NormalizedCircuit } from "../engine/types.ts";
+import { edgeDistanceM } from "../engine/reinforced.ts";
 import { IN_PER_M } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ABOUT } from "../library/help.ts";
@@ -23,6 +24,16 @@ import { isSplit, placesText, setCountOf } from "../schema/split.ts";
 import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
 import { REPORT_STYLE } from "./print-style.ts";
+
+export interface ReinforcedInput {
+  layout: BankLayout;
+  /** Null when no calculation is run. */
+  run: { result: BankSolveReport; summary: ResultsSummary } | null;
+  atLoad: BankSolveReport | null;
+  atLoadNote: string | null;
+  /** Warnings that the Basic bank does not have. */
+  warnings: Issue[];
+}
 
 export interface BankReportInput {
   project: ProjectHeader;
@@ -46,7 +57,8 @@ export interface BankReportInput {
   library: { row(id: string): CableRow | undefined; checked: ReadonlySet<string> } | null;
   conduitTypes: readonly ConduitType[];
   override: StandardsOverride | null;
-  hasReinforced: boolean;
+  /** The Reinforced variant for the appendix. Null when the bank has none. */
+  reinforced: ReinforcedInput | null;
   /** ISO time of the report. */
   at: string;
   allPositions: boolean;
@@ -172,16 +184,18 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ["Method", iec ? IEC_LABEL : esc(bank.method === "neher-mcgrath" ? "Neher-McGrath, steady state [N1]" : bank.method)],
     ...(shown && !iec ? [["Solve mode", esc(modeText(shown))]] : []),
     ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)"],
-    ...(input.hasReinforced ? [["Reinforced variant", "This bank has a Reinforced (road crossing) variant. Its results are not in this report."]] : []),
+    ...(input.reinforced ? [["Reinforced variant", "This bank has a Reinforced (road crossing) variant. See the appendix."]] : []),
   ];
   const sections: string[] = [];
+  const appendix: string[] = [];
   /** A heading stays with the first part, unless that is a long table or list. */
-  const section = (title: string, ...given: string[]) => {
+  const add = (to: string[], prefix: string, title: string, given: string[]) => {
     const [first = "", ...rest] = given.filter(Boolean);
-    const heading = `<h2>${sections.length + 1}. ${esc(title)}</h2>`;
+    const heading = `<h2>${prefix}${to.length + 1}. ${esc(title)}</h2>`;
     const short = (first.match(/<tr>/g) ?? []).length <= KEEP_ROWS + 1 && (first.match(/<li>/g) ?? []).length <= 8;
-    sections.push((short ? `<div class="keep">${heading}${first}</div>` : heading + first) + rest.join(""));
+    to.push((short ? `<div class="keep">${heading}${first}</div>` : heading + first) + rest.join(""));
   };
+  const section = (title: string, ...given: string[]) => add(sections, "", title, given);
   section("Case basis and inputs",
     `<table class="head"><tbody>${basis.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join("")}</tbody></table>`,
     iec ? `<p class="notice">${IEC_LABEL}. No calculation is run for this method, so this report has no results. Neher-McGrath is the validated reference.</p>` : "",
@@ -189,7 +203,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs));
 
   // ---- 2. Summary
-  if (run && rating) section("Summary", summaryTable(input, bank, circuits, rating, caption + mark, cableText, conduitsText));
+  if (run && rating) section("Summary", summaryTable({ result: run.result, atLoad: input.atLoad, atLoadNote: input.atLoadNote, rating }, bank, circuits, caption + mark, cableText, conduitsText));
 
   // ---- 3. Warnings
   const warnings = run?.warnings.map((issue) => issue.message) ?? [];
@@ -197,9 +211,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const { row } = cableOf(circuit);
     return row && rowLabel(row, checked) === "Generic" ? [`Circuit ${text(circuit.id)} uses a generic cable row, not a cited vendor product.`] : [];
   }))];
-  const hot = (input.atLoad?.normal?.final ? input.atLoad.normal.circuits : []).filter((circuit) => circuit.overLimit)
-    .map((circuit) => `At the entered loads circuit ${circuit.id} reaches ${one(circuit.temperatureC)} °C, over its ${one(circuit.limitC)} °C limit.`);
-  const notes = [...hot, ...warnings, ...generic];
+  const notes = [...hotAtLoad(input.atLoad), ...warnings, ...generic];
   const flags = shown?.exampleFlags ?? [];
   if (notes.length > 0 || flags.length > 0) section("Warnings",
     notes.length > 0 ? list(notes) : "",
@@ -217,13 +229,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   }
 
   // ---- 4. Heat map
-  if (basic?.heatMap && rating) {
-    const scale = heatScale(rating, bank.ambientEarthC);
-    const over = rating.conduits.some((duct) => duct.overLimit);
-    const ducts = Object.fromEntries(rating.conduits.map((duct) => [duct.conduitId, { label: ductLabel(duct, true), fill: duct.temperatureC == null ? null : heatColour(duct.temperatureC, scale), over: duct.overLimit }]));
-    const map = bankSvg(layout, units, "", null, { ducts, title: "heat map", note: "Hottest conductor in each conduit, °C. Normal rating." });
-    if (map) section("Heat map", `<div class="figure"><p><strong>${esc(caption)}</strong>${mark} · hottest conductor in each conduit, normal rating</p>${map.svg}<div class="legend">${legend(scale)}</div>${over ? `<p class="foot">${OVER_MARK} and a heavy ring: over the limit of its hottest conductor.</p>` : ""}</div>`);
-  }
+  if (basic?.heatMap && rating) section("Heat map", heatFigure(layout, rating, bank.ambientEarthC, units, `<strong>${esc(caption)}</strong>${mark}`, "duc-heat"));
 
   // ---- 5. Schedules
   const sizeOf = (conduit: Raw, index: number) => {
@@ -295,8 +301,49 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
     conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", "Centre x, y from the top left of the concrete", "Wall ρ", "Source"], conduitRows) : "");
 
+  // ---- appendix: only what the Reinforced variant changes
+  const extra = input.reinforced;
+  const set = extra?.layout.reinforced;
+  const box = extra?.layout.envelope;
+  const extraNotes: string[] = [];
+  const signedLength = (metres: number) => (Math.abs(metres) < 1e-6 ? length(0) : `${metres > 0 ? "+" : "−"}${length(Math.abs(metres))}`);
+  if (extra && set && box) {
+    const put = (title: string, ...given: string[]) => add(appendix, "A", title, given);
+    const pairs = (rows: string[][]) => `<table class="head wide"><tbody>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>`;
+    put("Reinforced cross-section", `<div class="figure">${bankSvg(extra.layout, units)?.svg ?? ""}</div>`);
+    put("Envelope and rebar", pairs([
+      ["Concrete envelope, width × height", `${length(box.widthM)} × ${length(box.heightM)}`],
+      ["Edge distance, each side", `${length(edgeDistanceM(set))} from the outermost conduit OD: ${showLength(set.clearM * IN_PER_M, units)} clear + ${showLength(set.barDiameterM * IN_PER_M, units)} bar + ${showLength(set.coverM * IN_PER_M, units)} cover`],
+      ["Rebar", `${set.barSize} (${length(set.barDiameterM)}) at ${length(set.spacingM)} on centre at most, cage on all four sides`],
+      ["Extent along the run", set.extent],
+      ["Rebar in the calculation", "Rebar drawn only, not in the calculation: conservative."],
+    ]));
+    const checks = [
+      ["Conduit to bar, clear", set.clearM, set.minClearM],
+      ["Bar to concrete face, cover", set.coverM, set.minCoverM],
+      ["Grade to top of concrete", box.topDepthM, set.minTopDepthM],
+    ] as const;
+    put("Depths and checks",
+      table("Checks", ["Check", "Value", "Minimum", "Result"], checks.map(([name, value, least]) => [name, length(value), length(least), value < least - 1e-6 ? '<span class="over">Under the minimum</span>' : "OK"])),
+      table("Conduit depths", ["Conduit", "Grade to conduit centre", "Change vs Basic"], extra.layout.conduits.map((conduit) => {
+        const before = layout.conduits.find((item) => item.index === conduit.index);
+        const depth = box.topDepthM + conduit.yM;
+        return [esc(conduit.id), length(depth), before && layout.envelope ? signedLength(depth - layout.envelope.topDepthM - before.yM) : DASH];
+      })));
+    const variant = extra.run?.summary.variants[0];
+    if (extra.run && variant?.normal && run && rating) {
+      const label = `Reinforced · ${extra.run.summary.caption}`;
+      const tag = extra.run.summary.exampleData ? ` ${EXAMPLE}` : "";
+      put("Results", summaryTable({ result: extra.run.result, atLoad: extra.atLoad, atLoadNote: extra.atLoadNote, rating: variant.normal }, bank, circuits, label + tag, cableText, conduitsText,
+        { result: run.result, atLoad: input.atLoad }));
+      if (variant.heatMap) put("Heat map", heatFigure({ ...extra.layout, hideRebar: true }, variant.normal, bank.ambientEarthC, units, `<strong>${esc(label)}</strong>${tag}`, "duc-heat-reinforced"));
+    }
+    extraNotes.push(...hotAtLoad(extra.atLoad), ...groupBars(extra.warnings.map((issue) => issue.message.replace(/^Reinforced: /, ""))));
+    if (extraNotes.length > 0) put("Warnings, Reinforced only", list(extraNotes));
+  }
+
   // ---- end matter
-  const everything = sections.join("");
+  const everything = [...sections, ...appendix].join("");
   const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
   section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
   section("Assumptions and limitations", list([
@@ -324,6 +371,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...(iec ? [IEC_LABEL] : []),
     ...(example ? ["EXAMPLE DATA: a value used here has no cited source"] : []),
     ...(notes.length > 0 ? [`${notes.length} ${notes.length === 1 ? "warning" : "warnings"}`] : []),
+    ...(extraNotes.length > 0 ? [`${extraNotes.length} more for the Reinforced variant, in the appendix`] : []),
     ...(input.override ? ["Replaced standards values in use"] : []),
   ].join(" · ") || "None";
   const front = `<div class="front"><h1>${esc(layout.name)} ${iec ? "duct bank" : "ampacity"} report</h1>
@@ -339,7 +387,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
 <p class="signoff">Reviewed by: <span class="line"></span>Date: <span class="line short"></span></p></div>`;
   const running = `<div class="running">${project.number.trim() ? `<span>${esc(project.number)}</span>` : ""}<span>${esc(project.name)}</span><span><strong>${esc(layout.name)}</strong>${iec ? ` · ${IEC_LABEL}` : ""}</span><span class="when">${date}</span></div>`;
   const title = [project.number.trim(), layout.name, "report", date].filter(Boolean).join(" ");
-  const body = `<div class="duc-report"><table class="duc-sheet"><thead><tr><td>${running}</td></tr></thead><tbody><tr><td>${front}</td></tr>${sections.map((item) => `<tr><td>${item}</td></tr>`).join("")}</tbody></table></div>`;
+  const body = `<div class="duc-report"><table class="duc-sheet"><thead><tr><td>${running}</td></tr></thead><tbody><tr><td>${front}</td></tr>${sections.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${item}</td></tr>`).join("")}${appendix.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${i === 0 ? '<h1 class="appendix">Appendix: Reinforced (road crossing) variant</h1>' : ""}${item}</td></tr>`).join("")}</tbody></table></div>`;
   return { title, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_STYLE}</style></head><body>${body}</body></html>\n` };
 }
 
@@ -377,19 +425,69 @@ function groupFlags(flags: ResultsSummary["exampleFlags"]): string[] {
   return [...groups].map(([what, where]) => `${what} At: ${where.join(", ")}.`);
 }
 
-function summaryTable(input: BankReportInput, bank: NormalizedBank, circuits: Raw[], rating: RatingSummary, caption: string, cableText: (circuit: Raw) => string, conduitsText: (circuit: Raw) => string): string {
-  const { result } = input.run!;
+/** Circuits that their entered loads take over the limit. */
+function hotAtLoad(report: BankSolveReport | null): string[] {
+  return (report?.normal?.final ? report.normal.circuits : []).filter((circuit) => circuit.overLimit)
+    .map((circuit) => `At the entered loads circuit ${circuit.id} reaches ${one(circuit.temperatureC)} °C, over its ${one(circuit.limitC)} °C limit.`);
+}
+
+/** The same cover on many bars is one line. */
+function groupBars(messages: string[]): string[] {
+  const bars = new Map<string, string[]>();
+  const out: (string | { rest: string })[] = [];
+  for (const message of messages) {
+    const [, bar, rest] = /^Bar (\S+) (cover is .*)$/.exec(message) ?? [];
+    if (!bar || !rest) out.push(message);
+    else if (bars.has(rest)) bars.get(rest)!.push(bar);
+    else {
+      bars.set(rest, [bar]);
+      out.push({ rest });
+    }
+  }
+  return out.map((item) => {
+    if (typeof item === "string") return item;
+    const names = bars.get(item.rest)!;
+    return names.length === 1 ? `Bar ${names[0]} ${item.rest}` : `Bars ${names.join(", ")}: ${item.rest}`;
+  });
+}
+
+function heatFigure(layout: BankLayout, rating: RatingSummary, ambientC: number, units: "us" | "si", caption: string, id: string): string {
+  const scale = heatScale(rating, ambientC);
+  const over = rating.conduits.some((duct) => duct.overLimit);
+  const ducts = Object.fromEntries(rating.conduits.map((duct) => [duct.conduitId, { label: ductLabel(duct, true), fill: duct.temperatureC == null ? null : heatColour(duct.temperatureC, scale), over: duct.overLimit }]));
+  const map = bankSvg(layout, units, "", null, { ducts, title: "heat map", note: "Hottest conductor in each conduit, °C. Normal rating." });
+  return map ? `<div class="figure"><p>${caption} · hottest conductor in each conduit, normal rating</p>${map.svg}<div class="legend">${legend(scale, id)}</div>${over ? `<p class="foot">${OVER_MARK} and a heavy ring: over the limit of its hottest conductor.</p>` : ""}</div>` : "";
+}
+
+/** Signed, from the values as they are printed, so the column agrees with the two tables. */
+function change(now: number | null | undefined, before: number | null | undefined, unit: string): string {
+  if (now == null || before == null) return DASH;
+  const difference = Number(now.toFixed(1)) - Number(before.toFixed(1));
+  const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}`;
+  const rounded = Number(difference.toFixed(1));
+  return `${signed(rounded)} ${unit}${unit === "A" && before > 0 ? ` (${signed(Number(((100 * rounded) / before).toFixed(1)))}%)` : ""}`;
+}
+
+interface Solved {
+  result: BankSolveReport;
+  atLoad: BankSolveReport | null;
+}
+
+/** With `basic` it is the table of the appendix: no column that Basic already gave, and the change from Basic. */
+function summaryTable(input: Solved & { atLoadNote: string | null; rating: RatingSummary }, bank: NormalizedBank, circuits: Raw[], caption: string, cableText: (circuit: Raw) => string, conduitsText: (circuit: Raw) => string, basic?: Solved): string {
+  const { result, rating } = input;
   const mode = result.solveMode;
   const normal = new Map(result.normal!.circuits.map((item) => [item.id, item]));
   const emergency = new Map((result.emergency?.circuits ?? []).map((item) => [item.id, item]));
   const settled = result.emergency?.final === true;
   const atLoad = new Map((input.atLoad?.normal?.final ? input.atLoad.normal.circuits : []).map((item) => [item.id, item]));
+  const name = basic ? "Reinforced" : "Basic";
   const applies = (id: string) => emergency.get(id)?.emergencyNotApplicable === false;
   const anyEmergency = bank.circuits.some((circuit) => applies(circuit.id));
   const head = [
     "Circuit ID", "Conduit(s)", "Cable", "Sets per phase", "Load (A) and LF",
-    mode === "A" ? "Uniform ampacity (A)" : mode === "C" ? "Temperature at load (°C)" : "Ampacity, Basic (A)",
-    mode === "A" ? "Max conductor temp at load (°C)" : mode === "C" ? "Temperature limit (°C)" : "Max conductor temp, Basic (°C)",
+    mode === "A" ? "Uniform ampacity (A)" : mode === "C" ? "Temperature at load (°C)" : `Ampacity, ${name} (A)`,
+    mode === "A" ? "Max conductor temp at load (°C)" : mode === "C" ? "Temperature limit (°C)" : `Max conductor temp, ${name} (°C)`,
     ...(anyEmergency ? [mode === "A" ? "Uniform emergency ampacity (A)" : mode === "C" ? "Emergency limit (°C)" : "Emergency rating (A)"] : []),
     "Limiting position",
   ];
@@ -425,7 +523,23 @@ function summaryTable(input: BankReportInput, bank: NormalizedBank, circuits: Ra
     anyEmergency && bank.circuits.some((circuit) => !applies(circuit.id)) ? "n/a: the cable has no emergency limit." : "",
     anyEmergency && !settled ? "The emergency rating did not settle, so it has no result." : "",
   ].filter(Boolean);
-  return table(caption, head, rows, ' data-report="summary"') + feet.map((item) => `<p class="foot">${esc(item)}</p>`).join("");
+  if (basic) {
+    const was = new Map(basic.result.normal!.circuits.map((item) => [item.id, item]));
+    const wasAtLoad = new Map((basic.atLoad?.normal?.final ? basic.atLoad.normal.circuits : []).map((item) => [item.id, item]));
+    head.push("Change vs Basic");
+    rows.forEach((row, i) => {
+      const { id, role } = bank.circuits[i]!;
+      const sets = setCountOf(circuits.find((item) => text(item.id) === id) ?? {});
+      const total = (value: number | null | undefined) => (value == null ? null : value * sets);
+      row.push(mode === "C" ? change(normal.get(id)?.temperatureC, was.get(id)?.temperatureC, "°C")
+        : role === "fixed-current" ? change(atLoad.get(id)?.temperatureC, wasAtLoad.get(id)?.temperatureC, "°C")
+          : change(total(normal.get(id)?.currentA), total(was.get(id)?.currentA), "A"));
+    });
+    // Conduits, cable, sets and load are the same as in Basic.
+    for (const row of [head, ...rows]) row.splice(1, 4);
+    feet.push(mode === "C" ? "Change vs Basic: temperature at load." : `Change vs Basic: ampacity${bank.circuits.some((circuit) => circuit.role === "fixed-current") ? ", or temperature at load for a fixed load" : ""}.`);
+  }
+  return table(caption, head, rows, basic ? ' data-report="reinforced"' : ' data-report="summary"') + feet.map((item) => `<p class="foot">${esc(item)}</p>`).join("");
 }
 
 const margin = (conductor: { limitC: number | null; temperatureC: number | null }) => (conductor.limitC ?? Infinity) - (conductor.temperatureC ?? -Infinity);
@@ -447,9 +561,9 @@ function positionTables(rating: RatingSummary, units: "us" | "si", all: boolean,
   return [`<p>${all ? "The hottest conductor of each circuit in each conduit." : "The hottest conductor of each circuit."} I is the current in one conductor. T is its temperature.</p>${out[0] ?? ""}`, ...out.slice(1)];
 }
 
-function legend(scale: { lowC: number; highC: number }): string {
+function legend(scale: { lowC: number; highC: number }, id: string): string {
   const stops = [0, 1 / 3, 2 / 3, 1].map((at) => `<stop offset="${at}" stop-color="${heatColour(scale.lowC + at * (scale.highC - scale.lowC), scale)}"/>`).join("");
-  return `<svg viewBox="0 0 460 34" font-family="Arial, Helvetica, sans-serif" font-size="11"><defs><linearGradient id="duc-heat">${stops}</linearGradient></defs><rect x="0.5" y="2" width="459" height="12" fill="url(#duc-heat)" stroke="#1c1915"/><text x="0" y="28">${scale.lowC.toFixed(0)} °C ambient</text><text x="460" y="28" text-anchor="end">${scale.highC.toFixed(0)} °C, highest limit</text></svg>`;
+  return `<svg viewBox="0 0 460 34" font-family="Arial, Helvetica, sans-serif" font-size="11"><defs><linearGradient id="${id}">${stops}</linearGradient></defs><rect x="0.5" y="2" width="459" height="12" fill="url(#${id})" stroke="#1c1915"/><text x="0" y="28">${scale.lowC.toFixed(0)} °C ambient</text><text x="460" y="28" text-anchor="end">${scale.highC.toFixed(0)} °C, highest limit</text></svg>`;
 }
 
 /** The bank with every circuit held at its entered load, or why that cannot be done. The Emergency rating is not needed. */
