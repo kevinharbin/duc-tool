@@ -48,7 +48,7 @@
     </label>
     <Field label={`Clear (${unit})`} value={shown(stored.clear) || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
     <Field label={`Cover (${unit})`} value={shown(stored.cover) || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
-    <Field label={`Spacing (${unit})`} value={shown(stored.spacing) || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint="On centre, never wider" />
+    <Field label={`Spacing (${unit})`} value={shown(stored.spacing) || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
     <Field label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
     <Field label={`Minimum clear (${unit})`} value={shown(stored.minClear) || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
     <Field label={`Minimum cover (${unit})`} value={shown(stored.minCover) || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />

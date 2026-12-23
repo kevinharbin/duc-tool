@@ -10,7 +10,7 @@
  */
 
 import { COVER_MIN_IN } from "../engine/geometry.ts";
-import { BARE_GROUND_DEFAULT, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
@@ -262,7 +262,7 @@ function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
     enabled: given.enabled === undefined ? true : Boolean(given.enabled),
     barSize,
     barDiameter: diameter == null ? undefined : length(diameter, "bar diameter", ctx.units, "positive"),
-    spacing: length(given.spacing ?? current.spacing ?? specLength(REINFORCED_DEFAULTS.spacingIn, ctx.units), "bar spacing", ctx.units, "positive"),
+    spacing: barSpacing(ctx, given.spacing ?? current.spacing ?? specLength(REINFORCED_DEFAULTS.spacingIn, ctx.units), diameter),
     clear: length(given.clear ?? current.clear ?? specLength(REINFORCED_DEFAULTS.clearIn, ctx.units), "rebar clear", ctx.units, "any"),
     cover: length(given.cover ?? current.cover ?? specLength(REINFORCED_DEFAULTS.coverIn, ctx.units), "concrete cover", ctx.units, "any"),
     topDepth,
@@ -310,15 +310,47 @@ function bareGroundFields(ctx: Context, given: Raw, current: Raw | null): Raw {
   return out;
 }
 
-function defaultGroundPlace(ctx: Context): { x: string; y: string } {
+function barSpacing(ctx: Context, value: unknown, diameter: unknown): string {
+  const spacingM = blank(value) ? null : readLength(value, ctx.units);
+  const diameterM = readLength(diameter, ctx.units) ?? 0.625 * 0.0254;
+  const minimum = minBarSpacingM(diameterM);
+  if (spacingM == null || spacingM < minimum - 1e-9) {
+    throw new Refusal("SPACING", `Bar spacing must be at least ${written(minimum, ctx.units)}, and more than the bar diameter.`);
+  }
+  return length(value, "bar spacing", ctx.units, "positive");
+}
+
+function defaultGroundPlace(ctx: Context, diameterM: number): { x: string; y: string } {
   const reinforced = isRaw(ctx.bank.reinforced) && ctx.bank.reinforced.enabled === true;
   const layout = bankLayout(ctx.root, ctx.bankId, reinforced ? "reinforced" : "basic");
   const width = layout?.envelope?.widthM ?? 0.3;
-  // Sit in the top cover, clear of the cage and the conduits.
-  const y = layout?.envelope ? Math.min((layout.edgeM ?? 0.0762) / 2, layout.envelope.heightM * 0.12) : 0.03;
+  const height = layout?.envelope?.heightM ?? 0.3;
+  // Sit in the top cover, clear of the cage, the conduits and earlier grounds.
+  const y = layout?.envelope ? Math.min((layout.edgeM ?? 0.0762) / 2, height * 0.12) : 0.03;
+  const taken = [
+    ...(layout?.bareGrounds ?? []).map((ground) => ({ xM: ground.xM, yM: ground.yM, r: ground.diameterM / 2 })),
+    ...(layout?.conduits ?? []).map((conduit) => ({ xM: conduit.xM, yM: conduit.yM, r: conduit.outerDiameterM / 2 })),
+    ...(layout?.bars ?? []).map((bar) => ({ xM: bar.xM, yM: bar.yM, r: bar.diameterM / 2 })),
+  ];
+  const radius = diameterM / 2;
+  const startX = Math.max(radius + 0.02, Math.min(width * 0.12, width / 2));
+  const cageTop = layout?.cage?.y0M ?? height * 0.22;
+  const yM = Math.min(y, Math.max(radius + 0.01, cageTop - radius - 0.02));
+  const step = Math.max(0.045, radius * 6);
+  const candidates: { xM: number; yM: number }[] = [];
+  for (let i = 0; i < 16; i++) {
+    const xM = startX + i * step;
+    if (xM + radius > width) break;
+    candidates.push({ xM, yM });
+  }
+  const clearOf = (spot: { xM: number; yM: number }) =>
+    spot.xM - radius >= -1e-9 && spot.yM - radius >= -1e-9 && spot.xM + radius <= width + 1e-9 && spot.yM + radius <= height + 1e-9
+    && taken.every((item) => Math.hypot(spot.xM - item.xM, spot.yM - item.yM) >= radius + item.r + 0.002);
+  const free = candidates.find(clearOf);
+  const spot = free ?? { xM: Math.min(width - radius, startX + taken.length * step), yM };
   return {
-    x: written(width / 2 - (layout?.shiftXM ?? 0), ctx.units),
-    y: written(y - (layout?.shiftYM ?? 0), ctx.units),
+    x: written(spot.xM - (layout?.shiftXM ?? 0), ctx.units),
+    y: written(spot.yM - (layout?.shiftYM ?? 0), ctx.units),
   };
 }
 
@@ -327,7 +359,8 @@ function bareGroundAdd(ctx: Context, request: EditorRequest): Write[] {
   const fields = bareGroundFields(ctx, given, null);
   const list = bareGroundsOf(ctx);
   const id = newId(list, fields.id, "G", "Ground");
-  const place = defaultGroundPlace(ctx);
+  const diameterM = readLength(fields.outerDiameter, ctx.units) ?? 0.02;
+  const place = defaultGroundPlace(ctx, diameterM);
   if (fields.x == null) fields.x = place.x;
   if (fields.y == null) fields.y = place.y;
   return [{ path: `${ctx.path}.bareGrounds[${list.length}]`, value: dropBlank({ ...fields, id }) }];

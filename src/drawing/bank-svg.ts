@@ -67,7 +67,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
   const minY = Math.min(0, extras.top, ...layout.conduits.map((c) => (c.yM - c.outerDiameterM / 2) * IN_PER_M));
   const maxX = Math.max(width, right);
   const maxY = Math.max(height, low);
-  const box = { x: minX - text * 6, y: minY - text * 5, w: maxX - minX + text * 13, h: maxY - minY + text * 14 };
+  const rightPad = text * (layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 ? 22 : 13);
+  const box = { x: minX - text * 6, y: minY - text * 7, w: maxX - minX + rightPad, h: maxY - minY + text * 18 };
   const show = (inches: number) => showLength(inches, units);
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
@@ -159,7 +160,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
       const from = cover.face === "top" ? 0 : cy + r;
       const x = cx + r * 0.6;
       stroke(x, from, x, from + gap);
-      say(x + text * 0.3, from + gap / 2 + text * 0.35, show(gap));
+      say(x - text * 0.3, from + gap / 2 + text * 0.35, show(gap), ' text-anchor="end"');
     }
   }
 
@@ -170,19 +171,14 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
     const cy = ground.yM * IN_PER_M;
     const r = (ground.diameterM / 2) * IN_PER_M;
     out.push(`<circle data-bare-ground="${xml(ground.id)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${GROUND_COLOUR}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
-    say(cx, cy - r - text * 0.2, `${ground.id} ${ground.size} ${ground.material} 0 A`, middle, text * 0.8);
-    stroke(cx, cy, cx + Math.max(r * 2, text), cy);
-    say(cx + Math.max(r * 2, text) + text * 0.2, cy - text * 0.2, `${show(cx)}, ${show(cy)}`, "", text * 0.75);
+    const labelY = cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45;
+    say(cx, labelY, `${ground.id} 0 A`, middle, text * 0.75);
   }
   if (layout.warningTape?.shown && layout.envelope) {
-    const y = -text * 1.6;
+    const y = -text * 2.4;
     stroke(0, y, width, y, ' data-warning-tape="true"', "#c45c12");
-    say(width + text * 0.3, y + text * 0.3, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.8);
+    say(0, y - text * 0.35, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.75);
   }
-  if (layout.drawingNotes) {
-    say(0, maxY + text * 1.4, layout.drawingNotes, "", text * 0.8);
-  }
-
   const bar = scaleBar(Math.max(width, height), units);
   const barY = below + text * 2.6;
   stroke(0, barY, bar.inches, barY, ' data-scale-bar="true"');
@@ -190,6 +186,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
   say(0, barY + text * 1.9, `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
+  if (layout.drawingNotes) say(0, barY + text * 3.1, layout.drawingNotes, "", text * 0.8);
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;
   return { svg, widthIn: box.w, heightIn: box.h };

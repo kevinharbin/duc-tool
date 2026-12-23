@@ -25,32 +25,43 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
   const settings = isRaw(raw) ? readReinforced(raw, units, layout.envelope?.topDepthM ?? null) : null;
   const grounds = isRaw(raw) ? readBareGrounds(raw, units) : [];
 
+  const basicItems = drawingItemIssues({
+    envelope: layout.envelope,
+    conduits: layout.conduits,
+    bars: [],
+    grounds,
+  });
+
   if (!settings) {
-    const items = drawingItemIssues({
-      envelope: layout.envelope,
-      conduits: layout.conduits,
-      bars: [],
-      grounds,
-    });
-    return { errors: [...basic.errors, ...items.errors], warnings: [...basic.warnings, ...items.warnings] };
+    return { errors: [...basic.errors, ...basicItems.errors], warnings: [...basic.warnings, ...basicItems.warnings] };
   }
 
   const derived = deriveReinforced(layout.conduits, settings);
   if (!derived) {
     return {
-      errors: basic.errors,
-      warnings: [...basic.warnings, { code: "REINFORCED", message: "Add a conduit before the Reinforced envelope can be built.", path: layout.id }],
+      errors: [...basic.errors, ...basicItems.errors],
+      warnings: [...basic.warnings, ...basicItems.warnings, { code: "REINFORCED", message: "Add a conduit before the Reinforced envelope can be built.", path: layout.id }],
     };
   }
   const cage = reinforcedIssues({ settings, derived });
-  const items = drawingItemIssues({
+  const reinforcedItems = drawingItemIssues({
     envelope: derived.envelope,
     conduits: derived.conduits,
     bars: derived.bars,
     grounds: grounds.map((ground) => ({ ...ground, xM: ground.xM + derived.shiftXM, yM: ground.yM + derived.shiftYM })),
   });
   return {
-    errors: [...basic.errors, ...cage.errors, ...items.errors],
-    warnings: [...basic.warnings, ...cage.warnings, ...items.warnings],
+    errors: uniqueIssues([...basic.errors, ...basicItems.errors, ...cage.errors, ...reinforcedItems.errors]),
+    warnings: uniqueIssues([...basic.warnings, ...basicItems.warnings, ...cage.warnings, ...reinforcedItems.warnings]),
   };
+}
+
+function uniqueIssues(issues: Issue[]): Issue[] {
+  const seen = new Set<string>();
+  return issues.filter((issue) => {
+    const key = `${issue.code}|${issue.path}|${issue.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

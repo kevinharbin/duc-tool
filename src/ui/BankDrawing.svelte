@@ -36,8 +36,9 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
   let pad = $derived(span * 0.17);
-  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 1.6 : null);
-  let viewTop = $derived(Math.min(-pad * 0.55, (tapeY ?? 0) - text * 1.4));
+  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
+  let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
+  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0) ? 1.8 : 1));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
@@ -117,7 +118,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad} ${viewTop} ${width + pad * 2} ${height + pad * 1.6 - viewTop}`}
+  viewBox={`${-pad} ${viewTop} ${width + pad + viewRight} ${height + pad * 1.9 - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}`}
   onpointermove={move}
@@ -202,7 +203,7 @@
     {:else}
       {@const from = cover.face === "top" ? 0 : cy + r}
       <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
-      <text data-cover={cover.face} x={cx + r * 0.6 + text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text}>{show(gap)}</text>
+      <text data-cover={cover.face} x={cx + r * 0.6 - text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {/if}
   {/each}
 
@@ -211,14 +212,14 @@
     {@const cy = ground.yM * IN_PER_M}
     {@const r = (ground.diameterM / 2) * IN_PER_M}
     <circle data-bare-ground={ground.id} {cx} {cy} {r} class="bare" />
-    <text x={cx} y={cy - r - text * 0.2} font-size={text * 0.8} text-anchor="middle">{ground.id} {ground.size} 0 A</text>
+    <text x={cx} y={cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45} font-size={text * 0.75} text-anchor="middle">{ground.id} 0 A</text>
   {/each}
   {#if tapeY != null}
     <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
-    <text x={width + text * 0.3} y={tapeY + text * 0.3} font-size={text * 0.8}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
+    <text x="0" y={tapeY - text * 0.35} font-size={text * 0.75}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
   {/if}
   {#if layout.drawingNotes}
-    <text x="0" y={height + pad * 0.95} font-size={text * 0.8}>{layout.drawingNotes}</text>
+    <text x="0" y={height + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
   {/if}
 
   {#if ghost && placingM != null}

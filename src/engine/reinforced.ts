@@ -25,11 +25,17 @@ export const REINFORCED_DEFAULTS = {
 } as const;
 
 export const WARNING_TAPE_DEFAULT_IN = 6;
+/** Longitudinal bars stay at least this far apart, and at least two bar diameters. */
+export const MIN_BAR_SPACING_IN = 2;
 export const BARE_GROUND_DEFAULT = { size: "4/0 AWG", material: "Cu" as const, bare: true };
 
 /** Spec inch defaults written in the project unit system. */
 export function specLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${inches} in` : `${Number((inches * 25.4).toFixed(3))} mm`;
+}
+
+export function minBarSpacingM(barDiameterM: number): number {
+  return Math.max(MIN_BAR_SPACING_IN * M_PER_IN, 2 * barDiameterM);
 }
 
 const TOLERANCE_M = 1e-6;
@@ -171,10 +177,12 @@ export function placeBars(
   diameterM: number,
   spacingM: number,
 ): LayoutBar[] {
-  const top = evenAlong(cage.x0M, cage.x1M, spacingM);
-  const bottom = evenAlong(cage.x0M, cage.x1M, spacingM);
-  const left = evenAlong(cage.y0M, cage.y1M, spacingM);
-  const right = evenAlong(cage.y0M, cage.y1M, spacingM);
+  // A tiny spacing would place overlapping bars and can freeze the drawing.
+  const step = Math.max(spacingM, diameterM);
+  const top = evenAlong(cage.x0M, cage.x1M, step);
+  const bottom = evenAlong(cage.x0M, cage.x1M, step);
+  const left = evenAlong(cage.y0M, cage.y1M, step);
+  const right = evenAlong(cage.y0M, cage.y1M, step);
   const bars: LayoutBar[] = [];
   const add = (xM: number, yM: number) => {
     bars.push({ id: `R${bars.length + 1}`, xM, yM, diameterM });
@@ -260,6 +268,14 @@ export function reinforcedIssues(input: {
   const { settings, derived } = input;
   const radius = settings.barDiameterM / 2;
 
+  if (settings.spacingM < minBarSpacingM(settings.barDiameterM) - TOLERANCE_M) {
+    errors.push({
+      code: "REBAR_SPACING",
+      message: `Bar spacing is ${inches(settings.spacingM)}, under the ${inches(minBarSpacingM(settings.barDiameterM))} minimum.`,
+      path: "reinforced.spacing",
+    });
+  }
+
   if (settings.topDepthM < settings.minTopDepthM - TOLERANCE_M) {
     warnings.push({
       code: "REINFORCED_DEPTH",
@@ -325,9 +341,12 @@ export function drawingItemIssues(input: {
   const { envelope, conduits, bars, grounds } = input;
   for (const ground of grounds) {
     if (envelope && !circleInside(ground.xM, ground.yM, ground.diameterM / 2, envelope)) {
+      const crosses = ground.xM > 0 && ground.yM > 0 && ground.xM < envelope.widthM && ground.yM < envelope.heightM;
       errors.push({
         code: "BARE_GROUND_OUTSIDE",
-        message: `Bare ground ${ground.id} is outside the concrete.`,
+        message: crosses
+          ? `Bare ground ${ground.id} crosses the concrete edge.`
+          : `Bare ground ${ground.id} is outside the concrete.`,
         path: ground.id,
       });
     }
@@ -352,6 +371,18 @@ export function drawingItemIssues(input: {
       }
     }
   }
+  grounds.forEach((ground, i) => {
+    for (const other of grounds.slice(i + 1)) {
+      const gap = Math.hypot(ground.xM - other.xM, ground.yM - other.yM) - (ground.diameterM + other.diameterM) / 2;
+      if (gap < -TOLERANCE_M) {
+        errors.push({
+          code: "BARE_GROUND_OVERLAP",
+          message: `Bare ground ${ground.id} overlaps bare ground ${other.id} by ${inches(-gap)}.`,
+          path: ground.id,
+        });
+      }
+    }
+  });
   return { errors, warnings };
 }
 

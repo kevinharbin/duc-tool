@@ -105,6 +105,24 @@ describe("reinforced geometry", () => {
     expect((bankOf(session).reinforced as Raw).topDepth).toBeUndefined();
     expect(readReinforced(bankOf(session), "us", 40 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(40, 6);
   });
+
+  it("moves Reinforced from 30 in to 48 in with the bank top depth", () => {
+    const session = start();
+    must(session, { command: "geometry.set", envelope: { topDepth: "30" } });
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    expect((bankOf(session).reinforced as Raw).topDepth).toBeUndefined();
+    expect(readReinforced(bankOf(session), "us", 30 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(30, 6);
+    expect(bankLayout(session.document!.raw, "B", "reinforced")!.envelope!.topDepthM / M_PER_IN).toBeCloseTo(30, 6);
+    const shallow = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(shallow.warnings.some((issue) => issue.code === "REINFORCED_DEPTH" && /30\.000 in/.test(issue.message))).toBe(true);
+
+    must(session, { command: "geometry.set", envelope: { topDepth: "48" } });
+    expect(readReinforced(bankOf(session), "us", 48 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    expect(bankLayout(session.document!.raw, "B", "reinforced")!.envelope!.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    expect(reinforcedSolverBank(parsed(session), bankOf(session), "us")!.envelope!.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    const deep = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(deep.warnings.filter((issue) => issue.code === "REINFORCED_DEPTH")).toEqual([]);
+  });
 });
 
 describe("drawing-only items and the solver", () => {
@@ -226,6 +244,54 @@ describe("bare ground checks and export", () => {
     assertSvgXml(drawn.drawing!.svg);
     const tape = drawn.drawing!.svg.split("\n").find((line) => line.includes("data-warning-tape=")) ?? "";
     expect(tape.match(/\sstroke=/g)?.length).toBe(1);
+    assertLabelsInside(drawn.drawing!.svg);
+  });
+});
+
+describe("bare ground placement and spacing", () => {
+  it("flags a bare ground outside or crossing the Basic and Reinforced concrete", () => {
+    const session = start();
+    must(session, { command: "bareGround.add", ground: { size: "4/0", material: "Cu", x: "-1", y: "2" } });
+    const basic = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(basic.ok).toBe(false);
+    expect(basic.errors.some((issue) => issue.code === "BARE_GROUND_OUTSIDE" && /G1/.test(issue.message))).toBe(true);
+    expect(executeCommand(session, { command: "calc.run", bankId: "B" }).errors.some((issue) => issue.code === "BARE_GROUND_OUTSIDE")).toBe(true);
+
+    must(session, { command: "bareGround.update", id: "G1", ground: { x: "0.1", y: "2" } });
+    const crossing = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(crossing.errors.some((issue) => issue.code === "BARE_GROUND_OUTSIDE" && /crosses|outside/.test(issue.message))).toBe(true);
+
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    must(session, { command: "bareGround.update", id: "G1", ground: { x: "-1", y: "2" } });
+    const reinforced = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(reinforced.ok).toBe(false);
+    expect(reinforced.errors.some((issue) => issue.code === "BARE_GROUND_OUTSIDE" && /G1/.test(issue.message))).toBe(true);
+  });
+
+  it("places a second default bare ground away from the first", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    must(session, { command: "bareGround.add", ground: { size: "4/0", material: "Cu" } });
+    must(session, { command: "bareGround.add", ground: { size: "4/0", material: "Cu" } });
+    const grounds = bankOf(session).bareGrounds as Raw[];
+    expect(grounds).toHaveLength(2);
+    expect(`${grounds[0]!.x}|${grounds[0]!.y}`).not.toBe(`${grounds[1]!.x}|${grounds[1]!.y}`);
+    const checked = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(checked.errors.filter((issue) => issue.code === "BARE_GROUND_OVERLAP" || issue.code === "BARE_GROUND_OUTSIDE")).toEqual([]);
+    expect(run(session).ok).toBe(true);
+  });
+
+  it("refuses bar spacing that is zero, negative or under 2 in", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    for (const spacing of ["0", "-1", "0.5", "1.9"]) {
+      const done = executeCommand(session, { command: "bank.update", bank: { reinforced: { spacing, enabled: true } } });
+      expect(done.ok).toBe(false);
+      expect(done.errors[0]!.code).toBe("SPACING");
+    }
+    expect((bankOf(session).reinforced as Raw).spacing).toBe("12 in");
+    must(session, { command: "bank.update", bank: { reinforced: { spacing: "2", enabled: true } } });
+    expect((bankOf(session).reinforced as Raw).spacing).toBe("2 in");
   });
 });
 
@@ -324,4 +390,18 @@ function assertSvgXml(svg: string): void {
   expect(stack).toEqual([]);
   expect(svg).toMatch(/^<svg[\s>]/);
   expect(svg.trimEnd().endsWith("</svg>")).toBe(true);
+}
+
+/** Label anchors stay inside the outer viewBox. */
+function assertLabelsInside(svg: string): void {
+  const sheets = [...svg.matchAll(/viewBox="([^"]+)"/g)].map((match) => match[1]!.split(/\s+/).map(Number));
+  const boxes = sheets.length > 1 ? sheets.slice(1) : sheets;
+  const texts = [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)<\/text>/g)];
+  expect(texts.length).toBeGreaterThan(0);
+  for (const text of texts) {
+    const x = Number(text[1]);
+    const y = Number(text[2]);
+    const inside = boxes.some((box) => x >= box[0]! - 0.01 && y >= box[1]! - 0.01 && x <= box[0]! + box[2]! + 0.01 && y <= box[1]! + box[3]! + 0.01);
+    expect(inside, `${text[3]} at ${x},${y}`).toBe(true);
+  }
 }
