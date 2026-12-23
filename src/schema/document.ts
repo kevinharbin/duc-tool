@@ -108,6 +108,7 @@ const CABLE: Schema = {
 const PLACEMENT: Schema = {
   kind: { input: true },
   phase: { input: true },
+  set: { input: true },
   conduitId: { input: true },
   depth: { input: true },
   x: { input: true },
@@ -139,6 +140,7 @@ const GROUND: Schema = {
   material: { input: true },
   bare: { input: true },
   insulated: { input: true },
+  conduitId: { input: true },
   comment: { input: true },
   provenance: {},
 };

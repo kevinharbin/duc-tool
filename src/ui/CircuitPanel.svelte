@@ -10,23 +10,26 @@
   import CablePicker from "./CablePicker.svelte";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
+  import { isSplit, placesText } from "../schema/split.ts";
+  import SplitTable from "./SplitTable.svelte";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatResultNumber } from "./model.ts";
 
   interface Props {
     bankId: string;
     circuits: Raw[];
-    conduitIds: string[];
+    conduits: { id: string; metallic: boolean }[];
     conduit: LayoutConduit | null;
     report: BankSolveReport | null;
     units: "us" | "si";
     locked: boolean;
     edit: Edit;
   }
-  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit }: Props = $props();
+  let { bankId, circuits, conduits, conduit, report, units, locked, edit }: Props = $props();
 
   const GROUND_SIZES = [...new Set(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean);
 
+  let conduitIds = $derived(conduits.map((item) => item.id));
   let conduitId = $derived(conduit?.id ?? null);
   let here = $derived(circuits.filter((circuit) => conduit?.circuitIds.includes(shown(circuit.id))));
 
@@ -151,7 +154,8 @@
     {@const single = circuit.construction !== "3/C"}
     {@const answer = solved(id)}
     <section class="circuit" aria-label={`Circuit ${id}`}>
-      <h3>Circuit {id}</h3>
+      <h3>Circuit {id}{#if isSplit(circuit)} <span class="badge">Split</span>{/if}</h3>
+      {#if isSplit(circuit)}<p class="note">{placesText(circuit)}. Conductors in separate conduits carry equal current in each parallel set.</p>{/if}
       <p class="cable">
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
@@ -235,6 +239,7 @@
         <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>
       </p>
 
+      {#if single}<SplitTable {bankId} {circuit} {conduits} {locked} {edit} />{/if}
       <CommentBox label="Circuit comment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
       <div class="ground">
         <label>Move to
@@ -252,6 +257,7 @@
 
 <style>
   .circuit { border-top: 1px solid #c9c0b2; padding: 0.7rem 0; }
+  .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
   .form { border: 1px solid #a99f8f; border-radius: 0.4rem; padding: 0.7rem; margin: 0.6rem 0; background: #faf8f3; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; align-items: start; }
   .ground { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.35rem 0; }

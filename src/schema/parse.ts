@@ -450,10 +450,18 @@ function parseCircuit(
     errors.push({ code: "SETS", message: "sets (parallel conductors per phase) must be a whole number of 1 or more.", path: `${path}.sets` });
     return;
   }
-  if (sets > 1 && (construction === "3/C" || placements || installation === "direct-buried-cable")) {
+  if (sets > 1 && placements && construction === "1/C" && installation !== "direct-buried-cable") {
+    const phases = placements.filter((place) => isRecord(place) && (place.kind == null || place.kind === "phase") && place.phase !== "N") as Record<string, unknown>[];
+    const cells = new Set(phases.map((place) => `${String(place.phase)}|${String(place.set)}`));
+    const whole = phases.every((place) => Number.isInteger(place.set) && Number(place.set) >= 1 && Number(place.set) <= sets);
+    if (!whole || phases.length !== phaseCount * sets || cells.size !== phases.length) {
+      errors.push({ code: "SETS", message: `The placements must name each of the ${phaseCount} phases once in each of the ${sets} sets.`, path: `${path}.placements` });
+      return;
+    }
+  } else if (sets > 1 && (construction === "3/C" || installation === "direct-buried-cable")) {
     errors.push({
       code: "SETS",
-      message: "sets applies to single conductors in one conduit. Enter parallel 3/C, split or direct-buried cables as separate circuits.",
+      message: "sets applies to single conductors in conduit. Enter parallel 3/C or direct-buried cables as separate circuits.",
       path: `${path}.sets`,
     });
     return;
@@ -500,14 +508,20 @@ function parseCircuit(
     : 0;
   if (installation === "direct-buried-cable" && defaultDepth == null) return;
 
-  const pushConductor = (kind: "phase" | "neutral" | "ground", phase: string | null, conduitId: string, index: number, ownShield: NormalizedConductor["shield"]) => {
+  const pushConductor = (kind: "phase" | "neutral" | "ground", phase: string | null, conduitId: string, index: number, ownShield: NormalizedConductor["shield"], set?: number) => {
     const cid = `${id}.${kind}.${index + 1}`;
-    conductors.push({ ...baseCable, id: cid, conduitId, kind, phase, shield: ownShield });
+    conductors.push({ ...baseCable, id: cid, conduitId, kind, phase, shield: ownShield, ...(set == null ? {} : { set }) });
     conductorIds.push(cid);
   };
+  const neutralPlaces = new Map<number, string>();
   if (placements) {
     placements.forEach((place, pIndex) => {
       if (!isRecord(place)) return;
+      // With circuit.neutral given, a neutral placement only says where that neutral is.
+      if (isRecord(raw.neutral) && (place.kind === "neutral" || (place.kind == null && place.phase === "N"))) {
+        if (typeof place.conduitId === "string") neutralPlaces.set(typeof place.set === "number" ? place.set : 1, place.conduitId);
+        return;
+      }
       const kind = place.kind === "neutral" || place.kind === "ground" ? place.kind : "phase";
       const phase = typeof place.phase === "string" ? place.phase : kind === "neutral" ? "N" : phaseLetter(pIndex);
       let conduitId = typeof place.conduitId === "string" ? place.conduitId : home;
@@ -518,7 +532,7 @@ function parseCircuit(
         if (depth == null || x == null || y == null) return;
         conduitId = directBuriedConduitId(conduits, id || path, x, y, depth);
       }
-      pushConductor(kind, phase, conduitId, pIndex, kind === "ground" ? null : shield);
+      pushConductor(kind, phase, conduitId, pIndex, kind === "ground" ? null : shield, kind === "phase" && sets > 1 ? Number(place.set) : undefined);
     });
   } else if (installation === "direct-buried-cable" && defaultDepth != null && defaultX != null && defaultY != null) {
     const conduitId = directBuriedConduitId(conduits, id || path, defaultX, defaultY, defaultDepth);
@@ -528,10 +542,11 @@ function parseCircuit(
   }
   const neutralInWires = shield?.form === "wires" && neutralFraction > 0;
   if (neutralFraction > 0 && !neutralInWires) {
+    const own = conductors.filter((c) => c.circuitId === (id || path) && c.kind === "phase");
     const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
-      : conductors.find((c) => c.circuitId === (id || path) && c.kind === "phase")?.conduitId ?? home;
-    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", conduitId, s, shield?.form === "wires" ? shield : null);
+      : (own.find((c) => c.phase === "A" && (c.set ?? 1) === 1) ?? own[0])?.conduitId ?? home;
+    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null);
   }
   circuits.push({
     id: id || path,

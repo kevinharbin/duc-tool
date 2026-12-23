@@ -23,6 +23,7 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { geometryIssues } from "../engine/geometry.ts";
 import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
+import { splitIssues } from "../schema/split.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
@@ -229,6 +230,8 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
     const layout = session.document ? bankLayout(session.document.raw, bank.id) : null;
     const geometry = geometryIssues({ envelope: bank.envelope, conduits: bank.conduits.filter((conduit) => !conduit.directBuried) });
+    const splitRaw = session.document ? rawBanks(session.document.raw).find((item) => item.id === bank.id)?.bank : null;
+    if (splitRaw) geometry.errors.push(...rawList(splitRaw.circuits).flatMap((circuit) => splitIssues(circuit, rawList(splitRaw.conduits))));
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];

@@ -102,11 +102,11 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
         : cable.circuitId ? CIRCUIT_COLOURS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLOURS.length]! : "#6a635a";
       out.push(`<circle data-cable="${cable.kind}" cx="${n(x)}" cy="${n(y)}" r="${n(cr)}" fill="${fill}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
       if (cable.kind !== "multiconductor") {
-        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cr)}" text-anchor="middle" fill="${cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
+        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cableTextSize(cr, cable.label))}" text-anchor="middle" fill="${cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
       }
     }
     // Drawn last, over a halo, so a dimension line never runs through a label.
-    const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}`;
+    const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}`;
     tags.push(() => {
       say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(text * 0.35)}" stroke-linejoin="round" aria-hidden="true"`);
       say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold"`);
@@ -151,6 +151,11 @@ function scaleBar(spanIn: number, units: "us" | "si"): { inches: number; label: 
   const steps = units === "us" ? [1, 2, 3, 6, 12, 24, 36, 60, 120] : [25, 50, 100, 200, 500, 1000, 2000].map((mm) => mm / 25.4);
   const inches = steps.filter((step) => step <= spanIn * 0.5).pop() ?? steps[0]!;
   return { inches, label: units === "us" ? `${inches} in` : `${Math.round(inches * 25.4)} mm` };
+}
+
+/** Letter height that keeps a cable's label inside the cable. */
+export function cableTextSize(radius: number, label: string): number {
+  return Math.min(radius, (radius * 3) / label.length);
 }
 
 function n(value: number): string {

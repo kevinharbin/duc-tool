@@ -8,7 +8,8 @@
   import { written } from "./commands/editor.ts";
   import { geometryIssues } from "./engine/geometry.ts";
   import { findConduitType } from "./library/conduits.ts";
-  import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
+  import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
+  import { isSplit, movedCable, placesText, splitIssues } from "./schema/split.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
@@ -74,7 +75,12 @@
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
-  let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
+  let geometry = $derived.by(() => {
+    if (!layout) return { errors: [], warnings: [] };
+    const base = geometryIssues({ envelope: layout.envelope, conduits: layout.conduits });
+    const conduits = rawList(found?.bank.conduits);
+    return { ...base, errors: [...base.errors, ...rawList(found?.bank.circuits).flatMap((circuit) => splitIssues(circuit, conduits))] };
+  });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
   let locked = $derived(readOnly || running);
@@ -215,6 +221,18 @@
   }
 
   /** Every change to the bank goes through here, so it is one command and one undo step. */
+  /** The same rules the command uses, asked before the drop. */
+  function cableProblem(cable: LayoutCable, conduitId: string): string | null {
+    const circuit = rawList(found?.bank.circuits).find((item) => item.id === cable.circuitId);
+    if (!circuit || !cable.ref) return "This cable cannot be moved on its own.";
+    const moved = movedCable(circuit, cable.ref, conduitId);
+    return typeof moved === "string" ? moved : splitIssues(moved, rawList(found?.bank.conduits))[0]?.message ?? null;
+  }
+
+  function circuitOf(id: string) {
+    return rawList(found?.bank.circuits).find((item) => item.id === id) ?? null;
+  }
+
   function edit(request: CommandRequest): string | null {
     const done = executeCommand(session, { author: "User (UI)", ...request });
     if (!done.ok && done.errors.length > 0 && !done.changes?.length) return done.errors.map((issue) => issue.message).join(" ");
@@ -469,10 +487,12 @@
           {placingM}
           {locked}
           onselect={chooseConduit}
+          {cableProblem}
+          onmovecable={(cable, conduitId) => (status = edit({ command: "circuit.move", bankId: layout.id, id: cable.circuitId!, ...cable.ref!, conduitId }) ?? "")}
           onmove={(id, xM, yM) => (status = edit({ command: "conduit.update", bankId: layout.id, id, conduit: { x: written(xM, units), y: written(yM, units) } }) ?? "")}
           onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM, units), y: written(yM, units) } }) ?? "")}
         />
-        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
+        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each checks.filter((item) => item.messages.length > 0) as check (check.conduitId)}
@@ -545,7 +565,7 @@
             <CircuitPanel
               bankId={found.id}
               circuits={rawList(found.bank.circuits)}
-              conduitIds={layout.conduits.map((item) => item.id)}
+              conduits={layout.conduits}
               conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
               report={run?.result ?? null}
               {units}
@@ -657,13 +677,14 @@
             </thead>
             <tbody>
               {#each view.rows as row (row.circuitId)}
+                {@const circuit = circuitOf(row.circuitId)}
                 <tr class:selected={highlight.circuits.includes(row.circuitId)} use:markRow={row.circuitId}>
                   <td>
                     <button type="button" class:pressed={highlight.circuits.includes(row.circuitId)} use:markPressed={highlight.circuits.includes(row.circuitId)} onclick={() => chooseCircuit(row.circuitId)}>
                       {row.circuitId}
                     </button>
                   </td>
-                  <td>{row.conduitIds.join(", ") || "—"}</td>
+                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} <span class="badge">Split</span>{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
                   <td>{formatResultNumber(row.ampacityA)}</td>
                   <td>{formatResultNumber(row.temperatureC)}</td>
                   <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
@@ -985,4 +1006,5 @@
       width: 100%;
     }
   }
+  .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
 </style>

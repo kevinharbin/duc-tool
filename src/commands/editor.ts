@@ -24,6 +24,7 @@ import {
   unitsOf,
   type Raw,
 } from "../schema/layout.ts";
+import { circuitPlaces, isNeutralPlace, isSplit, movedCable, phaseCountOf, placesToFields, setCountOf, splitIssues } from "../schema/split.ts";
 import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
@@ -46,8 +47,14 @@ export interface EditorRequest {
   circuit?: Raw;
   /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
   cableRow?: { id: string } & CableEntry;
-  /** circuit.move */
+  /** circuit.move: the conduit to move to. Alone it moves the whole circuit. */
   conduitId?: string;
+  /** circuit.move: move one cable only. A, B, C, N or "ground". */
+  phase?: string;
+  /** circuit.move with phase: the parallel set, from 1. Default 1. */
+  set?: number;
+  /** circuit.move with phase "ground": which ground entry, from 1. Default 1. */
+  ground?: number;
   /** conduit.delete: also remove the circuits in it. */
   withCircuits?: boolean;
 }
@@ -358,6 +365,9 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
     fields.id = id;
     ctx.circuits.forEach((circuit, i) => {
       if (circuit.conduitId === current.id) writes.push({ path: `${ctx.path}.circuits[${i}].conduitId`, value: id });
+      rawList(circuit.grounds).forEach((ground, k) => {
+        if (ground.conduitId === current.id) writes.push({ path: `${ctx.path}.circuits[${i}].grounds[${k}].conduitId`, value: id });
+      });
       if (isRaw(circuit.neutral) && circuit.neutral.conduitId === current.id) writes.push({ path: `${ctx.path}.circuits[${i}].neutral.conduitId`, value: id });
       rawList(circuit.placements).forEach((place, k) => {
         if (place.conduitId === current.id) writes.push({ path: `${ctx.path}.circuits[${i}].placements[${k}].conduitId`, value: id });
@@ -481,6 +491,7 @@ function circuitAdd(ctx: Context, request: EditorRequest): Write[] {
   if (!request.cableRow && !isRaw(fields.cable)) throw new Refusal("CABLE", "Choose a cable.");
   withCable(ctx, request, fields, null);
   const circuit = { role: "solve-for", loadFactor: 1, phases: 3, ...fields, id, conduitId };
+  checkPlaces(ctx, circuit);
   return [{ path: `${ctx.path}.circuits[${ctx.circuits.length}]`, value: dropBlank(circuit) }];
 }
 
@@ -492,6 +503,19 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
   withCable(ctx, request, fields, current);
+  if (["placements", "sets", "phases", "neutral", "grounds"].some((key) => key in fields)) {
+    if (Array.isArray(fields.placements)) {
+      // The home conduit is where phase A of set 1 is.
+      const lead = rawList(fields.placements).find((place) => place.phase === "A" && (place.set ?? 1) === 1);
+      if (typeof lead?.conduitId === "string") fields.conduitId = lead.conduitId;
+    }
+    if (fields.neutral === null && Array.isArray(current.placements) && fields.placements === undefined) {
+      const kept = rawList(current.placements).filter((place) => !isNeutralPlace(place));
+      if (kept.length !== current.placements.length) fields.placements = kept;
+    }
+    const merged = Object.fromEntries(Object.entries({ ...current, ...fields }).filter(([, value]) => value !== null && value !== ""));
+    if (Array.isArray(merged.placements) || isSplit(merged)) checkPlaces(ctx, merged);
+  }
   return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
 }
 
@@ -502,13 +526,46 @@ function loadSet(ctx: Context, request: EditorRequest): Write[] {
   return circuitUpdate(ctx, request);
 }
 
-/** Moves the whole circuit, its neutral and its grounds. Splitting one is a separate command. */
+/** Refuses a circuit split in a way the rules do not allow, or placements that do not cover its cables. */
+function checkPlaces(ctx: Context, circuit: Raw): void {
+  for (const place of rawList(circuit.placements)) indexOf(ctx.conduits, place.conduitId ?? circuit.conduitId, "Conduit");
+  for (const ground of rawList(circuit.grounds)) if (ground.conduitId != null) indexOf(ctx.conduits, ground.conduitId, "Conduit");
+  if (Array.isArray(circuit.placements)) {
+    const sets = setCountOf(circuit);
+    const phases = phaseCountOf(circuit);
+    const cells = rawList(circuit.placements).filter((place) => !isNeutralPlace(place)).map((place) => `${String(place.phase)}|${place.set ?? 1}`);
+    const wanted = Array.from({ length: phases * sets }, (_, i) => `${"ABC"[i % phases]}|${Math.floor(i / phases) + 1}`);
+    if (cells.length !== wanted.length || wanted.some((cell) => !cells.includes(cell))) {
+      throw new Refusal("PLACEMENTS", `Circuit ${String(circuit.id)} is split across conduits. Give a conduit for each of its ${phases} phases in ${sets === 1 ? "its one set" : `each of ${sets} sets`}, or put it back in one conduit first.`);
+    }
+  }
+  const issue = splitIssues(circuit, ctx.conduits)[0];
+  if (issue) throw new Refusal(issue.code, issue.message);
+}
+
+/** Moves the whole circuit with its neutral and grounds, or with `phase` one cable of it. */
 function circuitMove(ctx: Context, request: EditorRequest): Write[] {
   const index = indexOf(ctx.circuits, request.id, "Circuit");
   indexOf(ctx.conduits, request.conduitId, "Conduit");
   const at = `${ctx.path}.circuits[${index}]`;
   const circuit = ctx.circuits[index]!;
+  if (request.phase != null) {
+    const moved = movedCable(circuit, { phase: request.phase, set: request.set, ground: request.ground }, request.conduitId!);
+    if (typeof moved === "string") throw new Refusal(circuit.construction === "3/C" ? "SPLIT_MULTICONDUCTOR" : "CIRCUIT", moved);
+    checkPlaces(ctx, moved);
+    return (["conduitId", "placements", "neutral", "grounds"] as const)
+      .filter((key) => JSON.stringify(moved[key]) !== JSON.stringify(circuit[key]))
+      .map((key) => ({ path: `${at}.${key}`, value: moved[key] }));
+  }
   const writes: Write[] = [{ path: `${at}.conduitId`, value: request.conduitId }];
+  if (isSplit(circuit)) {
+    // Every cable goes to one conduit, so the separate places are dropped.
+    const whole = placesToFields(circuit, circuitPlaces(circuit).map((place) => ({ ...place, conduitId: request.conduitId! })));
+    return Object.entries(whole).map(([key, value]) => ({ path: `${at}.${key}`, value }));
+  }
+  rawList(circuit.grounds).forEach((ground, i) => {
+    if (ground.conduitId != null) writes.push({ path: `${at}.grounds[${i}].conduitId`, value: request.conduitId });
+  });
   rawList(circuit.placements).forEach((place, i) => {
     if (place.conduitId != null) writes.push({ path: `${at}.placements[${i}].conduitId`, value: request.conduitId });
   });
