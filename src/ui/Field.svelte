@@ -1,0 +1,51 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  /** One entry box. It commits on change or blur, and keeps refused text on screen with the reason. */
+  interface Props {
+    label: string;
+    value: string;
+    /** Returns the reason when the entry is refused, or null when it is accepted. */
+    oncommit: (text: string) => string | null;
+    hint?: string;
+    numeric?: boolean;
+    disabled?: boolean;
+    hideLabel?: boolean;
+  }
+  let { label, value, oncommit, hint = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
+
+  let problem = $state("");
+
+  function commit(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.value.trim() === value.trim()) {
+      problem = "";
+      return;
+    }
+    problem = oncommit(input.value.trim()) ?? "";
+  }
+
+  function sync(node: HTMLInputElement, next: string) {
+    const apply = (text: string) => {
+      node.value = text;
+      problem = "";
+    };
+    node.value = next;
+    return { update: apply };
+  }
+</script>
+
+<label class="field">
+  <span class:sr={hideLabel}>{label}</span>
+  <input use:sync={value} inputmode={numeric ? "decimal" : "text"} {disabled} aria-invalid={problem ? "true" : "false"} onchange={commit} />
+  {#if problem}<span class="problem" role="alert">{problem}</span>
+  {:else if hint}<span class="hint">{hint}</span>{/if}
+</label>
+
+<style>
+  .field { display: grid; gap: 0.15rem; font-size: 0.9rem; }
+  input { font: inherit; width: 100%; min-width: 0; padding: 0.3rem 0.45rem; border: 1px solid #a99f8f; border-radius: 0.3rem; background: #fff; color: inherit; }
+  input[aria-invalid="true"] { border-color: #a11d1d; }
+  .problem { color: #a11d1d; }
+  .hint { color: #57514a; font-size: 0.82rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

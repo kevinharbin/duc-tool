@@ -3,6 +3,12 @@
   import "../commands/register-cables.ts";
   import { createSession, executeCommand } from "../commands/dispatch.ts";
 
+  interface Props {
+    /** Told which row the choices lead to, or null. With it, the row can be put in a circuit. */
+    onresolve?: (id: string | null) => void;
+  }
+  let { onresolve }: Props = $props();
+
   const session = createSession();
 
   let selection = $state<Record<string, string>>({});
@@ -24,6 +30,9 @@
       spacingM: numeric(spacingText),
     }),
   );
+
+  let resolvedId = $derived(view.picker?.resolved?.id ?? null);
+  $effect(() => onresolve?.(resolvedId));
 
   function choose(level: string, value: string) {
     const order = view.picker?.levels.map((item) => item.level) ?? [];
@@ -82,7 +91,7 @@
     Family, voltage and insulation level, material, configuration, then size.
     Each level lists only values that exist for the choices above it, with the
     number of matching rows. A row that has not been checked against its cited
-    sheet is marked EXAMPLE DATA. This picker is read-only and does not change the open bank.
+    sheet is marked EXAMPLE DATA. {onresolve ? "Nothing changes in the bank until the cable is added." : "This picker is read-only and does not change the open bank."}
   </p>
   <p class="library">{view.libraryVersion} · {view.libraryRowCount} rows</p>
   {#if view.picker}

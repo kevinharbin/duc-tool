@@ -25,7 +25,9 @@ export function shortcutAction(event: {
   shiftKey: boolean;
   altKey: boolean;
   targetTag: string;
-}): "undo" | "redo" | null {
+}): "undo" | "redo" | "save" | null {
+  // Ctrl+S saves from inside an entry box too, and never opens the browser's own save.
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") return "save";
   if (event.targetTag === "INPUT" || event.targetTag === "TEXTAREA" || event.targetTag === "SELECT") return null;
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
   const key = event.key.toLowerCase();
@@ -36,6 +38,7 @@ export function shortcutAction(event: {
 
 /** Commands that must not push an undo step. */
 export const NON_UNDO_COMMANDS = [
+  "project.create",
   "project.open",
   "project.save",
   "calc.run",

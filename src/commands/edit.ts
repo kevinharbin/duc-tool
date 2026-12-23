@@ -13,9 +13,9 @@ import {
   type ProjectDocument,
   type RevisionEntry,
 } from "../schema/document.ts";
+import { commentProblem, expandEditorCommand, isEditorCommand, type EditorRequest } from "./editor.ts";
 
-export interface WriteCommand {
-  command?: string;
+export interface WriteCommand extends EditorRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
@@ -65,9 +65,17 @@ export function applyWrites(
   const doc = cloneDocument(source);
   const changes: FieldChange[] = [];
   for (const command of commands) {
-    const applied = applyOne(doc, command);
-    if (!applied.ok) return applied;
-    if (applied.change) changes.push(applied.change);
+    let steps = [command];
+    if (command != null && isEditorCommand(command.command)) {
+      const expanded = expandEditorCommand(doc.raw, command);
+      if (!expanded.ok) return expanded;
+      steps = expanded.writes.map((write) => ({ command: "document.set", ...write, provenance: command.provenance }));
+    }
+    for (const step of steps) {
+      const applied = applyOne(doc, step);
+      if (!applied.ok) return applied;
+      if (applied.change) changes.push(applied.change);
+    }
   }
   if (changes.length === 0) {
     return { ok: true, changes: [], revisionEntry: null, document: source, committed: false };
@@ -91,7 +99,7 @@ function applyOne(doc: ProjectDocument, request: WriteCommand): { ok: true; chan
     return {
       ok: false,
       code: "BATCH",
-      message: `A batch only applies document.set. '${request.command}' is not a document write.`,
+      message: `A batch only applies document.set and the bank editing commands. '${request.command}' is not a document write.`,
     };
   }
   const tagText = request.provenance == null ? "user" : request.provenance;
@@ -99,6 +107,8 @@ function applyOne(doc: ProjectDocument, request: WriteCommand): { ok: true; chan
     return { ok: false, code: "PROVENANCE", message: "provenance must be library, user, import, default, or [N#]." };
   }
   const path = request.path ?? "";
+  const tooLong = commentProblem(path, request.value);
+  if (tooLong) return { ok: false, code: "COMMENT_LENGTH", message: tooLong, path };
   const beforeTag = provenanceAt(doc, path);
   let result: ReturnType<typeof setInput>;
   try {
@@ -129,6 +139,7 @@ function cloneDocument(doc: ProjectDocument): ProjectDocument {
     revisionLog: [],
     libraryRefs: [],
     provenanceOverrides: structuredClone(doc.provenanceOverrides),
+    notices: doc.notices,
   };
   refresh(copy);
   return copy;
