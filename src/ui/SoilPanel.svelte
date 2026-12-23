@@ -73,7 +73,7 @@
 </script>
 
 <h2>Soil / thermal</h2>
-<p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
+<p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA. Recording a field test, lab test or geotech report clears the mark. Changing the value clears its source.</p>
 {#each values as item (item.key)}
   <div class="value">
     <Field label={item.label} value={item.value} placeholder={item.offered} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />

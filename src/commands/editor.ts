@@ -236,8 +236,10 @@ function soilSet(ctx: Context, request: EditorRequest): Write[] {
       } else if (!blank(value)) next = rho(value, item.name, ctx.units);
       put(item.key, next);
       if (ctx.bank[item.alias] !== undefined) put(item.alias, undefined);
-      // The [N4] source belongs to the offered default, not to a value typed over it.
-      if (given[item.source] === undefined && ctx.bank[item.source] === N4_SOURCE) put(item.source, undefined);
+      // A source belongs to the value it was recorded for, so a different value starts with none.
+      const recorded = ctx.bank[item.source];
+      const changed = next !== (ctx.bank[item.key] ?? ctx.bank[item.alias]);
+      if (given[item.source] === undefined && recorded !== undefined && (changed || recorded === N4_SOURCE)) put(item.source, undefined);
     }
     if (given[item.source] !== undefined) put(item.source, blank(given[item.source]) ? undefined : String(given[item.source]).trim());
   }

@@ -235,7 +235,7 @@ export default function App() {
               "ρ is a required user input for earth and concrete; the tool never infers it.",
               "Offered default: 90 °C·cm/W for earth [N4], greyed until accepted or overwritten.",
               "Hints: moist soil 60–90, dry or sandy soil 120 and up, concrete 55–85 °C·cm/W; warning outside 30–300.",
-              "Each ρ records its source (IEEE 442 field test, lab test, geotech report, assumed). Earth ρ, concrete ρ and ambient temperature are definite numbers only (Kevin, 2026-12-01).",
+              "Each ρ records its source (IEEE 442 field test, lab test, geotech report, assumed). A ρ with a field test, lab test or geotech report recorded is not marked EXAMPLE DATA; one that is assumed or has no source is, and changing the value clears its source (Kevin, 2026-12-23). Earth ρ, concrete ρ and ambient temperature are definite numbers only (Kevin, 2026-12-01).",
               "There is no ± input and no uncertainty band. Results use the entered numbers.",
             ]}
           />

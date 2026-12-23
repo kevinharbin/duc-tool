@@ -9,6 +9,7 @@
   import { geometryIssues } from "./engine/geometry.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
+  import { testedRhoFields } from "./schema/soil.ts";
   import BankDrawing from "./ui/BankDrawing.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
@@ -95,6 +96,7 @@
       method: run?.method ?? bank?.method ?? null,
       provenance,
       bankIndex,
+      testedFields: found ? testedRhoFields(found.bank) : [],
     }),
   );
   let highlight = $derived.by(() => {

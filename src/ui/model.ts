@@ -156,9 +156,11 @@ export function isCitedTag(tag: ProvenanceTag): boolean {
   return tag === "library" || /^\[N\d+\]$/.test(tag);
 }
 
-export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number): string[] {
+/** `testedFields` are bank fields whose recorded source is a test or report. */
+export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number, testedFields: readonly string[] = []): string[] {
+  const tested = testedFields.flatMap((field) => [`banks[${bankIndex}].${field}`, `bank.${field}`]);
   return provenance
-    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && inBank(entry.path, bankIndex))
+    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && inBank(entry.path, bankIndex) && !tested.includes(entry.path))
     .map((entry) => entry.path);
 }
 
@@ -168,9 +170,10 @@ export function shellView(input: {
   method: string | null;
   provenance: ProvenanceEntry[];
   bankIndex: number;
+  testedFields?: readonly string[];
 }): ShellView {
   const iec = input.method === "iec-style" || input.bank?.method === "iec-style" || input.report?.method === "iec-style";
-  const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex) : [];
+  const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex, input.testedFields) : [];
   const exampleFlags = exampleFlagsOf(input.report);
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {

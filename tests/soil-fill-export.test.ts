@@ -8,7 +8,7 @@ import { M_PER_IN } from "../src/engine/units.ts";
 import { ductChecks } from "../src/library/duct-checks.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { bankLayout, type BankLayout, type Raw } from "../src/schema/layout.ts";
-import { N4_SOURCE } from "../src/schema/soil.ts";
+import { N4_SOURCE, testedRhoFields } from "../src/schema/soil.ts";
 import { shellView } from "../src/ui/model.ts";
 
 const LV = { id: "SW-10000-500", insulationRho: "350" };
@@ -74,6 +74,27 @@ describe("soil.set", () => {
     soil(session, { earthRho: "90" });
     expect(bankOf(session).earthRhoKmPerW).toBeUndefined();
     expect(bankOf(session).earthRho).toBe("90 Ccm/W");
+  });
+
+  it("clears EXAMPLE DATA for a test or report source only, and only for that value", () => {
+    const session = start();
+    soil(session, { ambientEarthC: 20, concreteRho: "80", earthRho: "90" });
+    const flagged = (field: string) => shellView({
+      bank: executeCommand(session, { command: "bank.get" }).bank!, report: null, method: null,
+      provenance: session.document!.provenance, bankIndex: 0, testedFields: testedRhoFields(bankOf(session)),
+    }).unvalidatedPaths.includes(`banks[0].${field}`);
+    expect(flagged("earthRho")).toBe(true);
+    for (const [source, marked] of [["IEEE 442 field test", false], ["Lab test", false], ["Geotech report", false], ["Assumed", true], ["Someone said so", true]] as const) {
+      soil(session, { earthRhoSource: source });
+      expect(flagged("earthRho"), source).toBe(marked);
+      expect(flagged("concreteRho")).toBe(true);
+    }
+    soil(session, { earthRhoSource: "Lab test" });
+    soil(session, { earthRho: "120" });
+    expect(bankOf(session).earthRhoSource).toBeUndefined();
+    expect(flagged("earthRho")).toBe(true);
+    soil(session, { earthRho: "110", earthRhoSource: "Lab test" });
+    expect(flagged("earthRho")).toBe(false);
   });
 
   it("takes the three diffusivity bases, and units", () => {

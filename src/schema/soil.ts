@@ -6,9 +6,17 @@ import type { Issue } from "../engine/types.ts";
 /** Offered for a blank entry [N4]. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, ambientEarthC: 20 } as const;
 export const N4_SOURCE = "Annex B, B.2 basis [N4]";
-export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", "Assumed"];
+/** A resistivity with one of these recorded is not marked EXAMPLE DATA (Kevin, 2026-12-23). */
+export const TESTED_SOURCES: readonly string[] = ["IEEE 442 field test", "Lab test", "Geotech report"];
+export const RHO_SOURCES = [...TESTED_SOURCES, "Assumed"];
 
 const RANGE_CCM_PER_W = { low: 30, high: 300 };
+
+/** Field names of the resistivities whose recorded source is a test or report. */
+export function testedRhoFields(bank: Record<string, unknown>): string[] {
+  return (["earthRho", "concreteRho"] as const).flatMap((key) =>
+    TESTED_SOURCES.includes(String(bank[`${key}Source`] ?? "")) ? [key, `${key}KmPerW`] : []);
+}
 
 /** A hint for a resistivity outside 30 to 300 °C·cm/W, or null. */
 export function rhoRangeHint(kmPerW: number | null, name: string): string | null {
