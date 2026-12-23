@@ -14,6 +14,16 @@ Matrix cells: 1048. Covered by vendor rows: 509 (458 before the fill pass, plus 
 - **Al 8 AWG: decided by Kevin (2026-11-25): "Al resistance: use Southwire SPEC 10015 for 8 AWG".** ENC-ALTHHN-8 now carries Rdc 1.071 Ω/1000 ft at 25 °C from Southwire SPEC 10015 (SIMpull XHHW-2/RW90 Al, rev 1.000.099, updated Jan. 7, 2026), p. 3, Table 2, re-read from the PDF and from a fresh download on 2026-11-25. Same conductor: SPEC 10015 Table 1 (p. 1) lists 8 AWG with 7 strands and 0.134 in, as Encore prints. The row marks it cross-sheet in `rdc_source`. The L3 Al 8 AWG fill row (Encore USE-2, ENC-ALUSE2-8) carries the same cross-sheet Rdc source; the L2 Al 8 AWG fill row is SPEC 10015 itself (SW-10015-8, Rdc from its own Table 2).
 - **Al 3 AWG: decided by Kevin (2026-11-25, 9:38 AM CT): "use a value of 0.403 ohm/kft at 75, scaled back for 25c to match. yes i mean 0.403 that's not a typo."** ENC-ALTHHN-3 now carries Rdc 0.3365 Ω/1000 ft at 25 °C = 0.403 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755 (Al T0 = 228.1 °C). `rdc_source`: "Kevin Harbin, PE judgment, 0.403 ohm/kft at 75 C, set 2026-11-25; scaled to 25 C with Al T0=228.1 C", `vendor_data: false`, `value_75C_ohm_kft: 0.403`. **Not vendor data.** The L2 and L3 Al 3 AWG fill rows (Encore: ENC-ALXHHW-3, ENC-ALUSE2-3) carry the same value and `rdc_source`. Kevin extended the same value to the multi-conductor Al 3 AWG fill rows on 2026-11-25 ("Yes, use 0.3365 for the multi-conductor Al 3 AWG rows too"): L4 ENC-ALTRAY-3-3/-4 and L5 ENC-ALMCPVC-3-3/-4 carry 0.3365 with the same `rdc_source`.
 
+## Missing fields searched again (2026-12-23, #81, #82, #83)
+The current Prysmian downloads of SPEC 6355, 6360, 4580, 10400, 7500A and 7510A, the Encore Cu MC sheet, and the full Industrial Cables catalog (8.2025, 163 pages, which includes SPEC 7150) were checked for the fields the library rows lack. None is published on them, so the fields stay null.
+
+- No page of the catalog prints a DC resistance. No sheet for these products prints a conductor strand count, except 4580, which is stored, and the low-voltage sheets print no conductor diameter.
+- SPEC 6355 and 6360 give the shield as annealed copper tape with 25% overlap and print no tape thickness or width. SPEC 6561 prints 5 mil, but it is a different product, so the value is not carried across.
+- SPEC 7500A and 7510A have a newer download (December 2026; the stored rows cite June 2017). All 76 rows match it.
+- The current SPEC 10400 sheet no longer lists 250, 350 and 500 kcmil and points to SPEC 10000 for those sizes. The three stored rows (PRY-10400-10400.25003308, .35003307, .50003306) match the 8.2025 catalog, so they are kept unchanged pending Kevin.
+- Not checked: vendor engineering guides, which give values by conductor and not for these products.
+- These rows cannot be used in a circuit as they stand. The user can enter the cable, or choose a Southwire row where one covers the size.
+
 ## Sheets that could not be downloaded or were replaced
 - Southwire SIMpull XHHW-2 (aluminum) asset link (LinkCard): HTTP 404. Replaced by SPEC 10014 via download_spec.
 - rhodessales.com SPEC 46304 PDF (LinkCard): returned an empty file. Replaced by Southwire download_spec 46304.
