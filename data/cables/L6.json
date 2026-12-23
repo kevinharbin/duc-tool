@@ -1656,7 +1656,7 @@
    "shield_od_in": null,
    "drain": null,
    "ground_count": 3,
-   "ground_size": "5 kcmil",
+   "ground_size": "5 AWG",
    "ground_insulated": false,
    "armor_type": null,
    "armor_od_in": null,
