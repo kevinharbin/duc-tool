@@ -1,0 +1,46 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  /** Positions, conduits, circuits and cables under the drawing. Core spec section 9. */
+  import type { CommandRequest } from "../commands/dispatch.ts";
+  import type { BankLayout, Raw } from "../schema/layout.ts";
+  import type { Selection } from "./model.ts";
+  import SpreadsheetTable from "./SpreadsheetTable.svelte";
+  import { rowsFor, TABLE_KINDS, type TableKind } from "./tables/rows.ts";
+  import type { DryRun, SheetContext } from "./tables/sheet.ts";
+
+  interface Props {
+    bankId: string;
+    conduits: Raw[];
+    circuits: Raw[];
+    layout: BankLayout;
+    units: "us" | "si";
+    locked: boolean;
+    drawing: Selection | null;
+    unvalidatedPaths: string[];
+    dryRun: DryRun;
+    commit: (commands: CommandRequest[], summary: string) => string | null;
+    ondrawing: (selection: Selection | null) => void;
+  }
+  let { bankId, conduits, circuits, layout, units, locked, drawing, unvalidatedPaths, dryRun, commit, ondrawing }: Props = $props();
+
+  let kind = $state<TableKind>("positions");
+  let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id) });
+  let rows = $derived(rowsFor(kind, { conduits, circuits, layout, units, unvalidatedPaths }));
+</script>
+
+<section class="tables" aria-label="Bank tables">
+  <h2>Tables</h2>
+  <div class="tabs">
+    {#each TABLE_KINDS as item (item.id)}
+      <button type="button" class:pressed={kind === item.id} aria-pressed={kind === item.id} onclick={() => (kind = item.id)}>{item.label}</button>
+    {/each}
+  </div>
+  {#key kind}
+    <SpreadsheetTable {kind} {rows} {units} {locked} {ctx} {drawing} {circuits} {dryRun} {commit} {ondrawing} />
+  {/key}
+</section>
+
+<style>
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0; }
+  .pressed { background: #1c1915; color: #f4f1ea; border-color: #1c1915; }
+</style>

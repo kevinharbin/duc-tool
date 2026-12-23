@@ -89,6 +89,8 @@ export interface ShellView {
 export interface Selection {
   kind: "conduit" | "circuit";
   id: string;
+  /** Other ids in a table or drawing range. The active id stays in `id`. */
+  ids?: string[];
 }
 
 export function drawBank(bank: NormalizedBank): DrawnBank | null {
@@ -188,12 +190,13 @@ export function shellView(input: {
 
 export function highlightedIds(bank: NormalizedBank, selection: Selection | null): { conduits: string[]; circuits: string[] } {
   if (!selection) return { conduits: [], circuits: [] };
+  const ids = selection.ids?.length ? selection.ids : [selection.id];
   if (selection.kind === "circuit") {
-    return { conduits: conduitIdsFor(bank, selection.id), circuits: [selection.id] };
+    return { conduits: unique(ids.flatMap((id) => conduitIdsFor(bank, id))), circuits: ids };
   }
   return {
-    conduits: [selection.id],
-    circuits: unique(bank.conductors.filter((conductor) => conductor.conduitId === selection.id).map((conductor) => conductor.circuitId)),
+    conduits: ids,
+    circuits: unique(ids.flatMap((id) => bank.conductors.filter((conductor) => conductor.conduitId === id).map((conductor) => conductor.circuitId))),
   };
 }
 
