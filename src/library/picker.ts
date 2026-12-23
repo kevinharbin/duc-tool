@@ -29,6 +29,20 @@ export const LEVEL_LABELS: Record<PickerLevel, string> = {
   id: "Library id",
 };
 
+/** The names of the cable families. Core spec section 4. */
+export const FAMILY_NAMES: Record<string, string> = {
+  L1: "LV 600 V: THHN/THWN-2",
+  L2: "LV: XHHW-2",
+  L3: "LV: RHH/RHW-2/USE-2",
+  L4: "LV: TC-ER multiconductor",
+  L5: "LV: MC feeder",
+  L6: "LV: VFD cable, TC-ER, symmetrical grounds",
+  M1: "MV-105 EPR, 1/C, tape shield",
+  M2: "MV-105 EPR, 3/C, tape shield",
+  M5: "MV-105 EPR, 1/C, concentric neutral",
+  M6: "MV-105 TR-XLPE, 1/C, tape shield",
+};
+
 const EXTRA_NOTE =
   "Section 9 names five picker levels. These rows are not unique after those five, so the picker continues with vendor, product line, stranding, ground size, jacket, overall OD, catalog number, and library id until one row remains.";
 
