@@ -24,7 +24,7 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
-import { bankLayout, isRaw, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { allConduitTypes, allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
@@ -366,8 +366,9 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }]);
 }
 
-/** Codes of notes that are about the spacers, the Reinforced variant or the size of the model, not about this case. */
-const NOT_IN_REPORT = /^(SPACER_|REDUCER_|REINFORCED|REBAR_|LARGE_MODEL|COMMENT_LENGTH|SCHEMA_)/;
+/** Codes of notes that are about the spacers or the size of the model, not about this case. */
+const NOT_IN_REPORT = /^(SPACER_|REDUCER_|LARGE_MODEL|COMMENT_LENGTH|SCHEMA_)/;
+const ofReinforced = (issue: Issue) => /^(REINFORCED|REBAR_)/.test(issue.code) || issue.message.startsWith("Reinforced: ");
 
 /** One bank's report. It is made only from a finished run of the inputs as they stand, so a signed page never mixes two cases. */
 function exportReport(session: Session, request: CommandRequest): CommandResponse {
@@ -392,22 +393,31 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
     if (!last?.response.result) return refuse("NO_RESULTS", `Bank ${found.name} has no results. Run it, then export the report.`);
     if (last.inputHash !== inputHash(root, found.bank)) return refuse("RESULTS_STALE", `The inputs of bank ${found.name} changed after its last run. Run it again, then export the report.`);
     if (!last.response.result.normal?.final) return refuse("NOT_FINAL", `The last run of bank ${found.name} did not finish, so it has no results to report.`, last.response.result.errors);
+    const { reinforcedResult } = last.response;
+    if (reinforcedResult && !reinforcedResult.normal?.final) return refuse("NOT_FINAL", `The Reinforced variant of bank ${found.name} did not finish in the last run, so its appendix has no results. Settle it or turn the variant off, then run the bank and export the report.`, reinforcedLabel(reinforcedResult.errors));
   }
   const result = last?.response.result;
-  const loads = !result || result.solveMode === "C" ? null : loadedBank(bank);
-  const atLoad = loads && "bank" in loads ? solveBank(loads.bank, { ...solveOptions(request), b8Comparison: false }) : null;
-  const atLoadNote = loads && "note" in loads ? loads.note : atLoad && !atLoad.normal?.final ? "No max conductor temperature at load: that calculation did not settle at the entered loads." : null;
+  const loaded = (of: NormalizedBank | null) => {
+    const loads = !of || !result || result.solveMode === "C" ? null : loadedBank(of);
+    const atLoad = loads && "bank" in loads ? solveBank(loads.bank, { ...solveOptions(request), b8Comparison: false }) : null;
+    return { atLoad, atLoadNote: loads && "note" in loads ? loads.note : atLoad && !atLoad.normal?.final ? "No max conductor temperature at load: that calculation did not settle at the entered loads." : null };
+  };
   const seen = new Set<string>();
-  const warnings = (last?.response.warnings ?? []).filter((issue) => {
+  const notes = (last?.response.warnings ?? []).filter((issue) => {
     const elsewhere = /^banks\[(\d+)\]/.exec(issue.path ?? "");
-    if (NOT_IN_REPORT.test(issue.code) || issue.message.startsWith("Reinforced") || (elsewhere && Number(elsewhere[1]) !== found.index) || seen.has(issue.message)) return false;
+    if (NOT_IN_REPORT.test(issue.code) || (elsewhere && Number(elsewhere[1]) !== found.index) || seen.has(issue.message)) return false;
     seen.add(issue.message);
     return true;
   });
+  const warnings = notes.filter((issue) => !ofReinforced(issue));
+  // Without a concrete envelope there is no Reinforced variant to solve, and so no appendix.
+  const reinforcedBank = reinforcedSolverBank(bank, found.bank, unitsOf(root));
+  const reinforcedLayout = reinforcedBank ? bankLayout(root, found.id, "reinforced") : null;
+  const again = last?.response.reinforcedResult;
   const page = bankReport({
     project, bank, raw: found.bank, path: found.path, layout,
     run: last && result ? { result, summary: summarize(result, null, unvalidatedPaths.length > 0), warnings, inputHash: last.inputHash } : null,
-    atLoad, atLoadNote,
+    ...loaded(bank),
     checks: bank.installation === "direct-buried-cable" ? [] : ductChecks(layout, valuesFor(root)),
     provenance: document.provenance,
     unvalidatedPaths,
@@ -415,7 +425,12 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
     library: editorLibrary(),
     conduitTypes: allConduitTypes(root),
     override: overrideOf(root).override,
-    hasReinforced: isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true,
+    reinforced: reinforcedLayout ? {
+      layout: reinforcedLayout,
+      run: again ? { result: again, summary: summarize(again, null, unvalidatedPaths.length > 0) } : null,
+      ...loaded(again ? reinforcedBank : null),
+      warnings: notes.filter((issue) => ofReinforced(issue) && !warnings.some((basic) => `Reinforced: ${basic.message}` === issue.message)),
+    } : null,
     at: session.now(),
     allPositions: request.allPositions === true,
   });

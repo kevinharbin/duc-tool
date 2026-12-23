@@ -18,7 +18,7 @@ export const REPORT_STYLE = `
 .duc-report .running { display: flex; gap: 0.2in; justify-content: space-between; border-bottom: 1.5pt solid #1c1915; padding-bottom: 3pt; font-size: 8.5pt; }
 .duc-report .running span { overflow-wrap: anywhere; }
 .duc-report .running .when { white-space: nowrap; }
-.duc-report .front { height: 9.2in; display: flex; flex-direction: column; break-after: page; }
+.duc-report .front { height: 9.2in; display: flex; flex-direction: column; }
 .duc-report .front .figure { flex: 1 1 0; min-height: 0; margin: 0.1in 0; }
 .duc-report .front .figure svg { width: 100%; height: 100%; }
 .duc-report .signoff { font-size: 11pt; padding-top: 0.2in; white-space: nowrap; }
@@ -39,6 +39,10 @@ export const REPORT_STYLE = `
 .duc-report .data tr { break-inside: avoid; }
 .duc-report .head td { border: 0; padding: 1.5pt 8pt 1.5pt 0; }
 .duc-report .head td:first-child { width: 1.2in; font-weight: bold; }
+.duc-report .head.wide td:first-child { width: 2.3in; }
+/* On the row, because Firefox passes over a break inside a cell. */
+.duc-report .duc-sheet > tbody > .new-page { break-before: page; }
+.duc-report h1.appendix { break-after: avoid; }
 .duc-report .tag { display: block; font-size: 7.5pt; }
 .duc-report .example { font-size: 7pt; font-weight: bold; letter-spacing: 0.03em; white-space: nowrap; }
 .duc-report .over { font-weight: bold; }

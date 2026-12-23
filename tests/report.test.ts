@@ -233,10 +233,116 @@ describe("report.export refuses", () => {
   });
 });
 
-it("says that Reinforced results are not in the report", () => {
-  const session = start();
-  must(session, { command: "bank.update", bank: { reinforced: true } });
-  const words = plain(report(session).html);
-  expect(words).toContain("Its results are not in this report.");
-  expect(words).not.toMatch(/rebar/i);
+describe("Reinforced appendix", () => {
+  const TITLE = "Appendix: Reinforced (road crossing) variant";
+  const strengthen = (session: Session, reinforced: unknown = true) => must(session, { command: "bank.update", bank: { reinforced } });
+  const split = (html: string) => {
+    const at = html.indexOf(`<h1 class="appendix">${TITLE}`);
+    expect(at).toBeGreaterThan(0);
+    return [html.slice(0, at), html.slice(at)] as const;
+  };
+  const results = (html: string) => summary(html.replace(/data-report="summary"/g, "").replace(/data-report="reinforced"/, 'data-report="summary"'));
+
+  it("is there only for a bank with the variant, and leaves the standard summary as it was", () => {
+    const plainRun = report(start()).html;
+    expect(plain(plainRun)).not.toMatch(/Appendix|rebar/i);
+    const session = start();
+    strengthen(session);
+    const { html } = report(session);
+    const [standard] = split(html);
+    expect(summary(standard)).toEqual(summary(plainRun));
+    expect(plain(standard)).toContain("See the appendix.");
+    expect(standard).not.toContain("Ampacity, Reinforced");
+  });
+
+  it("gives the envelope, edge, rebar, depths and passed checks of the defaults", () => {
+    const session = start();
+    strengthen(session);
+    const words = plain(split(report(session).html)[1]);
+    for (const part of [
+      "5.125 in from the outermost conduit OD: 1.5 clear + 0.625 bar + 3 cover", "#5 (0.625 in) at 12 in on centre at most", "6 ft past each end",
+      "Rebar drawn only, not in the calculation: conservative.", "Conduit to bar, clear 1.5 in 1.5 in OK", "Bar to concrete face, cover 3 in 3 in OK", "Grade to top of concrete 36 in 36 in OK",
+    ]) expect(words).toContain(part);
+    // Sch 40 PVC 4 in has a 4.5 in OD: 36 + 5.125 + 2.25 in, against 36 + 7 in in Basic.
+    expect(words).toContain("D1 43.375 in +0.375 in");
+    expect(words).not.toContain("Warnings, Reinforced only");
+  });
+
+  it("repeats nothing that is the same in Basic", () => {
+    const session = start();
+    strengthen(session);
+    const words = plain(split(report(session).html)[1]);
+    for (const same of ["P-7", "E. Example", "2026-12-23", "Reviewed by", "310.14(B)", "Earth thermal", "Load factor", "Southwire", "Sets per phase", "Input hash"]) expect(words).not.toContain(same);
+  });
+
+  it("has the summary columns of each mode with the change from Basic", () => {
+    const heads: Record<string, string[]> = {
+      A: ["Uniform ampacity (A)", "Max conductor temp at load (°C)", "Uniform emergency ampacity (A)"],
+      B: ["Ampacity, Reinforced (A)", "Max conductor temp, Reinforced (°C)", "Emergency rating (A)"],
+      C: ["Temperature at load (°C)", "Temperature limit (°C)", "Emergency limit (°C)"],
+      D: ["Ampacity, Reinforced (A)", "Max conductor temp, Reinforced (°C)", "Emergency rating (A)"],
+    };
+    for (const [mode, middle] of Object.entries(heads)) {
+      const session = start(mode);
+      strengthen(session, { topDepth: "60 in" });
+      const { html } = report(session);
+      const [before, after] = [summary(html), results(html)];
+      expect(after.head, mode).toEqual(["Circuit ID", ...middle, "Limiting position", "Change vs Basic"]);
+      expect(after.caption.trim()).toMatch(new RegExp(`^Reinforced · Neher-McGrath · mode ${mode} .*EXAMPLE DATA$`));
+      after.rows.forEach((row, i) => {
+        const difference = Number(row[1]) - Number(before.rows[i]![5]);
+        expect(difference, mode).not.toBe(0);
+        expect(Number(row[5]!.replace("−", "-").split(" ")[0]), mode).toBeCloseTo(difference, 6);
+        expect(row[5], mode).toMatch(mode === "C" ? /^[+−][\d.]+ °C$/ : /^[+−][\d.]+ A \([+−][\d.]+%\)$/);
+      });
+      expect((html.match(/heat map<\/text>/g) ?? []).length, mode).toBe(mode === "B" ? 0 : 2);
+    }
+  });
+
+  it("takes its numbers from the Reinforced solve, as totals of the sets", () => {
+    const session = start();
+    strengthen(session);
+    must(session, { command: "conduit.update", id: "D1", conduit: { typeId: "sch40-pvc-6" } });
+    must(session, { command: "circuit.update", id: "C1", circuit: { sets: 2 } });
+    const run = must(session, { command: "calc.run" }).reinforcedResult!;
+    const { rows } = results(must(session, { command: "report.export" }).report!.html);
+    expect(rows.map((row) => row[1])).toEqual(run.normal!.circuits.map((item, i) => (item.currentA! * (i === 0 ? 2 : 1)).toFixed(1)));
+  });
+
+  it("gives a fixed load its change in temperature", () => {
+    const session = start("D");
+    set(session, "circuits[0].role", "fixed-current");
+    strengthen(session, { topDepth: "60 in" });
+    const { html } = report(session);
+    expect(results(html).rows[0]![1]).toBe("— (fixed load)");
+    expect(results(html).rows[0]![5]).toMatch(/^[+−][\d.]+ °C$/);
+    expect(plain(html)).toContain("or temperature at load for a fixed load");
+  });
+
+  it("puts its own warnings in the appendix, and says so on the front page", () => {
+    const session = start();
+    strengthen(session, { clear: "1.4 in", cover: "2.9 in", topDepth: "35 in" });
+    const [standard, extra] = split(report(session).html).map(plain) as [string, string];
+    expect(extra).toMatch(/Bars R1, R2, .*: cover is 2\.900 in, under the 3\.000 in minimum/);
+    expect(extra).toContain("Reinforced top depth is 35.000 in, under the 36.000 in minimum.");
+    expect(extra).toMatch(/Clear from conduit D1 to bar R\d+ is 1\.400 in/);
+    expect(extra).toContain("D1 42.175 in −0.825 in");
+    expect(extra.match(/Under the minimum/g)).toHaveLength(3);
+    expect(standard).not.toMatch(/Bar R1|top depth is 35/);
+    expect(standard).toMatch(/\d+ more for the Reinforced variant, in the appendix/);
+  });
+
+  it("is refused when the variant did not settle, and has no results for IEC-style", () => {
+    const session = start();
+    strengthen(session);
+    must(session, { command: "calc.run" });
+    const run = [...session.runs.values()][0]!;
+    run.response = { ...run.response, reinforcedResult: { ...run.response.reinforcedResult!, normal: null } };
+    const refused = executeCommand(session, { command: "report.export" });
+    expect(refused.errors[0]).toMatchObject({ code: "NOT_FINAL", message: expect.stringContaining("Reinforced variant of bank North") });
+    must(session, { command: "bank.update", bank: { method: "iec-style" } });
+    const [, extra] = split(must(session, { command: "report.export" }).report!.html);
+    expect(extra).toContain("Envelope and rebar");
+    expect(extra).not.toMatch(/Ampacity|heat map|data-report/);
+  });
 });
