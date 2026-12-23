@@ -75,7 +75,7 @@ Rows: 41 (all vendor). Vendor rows by sheet: Southwire SPEC 10010: 22, Southwire
 - OUT OF SCOPE #51 Al 1/C 14, 12, 10: No 1/C aluminum building wire below 8 AWG from the three vendors: Southwire Al sheets 10012/10014/10015/10020 start at 8 or 6 AWG (2308-AL sales sheet: "available in sizes 8 AWG and larger"); Encore Al THHN/XHHW-2/USE-2 start at 8 AWG; Prysmian 5290A starts at 6 AWG; Okonite makes no Al LV wire.
 - Spec split said Generic (Al); Southwire SPEC 10020 publishes Al RHH/RHW-2/USE-2.
 - SW-10010-8: copper weight 95 lb/kft printed above total 69 lb/kft (kept, flagged).
-- SW-10020-700 layer sum >3% off printed OD.
+- SW-10020-700: printed OD 1.157 in is 0.060 in over the layer sum. Calculated as 1.105 in by Kevin Harbin's decision of 2026-12-23 (`overall_od_source`).
 - SW-45008-1000-TBA: Southwire prints Al 1000 kcmil conductor diameter 1.117 in (as on SPEC 10012, 10015 and 60345). Here 1.117 + 2 × 0.110 = 1.337 in equals the printed OD, so it is kept as printed and not flagged. Bears on the SPEC 10012 question in #48. Changed 2026-12-23: 1.060 in by Kevin Harbin's direction; outer diameters kept as printed.
 - `ins_od_in` calculated on Encore Wire (a Prysmian company), SPEC 10010, SPEC 10020, SPEC 45008: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `metal_weight_lb_kft` null on Encore Wire (a Prysmian company): Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.
@@ -161,8 +161,8 @@ Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 11, Prysmian S
 - OUT OF SCOPE #56 Al 3/C 14, 12, 10, 8, 6, 4, 3, 2, 1, 1/0, 2/0, 3/0, 4/0, 250, 300, 350, 400, 500, 600, 750, 1000: No aluminum VFD cable from Southwire, Prysmian/Encore/General Cable or Okonite (all VFD sheets are copper).
 - SPEC 45442 (LinkCard) has 1 ground + drain, not three symmetrical grounds, and is 16–8 AWG (16 AWG excluded). SPEC 45451 (Southwire 2000 V VFD, 3 symmetrical grounds, Cu tape) added. 45442 rows carry a note.
 - No Al VFD sheet from Southwire, Prysmian/Encore/General Cable or Okonite: L6 Al is out of scope under the three-vendor rule (users add by CSV).
-- SW-45451-14-580672 (2026-12-23): the printed DC resistance, 6.659 ohm/kft, is about 2.6 times that of 14 AWG copper. Flagged and not calculated until Southwire confirms a value.
-- SW-45451-1-677367: shield diameter 1.316 in > OD 1.272 in as printed (kept, flagged).
+- SW-45451-14-580672 (2026-12-23): the printed DC resistance, 6.659 ohm/kft, is about 2.6 times that of 14 AWG copper. By Kevin Harbin's decision the row uses Southwire's SPEC 10003 value, 2.631 (`rdc_source`).
+- SW-45451-1-677367: shield diameter 1.316 in > OD 1.272 in as printed. Calculated as 1.112 in by Kevin Harbin's decision of 2026-12-23 (`shield_od_source`).
 - SPEC 10000 (AIRGUARD EX, 250, 350 and 500 kcmil): the same fields are null as on SPEC 10400.
 - SPEC 10400 (armored): strand count, tape thickness, shield OD, conductor weight not printed; 4580 and 10400 lack conductor OD and Rdc.
 - Fill row 2026-11-25: Okonite X-Olene-Okoseal Shielded VFD (Sheet 4-30, code J/25090430) Cu 3/C 1000 kcmil, 3 × 4 AWG bare grounds, 5 mil copper tape with 25% minimum overlap. Conductor OD, shield OD, conductor weight and Rdc not printed.

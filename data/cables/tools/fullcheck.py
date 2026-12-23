@@ -41,7 +41,11 @@ def problems(r):
     for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
         v=r.get(k)
         cs=r.get(k[:-3]+'_source') if k in ('cond_od_in','ins_od_in') else None
-        if cs and cs.get('kind')=='calculated':   # not printed: must equal conductor OD + 2 x insulation
+        cs=cs or r.get({'overall_od_in':'overall_od_source','shield_od_in':'shield_od_source','metal_weight_lb_kft':'metal_weight_source'}.get(k,''))
+        if cs and cs.get('kind')=='calculated' and k not in ('cond_od_in','ins_od_in'):   # replaces a printed value
+            u='lb_kft' if k.endswith('lb_kft') else 'in'
+            if v!=cs['calculated_value_'+u] or not has(cs['printed_value_'+u],ns): bad.append(k+' (calculated)')
+        elif cs and cs.get('kind')=='calculated':   # not printed: must equal conductor OD + 2 x insulation
             if abs(v-round(r['cond_od_in']+2*r['ins_thk_mil']/1000,4))>1e-9: bad.append(k+' (calculated)')
         elif cs:   # corrected: the printed value is on the line and the stored one is the corrected one
             if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not has(cs['printed_value_in'],ns): bad.append(k+' (correction)')
@@ -57,7 +61,7 @@ def problems(r):
         if not (re.search(rf'\b{v:g}\s*(mils?\b|\()',text,re.I) or re.search(rf'(?<!\d)0?\.{int(v):03d}\b',text)): bad.append(k)
     v=r.get('rdc_25C_ohm_kft'); q=r.get('rdc_source') or {}
     if v is not None and q.get('kind')!='engineer_value':
-        table=pdf('sheets/sw_SPEC10015.pdf') if q else sheet
+        table=pdf(q['source_file']) if q else sheet
         i=table.lower().find('table 2'); size=re.sub(r' (AWG|kcmil)$','',r['cond_size'])
         lines=[l for l in table[max(i,0):].split('\n') if re.match(r'\s*(?:\d{5,6}\S*\s+|TBA\s+|\S+-\S+\s+)?'+re.escape(size)+r'(?:\s|\(|$)',l)]
         if not any(has(v,nums(l)) for l in lines): bad.append('rdc_25C_ohm_kft')

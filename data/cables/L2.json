@@ -64,7 +64,7 @@
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0.",
-    "Layer sum check: computed layer sum differs from printed OD by more than 3% (values kept as printed)."
+    "Printed OD is 0.004 in over the layer sum, as on the other small sizes of this sheet."
    ],
    "ins_od_source": {
     "vendor_data": false,
@@ -75,10 +75,7 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
-   },
-   "data_warnings": [
-    "The printed layers do not add up to the printed overall diameter within 3%."
-   ]
+   }
   },
   {
    "id": "SW-10005-14-r2",

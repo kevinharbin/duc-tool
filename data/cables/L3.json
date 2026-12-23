@@ -330,7 +330,7 @@
    "jacket_thk_mil": 0,
    "overall_od_in": 0.268,
    "weight_lb_kft": 69,
-   "metal_weight_lb_kft": 95,
+   "metal_weight_lb_kft": 51,
    "metal_weight_label": "copper weight",
    "rdc_25C_ohm_kft": 0.653,
    "temp_normal_C": 90,
@@ -343,7 +343,7 @@
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0.",
-    "Published metal weight exceeds total weight (vendor sheet inconsistency); kept as printed."
+    "The sheet prints copper weight 95 lb/kft, more than the total weight of 69. Calculated as 51 lb/kft by Kevin Harbin's decision of 2026-12-23. Source in metal_weight_source."
    ],
    "ins_od_source": {
     "vendor_data": false,
@@ -354,7 +354,21 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.006 in"
-   }
+   },
+   "metal_weight_source": {
+    "kind": "calculated",
+    "vendor_data": false,
+    "cross_sheet": false,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 10010",
+    "printed_value_lb_kft": 95,
+    "calculated_value_lb_kft": 51,
+    "source": "Kevin Harbin, 2026-12-23: calculate from other values on the same sheet",
+    "basis": "16.51 kcmil x 3088 lb / 1000 kcmil = 51 lb/kft, from the 1000 kcmil row of this sheet"
+   },
+   "data_warnings": [
+    "The copper weight, 51 lb/1000 ft, is calculated and is not vendor data. The sheet prints 95, which is more than the whole cable weighs."
+   ]
   },
   {
    "id": "SW-10010-6",
@@ -2639,7 +2653,7 @@
    "armor_od_in": null,
    "jacket_material": null,
    "jacket_thk_mil": 0,
-   "overall_od_in": 1.157,
+   "overall_od_in": 1.105,
    "weight_lb_kft": 925,
    "metal_weight_lb_kft": 659,
    "metal_weight_label": "aluminum weight",
@@ -2654,7 +2668,7 @@
    },
    "notes": [
     "Unjacketed single conductor; jacket thickness 0.",
-    "Layer sum check: computed layer sum differs from printed OD by more than 3% (values kept as printed)."
+    "The sheet prints overall diameter 1.157 in, more than 750 kcmil (1.140 in) and 0.060 in over the layer sum. Calculated as 1.105 in by Kevin Harbin's decision of 2026-12-23. The printed weight, 925 lb/kft, is also above 750 kcmil (884) and is kept as printed. Source in overall_od_source."
    ],
    "ins_od_source": {
     "vendor_data": false,
@@ -2667,8 +2681,19 @@
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.060 in"
    },
    "data_warnings": [
-    "The printed overall diameter is larger than the layers add up to, and larger than the 750 kcmil cable on the same sheet."
-   ]
+    "The overall diameter, 1.105 in, is calculated from the layers and is not vendor data. The sheet prints 1.157 in, which is larger than the 750 kcmil cable."
+   ],
+   "overall_od_source": {
+    "kind": "calculated",
+    "vendor_data": false,
+    "cross_sheet": false,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 10020",
+    "printed_value_in": 1.157,
+    "calculated_value_in": 1.105,
+    "source": "Kevin Harbin, 2026-12-23: calculate from other values on the same sheet",
+    "basis": "0.877 + 2 x 0.110 = 1.097 in, plus 0.008 in, the mean difference between the printed OD and the layer sum at 600 kcmil (0.004) and 750 kcmil (0.012)"
+   }
   },
   {
    "id": "ENC-ALUSE2-8",

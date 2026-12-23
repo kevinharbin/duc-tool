@@ -2290,7 +2290,7 @@
    "weight_lb_kft": 202,
    "metal_weight_lb_kft": 93,
    "metal_weight_label": "copper weight",
-   "rdc_25C_ohm_kft": 6.659,
+   "rdc_25C_ohm_kft": 2.631,
    "temp_normal_C": 90,
    "temp_emerg_C": 130,
    "temp_sc_C": 250,
@@ -2299,7 +2299,7 @@
     "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
-    "The sheet (rev 1.000.006, read again 2026-12-23) prints DC resistance 6.659 ohm/kft in Table 2 for 14 AWG. SPEC 10003 prints 2.631 and SPEC 45442 prints 2.814 for 14 AWG Cu, and 12 AWG on this sheet is 1.662. Kept as printed and flagged; the row is not calculated until Southwire confirms a value."
+    "The sheet (rev 1.000.006, read again 2026-12-23) prints DC resistance 6.659 ohm/kft in Table 2 for 14 AWG. Replaced by Southwire's SPEC 10003 value by Kevin Harbin's decision of 2026-12-23. Source in rdc_source."
    ],
    "ins_od_source": {
     "vendor_data": false,
@@ -2310,12 +2310,25 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
    },
-   "flags": [
-    "suspected_vendor_typo:rdc_25C_ohm_kft"
-   ],
    "data_warnings": [
-    "The sheet prints a DC resistance of 6.659 Ω/1000 ft. A 14 AWG copper conductor has about 2.6, so this looks like a misprint."
-   ]
+    "The DC resistance, 2.631 Ω/1000 ft, comes from Southwire SPEC 10003. This cable's own sheet prints 6.659, which looks like a misprint."
+   ],
+   "rdc_source": {
+    "cross_sheet": true,
+    "vendor_data": true,
+    "kind": "cross_sheet_vendor",
+    "vendor": "Southwire",
+    "spec_number": "SPEC 10003",
+    "source_file": "sheets/sw_SPEC10003.pdf",
+    "source_url": "https://cabletechsupport.southwire.com/en/cablespec/download_spec/?country=US&spec=10003",
+    "page": 2,
+    "table": "Table 2 - Electrical and Engineering Data, DC Resistance @ 25°C (Ω/1000ft)",
+    "revision_date": "Oct. 30, 2026",
+    "revision_id": "1.000.046",
+    "printed_value_ohm_kft": 6.659,
+    "decided_by": "Kevin Harbin, 2026-12-23",
+    "basis": "The row's own sheet prints 6.659, about 2.5 times the resistance of 14 AWG copper. Scaling 12 AWG on the same sheet by area gives 1.662 x 6530 / 4110 = 2.641. SPEC 10003, 10005 and 10010 all print 2.631 for 14 AWG copper. Not a vendor statement about SPEC 45451."
+   }
   },
   {
    "id": "SW-45451-12-580685",
@@ -2759,7 +2772,7 @@
    "shield_tape_width_in": null,
    "cn_wire_count": null,
    "cn_wire_awg": null,
-   "shield_od_in": 1.316,
+   "shield_od_in": 1.112,
    "drain": null,
    "ground_count": 3,
    "ground_size": "8 AWG",
@@ -2781,7 +2794,7 @@
     "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
    "notes": [
-    "Published diameters are not monotonic (see GAPS.md); values kept as printed."
+    "The sheet prints diameter over shield 1.316 in, more than its overall diameter 1.272 in. Calculated as 1.112 in by Kevin Harbin's decision of 2026-12-23. Source in shield_od_source."
    ],
    "ins_od_source": {
     "vendor_data": false,
@@ -2793,8 +2806,19 @@
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
    },
    "data_warnings": [
-    "The printed diameter over the shield is larger than the printed overall diameter."
-   ]
+    "The diameter over the shield, 1.112 in, is calculated and is not vendor data. The sheet prints 1.316 in, which is larger than the whole cable."
+   ],
+   "shield_od_source": {
+    "kind": "calculated",
+    "vendor_data": false,
+    "cross_sheet": false,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 45451",
+    "printed_value_in": 1.316,
+    "calculated_value_in": 1.112,
+    "source": "Kevin Harbin, 2026-12-23: calculate from other values on the same sheet",
+    "basis": "overall_od_in - 2 x jacket = 1.272 - 2 x 0.080 = 1.112 in; the other sizes on this sheet follow this sum"
+   }
   },
   {
    "id": "SW-45451-1_0-644333",

@@ -134,8 +134,7 @@ describe("the row rules", () => {
     const off = builtinCables.filter((row) => (row.cores === 1 || row.cores === 3) && row.rdc_25C_ohm_kft && row.rdc_25C_ohm_kft > 0.05)
       .filter((row) => checkVendorRow(vendorRowFrom(row, "x")).errors.some((issue) => issue.column === "rdc_20C_ohm_kft")).map((row) => row.id);
     // SPEC 45442 is flexible, with 41 to 168 fine strands, and runs about 9% higher. The CSV has no such stranding.
-    // SW-45451-14-580672 carries 6.659 Ω/kft, about 2.5 times the other 14 AWG rows, and needs a look at its sheet.
-    expect(off.filter((id) => !id.startsWith("SW-45442-"))).toEqual(["SW-45451-14-580672"]);
+    expect(off.filter((id) => !id.startsWith("SW-45442-"))).toEqual([]);
   });
 
   it("keeps a row draft without its source or a second person's check", () => {
