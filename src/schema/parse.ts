@@ -445,6 +445,19 @@ function parseCircuit(
 
   const phaseCount = raw.phases == null ? 3 : Math.round(numberAt(raw.phases, `${path}.phases`, errors) ?? 3);
   const placements = Array.isArray(raw.placements) ? raw.placements : null;
+  const sets = raw.sets == null ? 1 : numberAt(raw.sets, `${path}.sets`, errors) ?? 1;
+  if (!Number.isInteger(sets) || sets < 1) {
+    errors.push({ code: "SETS", message: "sets (parallel conductors per phase) must be a whole number of 1 or more.", path: `${path}.sets` });
+    return;
+  }
+  if (sets > 1 && (construction === "3/C" || placements || installation === "direct-buried-cable")) {
+    errors.push({
+      code: "SETS",
+      message: "sets applies to single conductors in one conduit. Enter parallel 3/C, split or direct-buried cables as separate circuits.",
+      path: `${path}.sets`,
+    });
+    return;
+  }
   const dielectricWPerM = parseWattsPerMetre(raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   let neutralFraction = 0;
   if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
@@ -511,14 +524,14 @@ function parseCircuit(
     const conduitId = directBuriedConduitId(conduits, id || path, defaultX, defaultY, defaultDepth);
     for (let p = 0; p < phaseCount; p++) pushConductor("phase", phaseLetter(p), conduitId, p, shield);
   } else {
-    for (let p = 0; p < phaseCount; p++) pushConductor("phase", phaseLetter(p), home, p, shield);
+    for (let p = 0; p < phaseCount * sets; p++) pushConductor("phase", phaseLetter(p % phaseCount), home, p, shield);
   }
   const neutralInWires = shield?.form === "wires" && neutralFraction > 0;
   if (neutralFraction > 0 && !neutralInWires) {
     const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
       : conductors.find((c) => c.circuitId === (id || path) && c.kind === "phase")?.conduitId ?? home;
-    pushConductor("neutral", "N", conduitId, 0, shield?.form === "wires" ? shield : null);
+    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", conduitId, s, shield?.form === "wires" ? shield : null);
   }
   circuits.push({
     id: id || path,
@@ -530,6 +543,7 @@ function parseCircuit(
     neutralFraction,
     dielectricWPerM,
     share,
+    sets,
     bonding,
     runLengthM: runLength,
     minorSectionImbalance: imbalance,
@@ -737,4 +751,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function fail(errors: Issue[], warnings: Issue[], assumptions: string[], extra: Issue[]): ParseResult {
   return { ok: false, errors: [...errors, ...extra], warnings, assumptions, banks: [], project: null };
+}
+
+/** One length as the project file writes it: a number in project units, or text with a unit. Metres, or null when it cannot be read. */
+export function readLength(value: unknown, units: "us" | "si", kind: "section" | "run" = "section"): number | null {
+  return value == null ? null : requiredLength(value, "", units, kind, []);
+}
+
+export function readNumber(value: unknown): number | null {
+  return value == null || value === "" ? null : numberAt(value, "", []);
+}
+
+/** Thermal resistivity, K·m/W, or null when it cannot be read. */
+export function readRho(value: unknown, units: "us" | "si"): number | null {
+  return value == null || value === "" ? null : requiredQuantity(value, "", [], (n, unit) => parseRho(n, unit, units, [], ""));
+}
+
+export function readTemperature(value: unknown): number | null {
+  return value == null || value === "" ? null : requiredQuantity(value, "", [], (n, unit) => parseTemperature(n, unit, [], ""));
+}
+
+/** DC resistance, Ω/m, or null when it cannot be read. */
+export function readResistance(value: unknown, units: "us" | "si"): number | null {
+  return value == null || value === "" ? null : parseResistancePerM(value, "", units, []);
+}
+
+export function readLoadFactor(value: unknown): number | null {
+  return value == null || value === "" ? null : parseLoadFactor(value, "", []);
 }

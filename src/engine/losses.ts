@@ -6,6 +6,7 @@
  */
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
+import { packDuct } from "./pack.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
@@ -119,8 +120,59 @@ function collinearPitchIn(points: { x: number; y: number }[]): number | null {
   return pitch;
 }
 
+/** Positions in ducts that hold more than one circuit or set, per solve. The layout does not change during a solve. */
+const sharedDuctCache = new WeakMap<Prepared, Map<string, Map<string, { xIn: number; yIn: number }>>>();
+
+/**
+ * Cable centres in a duct that several circuits or parallel sets share, from
+ * the same packing the drawing uses. Null when the duct holds one set, which
+ * keeps the arrangement positions in laidCentre.
+ */
+function sharedDuctCentres(prep: Prepared, conduit: WorkConduit): Map<string, { xIn: number; yIn: number }> | null {
+  const works = conduit.heatIds.map((id) => prep.conductors.get(id)!);
+  const phases = works.filter((work) => work.src.kind === "phase");
+  if (new Set(phases.map((work) => work.src.circuitId)).size <= 1 && phases.length <= 3) return null;
+  let cache = sharedDuctCache.get(prep);
+  if (!cache) sharedDuctCache.set(prep, (cache = new Map()));
+  const known = cache.get(conduit.src.id);
+  if (known) return known;
+  const cables = new Map<string, { id: string; diameter: number; cores: WorkConductor[]; spacing: number }>();
+  for (const work of works) {
+    const circuit = prep.circuits.get(work.src.circuitId)!;
+    const multi = circuit.src.construction === "3/C" && work.src.kind === "phase";
+    const id = multi ? `3C:${circuit.src.id}` : work.src.id;
+    const cable = cables.get(id) ?? {
+      id,
+      diameter: (multi ? circuit.src.overallDiameterM ?? work.src.jacketOuterDiameterM : work.src.jacketOuterDiameterM) * IN_PER_M,
+      cores: [],
+      spacing: circuit.spacingIn,
+    };
+    cable.cores.push(work);
+    cables.set(id, cable);
+  }
+  const packed = packDuct(conduit.idIn, [...cables.values()]);
+  const centres = new Map<string, { xIn: number; yIn: number }>();
+  for (const cable of cables.values()) {
+    // A cable that does not fit still needs its own position, so it is set beside the duct.
+    const spot = packed.items.find((item) => item.id === cable.id)
+      ?? { x: conduit.idIn + packed.unplaced.indexOf(cable.id) * cable.diameter, y: 0 };
+    cable.cores.forEach((core, index) => {
+      const radius = cable.cores.length > 1 ? cable.spacing / Math.sqrt(3) : 0;
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / cable.cores.length;
+      centres.set(core.src.id, {
+        xIn: conduit.xIn + spot.x + radius * Math.cos(angle),
+        yIn: conduit.depthIn + spot.y + radius * Math.sin(angle),
+      });
+    });
+  }
+  cache.set(conduit.src.id, centres);
+  return centres;
+}
+
 function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
   const conduit = prep.conduits.get(work.src.conduitId)!;
+  const shared = sharedDuctCentres(prep, conduit)?.get(work.src.id);
+  if (shared) return shared;
   const circuit = prep.circuits.get(work.src.circuitId)!;
   const mates = circuit.phaseIds
     .map((id) => prep.conductors.get(id))

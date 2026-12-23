@@ -12,7 +12,7 @@
  */
 
 import { parseProject } from "./parse.ts";
-import { REVISION_LOG_LIMIT } from "../commands/limits.ts";
+import { COMMENT_LIMIT, REVISION_LOG_LIMIT } from "../commands/limits.ts";
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 
 export type ProvenanceTag = "library" | "user" | "import" | "default" | `[N${number}]`;
@@ -43,6 +43,8 @@ export interface ProjectDocument {
   revisionLog: RevisionEntry[];
   libraryRefs: LibraryRef[];
   provenanceOverrides: Record<string, ProvenanceTag>;
+  /** What happened when the file was opened, such as an older schema being brought up to date. */
+  notices?: Issue[];
 }
 
 export type SetInputResult =
@@ -119,6 +121,7 @@ const NEUTRAL: Schema = {
   conduitId: { input: true },
   size: { input: true },
   material: { input: true },
+  outerDiameter: { input: true },
   provenance: {},
 };
 
@@ -131,6 +134,7 @@ const BURIAL: Schema = {
 
 const GROUND: Schema = {
   count: { input: true },
+  outerDiameter: { input: true },
   size: { input: true },
   material: { input: true },
   bare: { input: true },
@@ -150,6 +154,7 @@ const CIRCUIT: Schema = {
   lossFactor: { input: true },
   mu: { input: true },
   share: { input: true, defaultTag: "default" },
+  sets: { input: true },
   bonding: { input: true, defaultTag: "default" },
   runLength: { input: true },
   minorSectionImbalance: { input: true },
@@ -173,6 +178,7 @@ const CIRCUIT: Schema = {
 
 const CONDUIT: Schema = {
   id: { input: true },
+  typeId: { input: true },
   x: { input: true },
   y: { input: true, defaultTag: "default" },
   depth: { input: true },
@@ -309,6 +315,7 @@ export function refresh(doc: ProjectDocument): void {
     const existing = provenance.find((entry) => entry.path === path);
     if (existing) existing.tag = tag;
   }
+  noteLongComments(doc.raw, warnings);
   doc.warnings = warnings;
   doc.provenance = provenance;
   doc.libraryRefs = libraryRefs;
@@ -351,6 +358,10 @@ export function setInput(doc: ProjectDocument, path: string, value: unknown, tag
   }
   if (!isRecord(doc.raw)) return { ok: false, code: "ROOT", message: "The project document is not an object." };
   const oldValue = writePath(doc.raw, path, value);
+  // The tags of the fields under a replaced object or list go with the old value.
+  for (const key of Object.keys(doc.provenanceOverrides)) {
+    if (key.startsWith(`${path}.`) || key.startsWith(`${path}[`)) delete doc.provenanceOverrides[key];
+  }
   doc.provenanceOverrides[path] = tag;
   refresh(doc);
   return { ok: true, oldValue };
@@ -401,6 +412,25 @@ function noteEmergencySource(raw: unknown, provenance: ProvenanceEntry[]): void 
         fromFile: false,
       });
     });
+  });
+}
+
+/** Core spec section 3: a longer comment in a file is kept and flagged. */
+function noteLongComments(raw: unknown, warnings: Issue[]): void {
+  if (!isRecord(raw)) return;
+  const banks = Array.isArray(raw.banks) ? raw.banks : [raw.bank];
+  banks.forEach((bank, bankIndex) => {
+    if (!isRecord(bank)) return;
+    const at = Array.isArray(raw.banks) ? `banks[${bankIndex}]` : "bank";
+    for (const key of ["conduits", "circuits"]) {
+      const list = bank[key];
+      if (!Array.isArray(list)) continue;
+      list.forEach((item, index) => {
+        if (!isRecord(item) || typeof item.comment !== "string" || item.comment.length <= COMMENT_LIMIT) return;
+        const path = `${at}.${key}[${index}].comment`;
+        warnings.push({ code: "COMMENT_LENGTH", message: `The comment at ${path} has ${item.comment.length} characters. The limit is ${COMMENT_LIMIT}. It is kept.`, path });
+      });
+    }
   });
 }
 
@@ -497,7 +527,8 @@ function writePath(root: Record<string, unknown>, path: string, value: unknown):
   if (!isRecord(cursor)) throw new Error("path does not land on an object");
   if (last.index == null) {
     const oldValue = cursor[last.key];
-    cursor[last.key] = value;
+    if (value === undefined) delete cursor[last.key];
+    else cursor[last.key] = value;
     return oldValue;
   }
   if (!Array.isArray(cursor[last.key])) cursor[last.key] = [];
