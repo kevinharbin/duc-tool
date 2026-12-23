@@ -6,6 +6,7 @@
  */
 
 export const HELP = {
+  commandSearch: "Type part of a name, such as export or undo. Ctrl+K opens this list from anywhere on the page.",
   // Files, banks and geometry
   bankName: "The name of this duct bank. Each bank in a project needs its own.",
   envelopeWidth: "Overall width of the concrete, from its left face to its right face.",

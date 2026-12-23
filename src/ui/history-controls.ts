@@ -27,9 +27,10 @@ export function shortcutAction(event: {
   shiftKey: boolean;
   altKey: boolean;
   targetTag: string;
-}): "undo" | "redo" | "save" | null {
+}): "undo" | "redo" | "save" | "commands" | null {
   // Ctrl+S saves from inside an entry box too, and never opens the browser's own save.
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") return "save";
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") return "commands";
   if (event.targetTag === "INPUT" || event.targetTag === "TEXTAREA" || event.targetTag === "SELECT") return null;
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
   const key = event.key.toLowerCase();

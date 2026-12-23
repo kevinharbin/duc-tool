@@ -3,6 +3,7 @@
   /** The DXF drawings of all banks, as one file or one per bank. Core spec sections 8 and 9. */
   import type { CommandRequest, CommandResponse, DrawnBank, DxfPackaging } from "../commands/dispatch.ts";
   import { zipStored } from "../export/zip.ts";
+  import { modal } from "./modal.ts";
   import { namesInFolder, pickFolder, writeFolder, type FileHost, type FolderHandle } from "./files.ts";
 
   interface Props {
@@ -32,11 +33,8 @@
   let problem = $state("");
   let busy = $state(false);
 
-  let dialog = $state<HTMLDialogElement | null>(null);
   let title = $state<HTMLHeadingElement | null>(null);
   $effect(() => {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
     // On the heading, so that no tooltip opens over the choices.
     title?.focus();
   });
@@ -84,7 +82,7 @@
   const count = (n: number) => (n === 1 ? "1 drawing" : `${n} drawings`);
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="drawings-title" oncancel={(event) => { event.preventDefault(); if (!busy) onclose(); }}>
+<dialog use:modal aria-labelledby="drawings-title" oncancel={(event) => { event.preventDefault(); if (!busy) onclose(); }}>
   <h2 id="drawings-title" tabindex="-1" bind:this={title}>Export drawings (all banks, DXF)</h2>
   {#if done}
     <p role="status">{done.message}</p>

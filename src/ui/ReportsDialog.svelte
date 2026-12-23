@@ -2,6 +2,7 @@
 <script lang="ts">
   /** Names the banks that are not ready before every bank's report goes into one PDF. Core spec section 9. */
   import type { ReportBank } from "../commands/dispatch.ts";
+  import { modal } from "./modal.ts";
 
   interface Props {
     banks: ReportBank[];
@@ -14,16 +15,12 @@
     onclose: () => void;
   }
   let { banks, busy, onrun, onleaveout, onclose }: Props = $props();
-  let dialog = $state<HTMLDialogElement | null>(null);
   let waiting = $derived(banks.filter((item) => item.problem));
   let ready = $derived(banks.length - waiting.length);
   let runnable = $derived(waiting.filter((item) => item.canRun).length);
-  $effect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="reports-title" oncancel={(event) => { event.preventDefault(); onclose(); }}>
+<dialog use:modal aria-labelledby="reports-title" oncancel={(event) => { event.preventDefault(); onclose(); }}>
   <h2 id="reports-title">Export reports (all banks, one PDF)</h2>
   {#if busy}
     <p role="status">{busy}</p>

@@ -2,39 +2,21 @@
 <script lang="ts">
   import type { RecentFile } from "./files.ts";
 
+  import type { PageCommand } from "./page-commands.ts";
+
   interface Props {
-    hasProject: boolean;
-    readOnly: boolean;
-    unsaved: boolean;
-    canRevert: boolean;
-    /** False when the page can only download a copy. */
-    savesInPlace: boolean;
+    /** The same list the command palette shows. */
+    items: PageCommand[];
     recent: RecentFile[];
-    onnew: () => void;
-    onopen: () => void;
     onrecent: (entry: RecentFile) => void;
-    onsave: () => void;
-    onsaveas: () => void;
-    onrevert: () => void;
-    onautosaves: () => void;
-    /** Prints the report of the open bank. */
-    onreport: () => void;
-    /** Prints every bank's report as one document. */
-    onreports: () => void;
-    /** Saves the tables of the open bank. */
-    ontables: (format: "xlsx" | "csv") => void;
-    /** Saves the drawing of the open bank as DXF, with no optional layers. */
-    ondxf: () => void;
-    /** Asks how to save the drawings of every bank. */
-    ondrawings: () => void;
-    hasBanks: boolean;
-    hasBank: boolean;
   }
-  let p: Props = $props();
+  let { items, recent, onrecent }: Props = $props();
   let menu = $state<HTMLDetailsElement | null>(null);
 
   function pick(act: () => void) {
     if (menu) menu.open = false;
+    // The button just used is hidden now, so a dialog can give the keyboard back to the menu.
+    menu?.querySelector("summary")?.focus({ preventScroll: true });
     act();
   }
 
@@ -54,32 +36,21 @@
 <details class="menu" bind:this={menu}>
   <summary>File</summary>
   <div class="items">
-    <button type="button" onclick={() => pick(p.onnew)}>New</button>
-    <button type="button" onclick={() => pick(p.onopen)}>Open…</button>
-    <button type="button" disabled={!p.hasProject || p.readOnly} onclick={() => pick(p.onsave)}>
-      {p.savesInPlace ? "Save" : "Save (download)"} <kbd>Ctrl+S</kbd>
-    </button>
-    <button type="button" disabled={!p.hasProject} onclick={() => pick(p.onsaveas)}>{p.savesInPlace ? "Save As…" : "Download copy"}</button>
-    <button type="button" disabled={!p.canRevert || !p.unsaved} onclick={() => pick(p.onrevert)}>Revert</button>
-    <button type="button" onclick={() => pick(p.onautosaves)}>Restore autosave…</button>
-    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(p.onreport)}>Export report (this bank)…</button>
-    <button type="button" disabled={!p.hasBanks || p.readOnly} onclick={() => pick(p.onreports)}>Export reports (all banks, one PDF)…</button>
-    <button type="button" disabled={!p.hasBank} onclick={() => pick(p.ondxf)}>Export drawing (this bank, DXF)</button>
-    <button type="button" disabled={!p.hasBanks} onclick={() => pick(p.ondrawings)}>Export drawings (all banks, DXF)…</button>
-    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("xlsx"))}>Export tables (this bank, Excel)</button>
-    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("csv"))}>Export tables (this bank, CSV)</button>
+    {#each items as item (item.id)}
+      <button type="button" disabled={item.disabled} onclick={() => pick(item.run)}>{item.label}{#if item.keys}{" "}<kbd>{item.keys}</kbd>{/if}</button>
+    {/each}
     <p class="heading">Open recent</p>
-    {#if p.recent.length === 0}
+    {#if recent.length === 0}
       <p class="none">No recent files.</p>
     {:else}
-      {#each p.recent as entry, i (i)}
+      {#each recent as entry, i (i)}
         {#if entry.handle}
-          <button type="button" onclick={() => pick(() => p.onrecent(entry))}>{entry.name}</button>
+          <button type="button" onclick={() => pick(() => onrecent(entry))}>{entry.name}</button>
         {:else}
           <p class="none">{entry.name}</p>
         {/if}
       {/each}
-      {#if p.recent.some((entry) => !entry.handle)}
+      {#if recent.some((entry) => !entry.handle)}
         <p class="none">This browser lists the names only. Use Open to choose the file.</p>
       {/if}
     {/if}
