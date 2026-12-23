@@ -8,11 +8,21 @@ Generated 2026-11-25 from `data/*.json`, `work/summary.json`, `work/fill_sources
 MV size floor used for the matrix: 2 AWG for 5/8 and 15 kV, 1 AWG for 25 kV (smallest size on the downloaded MV sheets).
 
 ## Counts (2026-11-25)
-Matrix cells: 1048. Covered by vendor rows: 509 (458 before the fill pass, plus 51 fill rows added 2026-11-25). Fill source known, not yet extracted: 8 (Prysmian armored M2 Cu 3/C 25 kV 100%, held until #48 item 7 is resolved). Out of scope: 531. Pending Kevin: 0. Library rows: 686.
+Matrix cells: 1048. Covered by vendor rows: 517 (458 before the fill pass, plus 51 fill rows added 2026-11-25 and 8 added 2026-12-23). Fill source known, not yet extracted: 0. Out of scope: 531. Pending Kevin: 0. Library rows: 694.
 
 ## DC resistance for Encore Al rows
 - **Al 8 AWG: decided by Kevin (2026-11-25): "Al resistance: use Southwire SPEC 10015 for 8 AWG".** ENC-ALTHHN-8 now carries Rdc 1.071 Ω/1000 ft at 25 °C from Southwire SPEC 10015 (SIMpull XHHW-2/RW90 Al, rev 1.000.099, updated Jan. 7, 2026), p. 3, Table 2, re-read from the PDF and from a fresh download on 2026-11-25. Same conductor: SPEC 10015 Table 1 (p. 1) lists 8 AWG with 7 strands and 0.134 in, as Encore prints. The row marks it cross-sheet in `rdc_source`. The L3 Al 8 AWG fill row (Encore USE-2, ENC-ALUSE2-8) carries the same cross-sheet Rdc source; the L2 Al 8 AWG fill row is SPEC 10015 itself (SW-10015-8, Rdc from its own Table 2).
 - **Al 3 AWG: decided by Kevin (2026-11-25, 9:38 AM CT): "use a value of 0.403 ohm/kft at 75, scaled back for 25c to match. yes i mean 0.403 that's not a typo."** ENC-ALTHHN-3 now carries Rdc 0.3365 Ω/1000 ft at 25 °C = 0.403 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755 (Al T0 = 228.1 °C). `rdc_source`: "Kevin Harbin, PE judgment, 0.403 ohm/kft at 75 C, set 2026-11-25; scaled to 25 C with Al T0=228.1 C", `vendor_data: false`, `value_75C_ohm_kft: 0.403`. **Not vendor data.** The L2 and L3 Al 3 AWG fill rows (Encore: ENC-ALXHHW-3, ENC-ALUSE2-3) carry the same value and `rdc_source`. Kevin extended the same value to the multi-conductor Al 3 AWG fill rows on 2026-11-25 ("Yes, use 0.3365 for the multi-conductor Al 3 AWG rows too"): L4 ENC-ALTRAY-3-3/-4 and L5 ENC-ALMCPVC-3-3/-4 carry 0.3365 with the same `rdc_source`.
+
+## Missing fields searched again (2026-12-23, #81, #82, #83)
+The current Prysmian downloads of SPEC 6355, 6360, 4580, 10400, 7500A and 7510A, the Encore Cu MC sheet, and the full Industrial Cables catalog (8.2025, 163 pages, which includes SPEC 7150) were checked for the fields the library rows lack. None is published on them, so the fields stay null.
+
+- No page of the catalog prints a DC resistance. No sheet for these products prints a conductor strand count, except 4580, which is stored, and the low-voltage sheets print no conductor diameter.
+- SPEC 6355 and 6360 give the shield as annealed copper tape with 25% overlap and print no tape thickness or width. SPEC 6561 prints 5 mil, but it is a different product, so the value is not carried across.
+- SPEC 7500A and 7510A: all 76 rows match the December 2026 sheets, which the rows cite since #122.
+- The current SPEC 10400 sheet no longer lists 250, 350 and 500 kcmil and points to SPEC 10000 for those sizes. By Kevin's direction (2026-12-23) the three rows are replaced by PRY-10000-10000.25003308, .35003306 and .50003306 from the November 2026 SPEC 10000 sheet. It is the same kind of cable, about 0.19 in smaller overall, with tinned grounds and 6 AWG instead of 7 AWG grounds at 350 kcmil. SPEC 10000 also prints 750 kcmil, which is not added because Southwire SPEC 45451 covers that size.
+- Not checked: vendor engineering guides, which give values by conductor and not for these products.
+- These rows cannot be used in a circuit as they stand. The user can enter the cable, or choose a Southwire row where one covers the size.
 
 ## Sheets that could not be downloaded or were replaced
 - Southwire SIMpull XHHW-2 (aluminum) asset link (LinkCard): HTTP 404. Replaced by SPEC 10014 via download_spec.
@@ -142,7 +152,7 @@ Rows: 131 (all vendor). Vendor rows by sheet: Encore Wire (a Prysmian company) (
 - `temp_emerg_C` null on Encore Wire (a Prysmian company), SPEC 60322, SPEC 60345, SPEC 7150, SPEC 7500A, SPEC 7510A: Not stated.
 
 ## L6: LV VFD TC-ER with symmetrical grounds
-Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 14, Prysmian SPEC 4580: 14, Southwire SPEC 45442: 4, Southwire SPEC 45451: 20, Okonite Section 4: Sheet 30: 1.
+Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 11, Prysmian SPEC 10000: 3, Prysmian SPEC 4580: 14, Southwire SPEC 45442: 4, Southwire SPEC 45451: 20, Okonite Section 4: Sheet 30: 1.
 
 - Primary (reference) vendor: Southwire. Southwire SPEC 45451 (and 45442): prints conductor OD and Rdc; Prysmian SPEC 4580/10400 cover more sizes but omit conductor OD and Rdc. Confirmed by Kevin 2026-11-25 ("L6 primary: Southwire").
 - Gap cells under the three-vendor rule: 1 filled from another vendor sheet (rows added 2026-11-25), 0 have a fill source not yet extracted, 22 are out of scope (user adds by CSV).
@@ -152,6 +162,7 @@ Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 14, Prysmian S
 - SPEC 45442 (LinkCard) has 1 ground + drain, not three symmetrical grounds, and is 16–8 AWG (16 AWG excluded). SPEC 45451 (Southwire 2000 V VFD, 3 symmetrical grounds, Cu tape) added. 45442 rows carry a note.
 - No Al VFD sheet from Southwire, Prysmian/Encore/General Cable or Okonite: L6 Al is out of scope under the three-vendor rule (users add by CSV).
 - SW-45451-1-677367: shield diameter 1.316 in > OD 1.272 in as printed (kept, flagged).
+- SPEC 10000 (AIRGUARD EX, 250, 350 and 500 kcmil): the same fields are null as on SPEC 10400.
 - SPEC 10400 (armored): strand count, tape thickness, shield OD, conductor weight not printed; 4580 and 10400 lack conductor OD and Rdc.
 - Fill row 2026-11-25: Okonite X-Olene-Okoseal Shielded VFD (Sheet 4-30, code J/25090430) Cu 3/C 1000 kcmil, 3 × 4 AWG bare grounds, 5 mil copper tape with 25% minimum overlap. Conductor OD, shield OD, conductor weight and Rdc not printed.
 - `cond_od_in` null on SPEC 10400, SPEC 4580, Section 4: Sheet 30: Not listed.
@@ -214,14 +225,16 @@ Rows: 169 (all vendor). Vendor rows by sheet: Prysmian SPEC 6355: 11, Prysmian S
 - Excluded (outside scope): SW SPEC 46102 2000 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46301 1250 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46302 1250 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46302 1500 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46302 2000 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46304 1250 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46304 1500 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46304 2000 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46311 1250 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46311 1500 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46311 2000 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46510 1250 kcmil (outside 14 AWG–1000 kcmil scope)
 
 ## M2: MV-105 EPR 3/C tape shield
-Rows: 62 (all vendor). Vendor rows by sheet: Southwire SPEC 46202: 9, Southwire SPEC 46205: 10, Southwire SPEC 46401: 10, Southwire SPEC 46402: 12, Southwire SPEC 46405: 10, Southwire SPEC 46602: 8, Southwire SPEC 46203: 1, Prysmian SPEC 6255: 1, Prysmian SPEC 6455: 1.
+Rows: 70 (all vendor). Vendor rows by sheet: Southwire SPEC 46202: 9, Southwire SPEC 46205: 10, Southwire SPEC 46401: 10, Southwire SPEC 46402: 12, Southwire SPEC 46405: 10, Southwire SPEC 46602: 8, Southwire SPEC 46203: 1, Prysmian SPEC 6255: 1, Prysmian SPEC 6455: 1, Prysmian SPEC 7350: 8.
 
 - Primary (reference) vendor: Southwire. Southwire 46202/46205/46401/46402/46405/46602.
-- Gap cells under the three-vendor rule: 3 filled from another vendor sheet (rows added 2026-11-25), 8 have a fill source not yet extracted, 111 are out of scope (user adds by CSV).
+- Gap cells under the three-vendor rule: 11 filled from another vendor sheet (3 added 2026-11-25, 8 added 2026-12-23), 0 have a fill source not yet extracted, 111 are out of scope (user adds by CSV).
 - FILLED #63 Cu 3/C 5 kV 133% / 8 kV 100% 1 (SW-46203-1-TBA): Southwire SPEC 46203 CU 5/8kV NLEPR 3/C CPE-TP
 - FILLED #47 Cu 3/C 5 kV 133% / 8 kV 100% 1000 (PRY-6255-15493.407505): Prysmian SPEC 6255 Uniblend® PVC
 - FILLED #47 Cu 3/C 15 kV 133% 1000 (PRY-6455-15493.447505): Prysmian SPEC 6455 Uniblend® PVC
-- FILL #65 Cu 3/C 25 kV 100% 1/0, 2/0, 4/0, 250, 350, 500, 750, 1000: Prysmian SPEC 7350 Duralox Uniblend EPR/AIA/PVC, shielded, armored, UL MV-105 or MC, 3/C, PDF p. 83, July, 2024 <https://encorewire-prod.imgix.net/media/products/product-sheets/new-products/Industrial_Catalog_8.2025.pdf> (armored Type MC only; Kevin 2026-11-25 9:30 AM CT: "looks like 25kv 3/c 100% only comes as armored let's do that instead". Resolve the SPEC 7350 lb/kft vs kg/km Cu weight mismatch, #48 item 7, before extracting these rows)
+- FILLED #65 Cu 3/C 25 kV 100% 1/0, 2/0, 4/0, 250, 350, 500, 750, 1000 (PRY-7350-…, added 2026-12-23): Prysmian SPEC 7350 Duralox Uniblend EPR/AIA/PVC, armored, 8.2025 catalog PDF p. 83 (armored only; Kevin 2026-11-25: "looks like 25kv 3/c 100% only comes as armored let's do that instead"). Copper weight is null on 4/0, 250, 350 and 500, where the lb/1000 ft and kg/km columns disagree and the lb value is the one SPEC 7250 (5/8 kV) prints. It is also null on 2/0, where both columns equal SPEC 7250 (#48 item 7, decided by Kevin 2026-12-23).
+- `metal_weight_lb_kft` null on SPEC 7350 2/0, 4/0, 250, 350, 500: see the FILLED #65 line.
+- `rdc_25C_ohm_kft`, `shield_tape_thk_mil`, `ins_shield_od_in`, `cond_strands` null on SPEC 7350: not printed. `ins_od_in` null: MIN/MAX range only.
 - OUT OF SCOPE #63 Cu 3/C 5 kV 100% 2, 1, 1/0, 2/0, 3/0, 4/0, 250, 300, 350, 500, 600, 750: No 90 mil (5 kV 100%) sheet for this material/construction: only Southwire 46101 (Cu 1/C). Okonite and Prysmian publish 5/8 kV at 115 mil only.
 - OUT OF SCOPE #47 Cu 3/C 5 kV 100% 1000: No 90 mil (5 kV 100%) sheet for this material/construction: only Southwire 46101 (Cu 1/C). Okonite and Prysmian publish 5/8 kV at 115 mil only.
 - OUT OF SCOPE #63 Cu 3/C 5 kV 133% / 8 kV 100% 300, 600: Size not listed on any checked MV sheet at this rating (Okonite and Prysmian MV tables skip 300 and 600 kcmil; Southwire lists them only on a few sheets).

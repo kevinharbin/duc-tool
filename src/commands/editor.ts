@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Bank editing commands. Core spec section 6: bank.create, geometry.set,
+ * Bank editing commands. Core spec section 6: bank.create, bank.copy,
+ * bank.rename, bank.delete, geometry.set,
  * geometry.fitCover, conduit.add/update/delete, circuit.add/update/move/remove
  * and load.set. Each one is turned into document writes, so the change list,
  * dry run, batches and Undo work as they do for document.set.
@@ -30,7 +31,7 @@ export interface EditorRequest {
   bankId?: string;
   /** Conduit or circuit id the command acts on. */
   id?: string;
-  /** bank.create */
+  /** bank.create, bank.copy, bank.rename */
   name?: string;
   /** geometry.set, bank.create */
   envelope?: { width?: unknown; height?: unknown; topDepth?: unknown };
@@ -77,6 +78,9 @@ class Refusal extends Error {
 }
 
 const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]> = {
+  "bank.copy": bankCopy,
+  "bank.rename": bankRename,
+  "bank.delete": bankDelete,
   "geometry.set": geometrySet,
   "geometry.fitCover": fitCover,
   "conduit.add": conduitAdd,
@@ -145,12 +149,7 @@ export function commentProblem(path: string, value: unknown): string | null {
 
 function bankCreate(root: Raw, request: EditorRequest): Write[] {
   if (root.bank != null) throw new Refusal("BANK", "This file holds a single 'bank' object, so another bank cannot be added.");
-  const name = request.name?.trim() ?? "";
-  if (!name) throw new Refusal("BANK_NAME", "Enter a bank name.");
-  const banks = rawBanks(root);
-  if (banks.some((bank) => bank.name.toLowerCase() === name.toLowerCase() || bank.id.toLowerCase() === name.toLowerCase())) {
-    throw new Refusal("BANK_NAME", `A bank named '${name}' already exists.`);
-  }
+  const name = freeBankName(root, request.name, null);
   return [{
     path: `banks[${Array.isArray(root.banks) ? root.banks.length : 0}]`,
     value: {
@@ -165,6 +164,37 @@ function bankCreate(root: Raw, request: EditorRequest): Write[] {
       circuits: [],
     },
   }];
+}
+
+/** A trimmed name that no other bank uses as its name or id. */
+function freeBankName(root: Raw, given: string | undefined, self: string | null): string {
+  const name = given?.trim() ?? "";
+  if (!name) throw new Refusal("BANK_NAME", "Enter a bank name.");
+  const same = (value: string) => value.toLowerCase() === name.toLowerCase();
+  if (rawBanks(root).some((bank) => bank.id !== self && (same(bank.name) || same(bank.id)))) {
+    throw new Refusal("BANK_NAME", `A bank named '${name}' already exists.`);
+  }
+  return name;
+}
+
+function bankCopy(ctx: Context, request: EditorRequest): Write[] {
+  if (!Array.isArray(ctx.root.banks)) throw new Refusal("BANK", "This file holds a single 'bank' object, so another bank cannot be added.");
+  const name = freeBankName(ctx.root, request.name, null);
+  return [{ path: `banks[${ctx.root.banks.length}]`, value: { ...structuredClone(ctx.bank), id: name, name } }];
+}
+
+/** The id follows the name when it was the name, so the old name is free again. */
+function bankRename(ctx: Context, request: EditorRequest): Write[] {
+  const name = freeBankName(ctx.root, request.name, ctx.bankId);
+  const writes: Write[] = [{ path: `${ctx.path}.name`, value: name }];
+  if (ctx.bank.id != null && ctx.bank.id === ctx.bank.name) writes.push({ path: `${ctx.path}.id`, value: name });
+  return writes;
+}
+
+/** Removes the bank with its conduits and circuits. */
+function bankDelete(ctx: Context): Write[] {
+  if (!Array.isArray(ctx.root.banks)) throw new Refusal("BANK", "This file holds a single 'bank' object, so the bank cannot be deleted.");
+  return [{ path: "banks", value: ctx.root.banks.filter((bank) => bank !== ctx.bank) }];
 }
 
 function envelopeOf(units: "us" | "si", envelope: NonNullable<EditorRequest["envelope"]>): Raw {

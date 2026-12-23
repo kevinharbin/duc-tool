@@ -2,7 +2,7 @@
 
 Core spec v1.0 §4 families L1–L6, M1, M2, M5, M6. Tracked in #45 and #46.
 
-- `L1.json` … `M6.json`: 686 rows (635 from PR #95 plus 51 fill rows added 2026-11-25 from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
+- `L1.json` … `M6.json`: 694 rows (635 from PR #95, plus 51 fill rows added 2026-11-25 and 8 added 2026-12-23, from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
 - `SCHEMA.md`: field definitions, including `flags` and `rdc_source`.
 - `GAPS.md`: coverage under the three-vendor rule (Southwire, Prysmian incl. Encore Wire and General Cable, Okonite): fill sources, out-of-scope cells, primary vendor per family.
 - `CHECKS.md`: spot checks and the full re-check against the vendor PDFs.
@@ -16,4 +16,4 @@ Some diameters differ from their sheets; each such row records why in `cond_od_s
 
 On LV rows whose sheet prints no diameter over insulation, `ins_od_in` is calculated as conductor diameter + 2 x insulation thickness (Kevin Harbin, 2026-12-02, #84) and `ins_od_source.kind` is `calculated`; it is **not vendor data**. The same sum matches the printed value on all 18 L2 rows that print one. Rows with no conductor diameter stay null.
 
-Not yet included: the 8 M2 Cu 3/C 25 kV 100% armored rows from Prysmian SPEC 7350 (held until the weight mismatch in #48 item 7 is resolved).
+The 8 M2 Cu 3/C 25 kV 100% rows (Prysmian SPEC 7350) are armored, and five of them have no copper weight because the printed values are disputed (#48 item 7). The sheet gives no DC resistance, so they cannot be calculated from the library.

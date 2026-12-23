@@ -62,6 +62,10 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let newBank = $state({ name: "", width: "", height: "", topDepth: "" });
   let bankProblem = $state("");
+  /** Place of the selected bank in the list, kept while its id changes. */
+  let selectedAt = 0;
+  /** The open bank action: a name to type, or a delete to confirm. */
+  let bankAction = $state<{ kind: "rename" | "copy" | "delete"; name: string; problem: string } | null>(null);
   const host = browserHost();
   const recents = indexedDbRecents();
 
@@ -218,7 +222,12 @@
 
   /** Results belong to the inputs they were run with, so a change clears them. */
   function refreshBank() {
-    if (!banks.some((item) => item.id === selectedBankId)) selectedBankId = banks[0]?.id ?? "";
+    if (!banks.some((item) => item.id === selectedBankId)) {
+      // A rename changes the id in place, and a deleted bank hands over to its neighbour.
+      selectedBankId = banks[Math.min(selectedAt, banks.length - 1)]?.id ?? "";
+      picked = null;
+    }
+    selectedAt = Math.max(0, banks.findIndex((item) => item.id === selectedBankId));
     bank = selectedBankId ? executeCommand(session, { command: "bank.get", bankId: selectedBankId }).bank ?? null : null;
     run = null;
     if (picked?.kind === "conduit" && !layout?.conduits.some((item) => item.id === picked!.id)) picked = null;
@@ -234,6 +243,27 @@
     newBank = { name: "", width: "", height: "", topDepth: "" };
     picked = null;
     step = "conduits";
+  }
+
+  function openBankAction(kind: "rename" | "copy" | "delete") {
+    bankAction = { kind, name: kind === "copy" ? `${found?.name ?? ""} copy` : found?.name ?? "", problem: "" };
+  }
+
+  function applyBankAction(event: Event) {
+    event.preventDefault();
+    if (!bankAction || !found) return;
+    const { kind, name } = bankAction;
+    const problem = edit({ command: `bank.${kind}`, bankId: found.id, ...(kind === "delete" ? {} : { name }) });
+    if (problem) {
+      bankAction.problem = problem;
+      return;
+    }
+    bankAction = null;
+    if (kind === "copy") {
+      selectedBankId = name.trim();
+      refreshBank();
+      picked = null;
+    }
   }
 
   const setSoil = (key: string, kind: "rho" | "temperature") => (text: string) => {
@@ -262,6 +292,8 @@
 
   function selectBank(id: string) {
     selectedBankId = id;
+    selectedAt = banks.findIndex((item) => item.id === id);
+    bankAction = null;
     picked = null;
     const got = executeCommand(session, { command: "bank.get", bankId: id });
     bank = got.bank ?? null;
@@ -543,6 +575,27 @@
             {/each}
           </ul>
         {/if}
+        {#if found && layout && !readOnly}
+          <p class="bank-actions">
+            <button type="button" onclick={() => openBankAction("rename")}>Rename</button>
+            <button type="button" onclick={() => openBankAction("copy")}>Copy</button>
+            <button type="button" onclick={() => openBankAction("delete")}>Delete</button>
+          </p>
+          {#if bankAction}
+            <form class="bank-form" onsubmit={applyBankAction}>
+              {#if bankAction.kind === "delete"}
+                {@const conduitIds = rawList(found.bank.conduits).map((item) => shown(item.id))}
+                {@const circuitIds = rawList(found.bank.circuits).map((item) => shown(item.id))}
+                <p>Delete {found.name}? This also removes {conduitIds.length ? `conduits ${conduitIds.join(", ")}` : "no conduits"} and {circuitIds.length ? `circuits ${circuitIds.join(", ")}` : "no circuits"}. Undo brings it back.</p>
+              {:else}
+                <label>{bankAction.kind === "copy" ? `Name for the copy of ${found.name}` : `New name for ${found.name}`} <input bind:value={bankAction.name} /></label>
+              {/if}
+              <button type="submit">{bankAction.kind === "copy" ? "Make copy" : bankAction.kind === "rename" ? "Save name" : "Delete bank"}</button>
+              <button type="button" onclick={() => (bankAction = null)}>Cancel</button>
+              {#if bankAction.problem}<p class="problem" role="alert">{bankAction.problem}</p>{/if}
+            </form>
+          {/if}
+        {/if}
         {#if project && !readOnly}
           <form class="new-bank" onsubmit={createBank}>
             <h3>Add a bank</h3>
@@ -692,6 +745,14 @@
     margin-left: 0.5rem;
     font-weight: 650;
     color: #8a2b0b;
+  }
+  .bank-form {
+    border: 1px solid #a99f8f;
+    border-radius: 0.4rem;
+    padding: 0.6rem;
+  }
+  .bank-form button {
+    margin-top: 0.5rem;
   }
   .new-bank {
     display: grid;

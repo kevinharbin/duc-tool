@@ -119,13 +119,6 @@ function numericGaps(value: unknown, path: string, gaps: string[]): void {
   }
 }
 
-function rowMentionsSpec7350(row: CableRow): boolean {
-  const fields = [row.id, row.spec_number, row.source_file, row.source_url, row.product_line, row.row_text, row.vendor];
-  if (fields.some((value) => typeof value === "string" && value.includes("7350"))) return true;
-  if (Array.isArray(row.notes) && row.notes.some((note) => typeof note === "string" && note.includes("7350"))) return true;
-  return false;
-}
-
 describe("built-in cable library", () => {
   it("parses every JSON file and gives every row a unique id", () => {
     expect(files.map((file) => file.name)).toEqual([
@@ -154,7 +147,7 @@ describe("built-in cable library", () => {
       }
     }
     expect(dupes).toEqual([]);
-    expect(seen.size).toBe(686);
+    expect(seen.size).toBe(694);
   });
 
   it("gives every row a sheet id, page, revision or date, and URL", () => {
@@ -272,14 +265,23 @@ describe("built-in cable library", () => {
     expect(source?.value_75C_ohm_kft).toBe(0.403);
   });
 
-  it("leaves the held Prysmian SPEC 7350 armored rows out", () => {
-    const flagged: string[] = [];
-    for (const file of files) {
-      for (const row of file.data.rows) {
-        if (rowMentionsSpec7350(row)) flagged.push(`${file.name} ${row.id}`);
-      }
+  it("holds the eight SPEC 7350 armored rows, with the disputed copper weights blank", () => {
+    const rows = files.flatMap((file) => file.data.rows).filter((row) => row.spec_number === "SPEC 7350");
+    expect(rows.map((row) => row.cond_size)).toEqual(["1/0 AWG", "2/0 AWG", "4/0 AWG", "250 kcmil", "350 kcmil", "500 kcmil", "750 kcmil", "1000 kcmil"]);
+    expect(rows.map((row) => row.metal_weight_lb_kft)).toEqual([1372, null, null, null, null, null, 7758, 10132]);
+    for (const row of rows.filter((item) => item.metal_weight_lb_kft === null)) {
+      expect((row.nulls as Record<string, string>).metal_weight_lb_kft).toContain("#48 item 7");
     }
-    expect(flagged).toEqual([]);
+  });
+
+  it("takes the large AIRGUARD VFD sizes from SPEC 10000, with a note of what they replace", () => {
+    const rows = files.flatMap((file) => file.data.rows).filter((row) => row.spec_number === "SPEC 10000" && row.vendor === "Prysmian");
+    expect(rows.map((row) => [row.cond_size, row.overall_od_in, row.ground_size])).toEqual([
+      ["250 kcmil", 1.83, "8 AWG"],
+      ["350 kcmil", 2.05, "6 AWG"],
+      ["500 kcmil", 2.32, "6 AWG"],
+    ]);
+    for (const row of rows) expect((row.notes as string[]).join(" ")).toContain("Replaces PRY-10400-");
   });
 
   it("records shield tape width as null on every row", () => {
