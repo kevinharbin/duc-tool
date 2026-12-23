@@ -9,6 +9,7 @@
   import type { ProvenanceEntry } from "./schema/document.ts";
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import { written } from "./commands/editor.ts";
+  import { allConduitTypes } from "./library/project-library.ts";
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
@@ -19,6 +20,7 @@
   import FileMenu from "./ui/FileMenu.svelte";
   import DrawingItemsPanel from "./ui/DrawingItemsPanel.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
+  import LibraryPanel from "./ui/LibraryPanel.svelte";
   import ReinforcedPanel from "./ui/ReinforcedPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
   import RunPanel from "./ui/RunPanel.svelte";
@@ -102,6 +104,7 @@
   let geometry = $derived(found ? bankChecks(raw, found.id) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
+  let conduitTypes = $derived(allConduitTypes(raw));
   let locked = $derived(readOnly);
   let modelSize = $derived(found ? rawBankSize(found.bank) : { conduits: 0, cables: 0 });
   let large = $derived(largeModel(modelSize));
@@ -120,7 +123,7 @@
   let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
   let placingM = $derived.by(() => {
     if (!placing) return null;
-    const type = findConduitType(shown(placing.typeId));
+    const type = findConduitType(shown(placing.typeId), conduitTypes);
     if (type) return type.odIn * 0.0254;
     return conduitSize(placing, units)?.outerDiameterM ?? null;
   });
@@ -771,6 +774,7 @@
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
               {checks}
+              types={conduitTypes}
               {layout}
               {units}
               {locked}
@@ -794,6 +798,7 @@
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
           {/if}
+          <LibraryPanel {raw} locked={locked || !project} {edit} />
         {:else if step === "soil"}
           {#if found}
             {#key found.id}

@@ -301,6 +301,8 @@ const ROOT: Schema = {
   project: { object: PROJECT },
   banks: { array: BANK },
   bank: { object: BANK },
+  /** Rows that belong to this project. */
+  library: { array: "opaque" },
 };
 
 export function isProvenanceTag(value: string): value is ProvenanceTag {

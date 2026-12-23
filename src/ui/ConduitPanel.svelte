@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { COMMENT_LIMIT } from "../commands/limits.ts";
-  import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../library/conduits.ts";
+  import { CONDUIT_MATERIALS, findConduitType, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
@@ -13,6 +13,8 @@
     conduits: Raw[];
     layout: BankLayout;
     checks: DuctCheck[];
+    /** Built-in types and the project's own. */
+    types: ConduitType[];
     units: "us" | "si";
     locked: boolean;
     selectedId: string | null;
@@ -22,9 +24,9 @@
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, checks, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, types, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
 
-  let material = $state<ConduitMaterial | "other">("sch40-pvc");
+  let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
   let innerDiameter = $state("");
   let outerDiameter = $state("");
@@ -35,7 +37,7 @@
   let problem = $state("");
   let confirming = $state("");
 
-  let sizes = $derived(CONDUIT_TYPES.filter((type) => type.material === material));
+  let sizes = $derived(types.filter((type) => type.material === material));
   let unit = $derived(units === "us" ? "in" : "mm");
   let selected = $derived(conduits.find((item) => item.id === selectedId) ?? null);
   let check = $derived(checks.find((item) => item.conduitId === selectedId) ?? null);
@@ -86,7 +88,7 @@
   }
 
   function typeLabel(conduit: Raw): string {
-    const type = findConduitType(shown(conduit.typeId));
+    const type = findConduitType(shown(conduit.typeId), types);
     return type ? `${type.tradeSize} in ${type.materialLabel}` : "Entered size";
   }
 </script>
@@ -115,6 +117,7 @@
 
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
+  {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
   <div class="grid">
     <Field label="Id" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
     <Field label="Wall ρ" value={shown(selected.wallRho)} disabled={locked} oncommit={set(selectedId, "wallRho")}
@@ -139,6 +142,7 @@
   <label>Type
     <select bind:value={material} disabled={locked} onchange={() => { size = ""; onplacing(null); }}>
       {#each CONDUIT_MATERIALS as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
+      {#if types.some((type) => type.material === "project")}<option value="project">Project types</option>{/if}
       <option value="other">Other</option>
     </select>
   </label>
@@ -150,7 +154,7 @@
     <label>Trade size
       <select bind:value={size} disabled={locked} onchange={() => onplacing(null)}>
         <option value="">Choose</option>
-        {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in (OD {type.odIn})</option>{/each}
+        {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.material === "project" ? type.materialLabel : ""} (OD {type.odIn})</option>{/each}
       </select>
     </label>
   {/if}
