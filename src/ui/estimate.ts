@@ -33,7 +33,7 @@ export function estimateRunMs(input: EstimateInput): number {
   const mode = input.solveMode === "A" ? (cables < 40 ? 4.5 : cables < 180 ? 2.2 : 1) : 1;
   const raw = 0.6 + work * emergency * mode;
   // Small banks finish in a few milliseconds; keep the estimate in that range.
-  const floor = input.solveMode === "A" && cables < 40 ? 10 : cables <= 30 ? 6 : 1;
+  const floor = input.solveMode === "A" && cables < 40 ? 12 : cables <= 30 ? 8 : 1;
   return Math.max(floor, Math.round(raw));
 }
 

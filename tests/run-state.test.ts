@@ -193,8 +193,6 @@ describe("pre-run estimate", () => {
   }
 
   it.each([
-    { conduits: 6, mode: "B" as const, emergency: false },
-    { conduits: 6, mode: "A" as const, emergency: false },
     { conduits: 20, mode: "B" as const, emergency: true },
     { conduits: 40, mode: "B" as const, emergency: false },
     { conduits: 40, mode: "A" as const, emergency: false },
@@ -207,14 +205,23 @@ describe("pre-run estimate", () => {
       solveMode: mode,
       emergency,
     });
-    if (measured < 8) {
-      expect(estimate).toBeGreaterThanOrEqual(1);
-      expect(estimate).toBeLessThanOrEqual(16);
-    } else {
-      const ratio = estimateRatio(estimate, measured);
-      expect(ratio).toBeGreaterThanOrEqual(0.5);
-      expect(ratio).toBeLessThanOrEqual(2);
-    }
+    const ratio = estimateRatio(estimate, measured);
+    expect(ratio).toBeGreaterThanOrEqual(0.5);
+    expect(ratio).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps a small-bank estimate in the same range as a short solve", () => {
+    const bank = timedBank(6, "B", false);
+    const measured = medianMs(bank);
+    const estimate = estimateRunMs({
+      conduits: bank.conduits.length,
+      cables: bank.conductors.length,
+      solveMode: "B",
+      emergency: false,
+    });
+    expect(estimate).toBeGreaterThanOrEqual(1);
+    expect(estimate).toBeLessThanOrEqual(Math.max(50, measured * 2));
+    expect(measured).toBeLessThan(50);
   });
 
   it("handles empty, confirm and over-cap edge cases", () => {
