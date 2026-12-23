@@ -4,15 +4,15 @@ import "../src/commands/register-cables.ts";
 import { createSession, executeCommand } from "../src/commands/dispatch.ts";
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../src/engine/electrical.ts";
 import { builtinCables, cableLibraryVersion, checkedCableIds } from "../src/library/builtin.ts";
-import { EXTRA_LEVELS, levelValue, pickRows, SPEC_LEVELS } from "../src/library/picker.ts";
+import { EXTRA_LEVELS, levelValue, pickRows, rowLabel, SPEC_LEVELS } from "../src/library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../src/library/placeholder.ts";
 import { computeRac } from "../src/library/rac.ts";
 
 describe("cascading cable picker", () => {
   it("loads the built-in library as a versioned module", () => {
     expect(builtinCables).toHaveLength(694);
-    expect(cableLibraryVersion).toBe("builtin-2026-11-29");
-    expect(checkedCableIds.size).toBe(76);
+    expect(cableLibraryVersion).toBe("builtin-2026-12-23");
+    expect(checkedCableIds.size).toBe(694);
     expect(new Set(builtinCables.map((row) => row.id)).size).toBe(694);
   });
 
@@ -74,9 +74,11 @@ describe("cascading cable picker", () => {
     expect(response.picker?.resolved?.odIn).toBe(0.618);
     expect(response.picker?.resolved?.flags.some((flag) => flag === "EXAMPLE DATA")).toBe(false);
 
-    const unchecked = builtinCables.find((row) => !checkedCableIds.has(row.id));
-    expect(unchecked).toBeTruthy();
-    const uncheckedResponse = executeCommand(session, { command: "cable.pick", selection: selectionFor(unchecked!) });
+    // The misprinted resistance keeps the label, and nothing else does.
+    const labelled = builtinCables.filter((row) => rowLabel(row, checkedCableIds) === "EXAMPLE DATA");
+    expect(labelled.map((row) => row.id)).toEqual(["SW-45451-14-580672"]);
+    expect(rowLabel(checked!, new Set())).toBe("EXAMPLE DATA");
+    const uncheckedResponse = executeCommand(session, { command: "cable.pick", selection: selectionFor(labelled[0]!) });
     expect(uncheckedResponse.picker?.resolved?.label).toBe("EXAMPLE DATA");
     expect(uncheckedResponse.picker?.resolved?.sourceTag.startsWith("EXAMPLE DATA")).toBe(true);
     expect(uncheckedResponse.picker?.resolved?.flags).toContain("EXAMPLE DATA");

@@ -127,6 +127,7 @@
           <p class="flag-line">{cable.label}</p>
         {/if}
         {#if cable.problem}<p class="problem">{cable.problem}</p>{/if}
+        {#each cable.dataWarnings.filter((item) => !cable.problem?.includes(item)) as item (item)}<p class="data-warning">{item}</p>{/each}
         <p><span class="label">Source</span> {cable.sourceTag}</p>
         <p><span class="label">OD</span> {cable.odIn == null ? "not on the row" : `${cable.odIn} in`}</p>
         {#if cable.coreAssembly}
@@ -173,6 +174,7 @@
 </section>
 
 <style>
+  .data-warning { margin: 0.3rem 0; padding: 0.3rem 0.5rem; background: #fff4d6; border-left: 3px solid #c99a1c; }
   h3,
   h4 {
     margin: 0 0 0.4rem;

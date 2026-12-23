@@ -3,7 +3,7 @@
  "title": "LV RHH/RHW-2/USE-2",
  "reference_standards": "UL 44, UL 854; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-25",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "SW-10010-14",
@@ -2665,7 +2665,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.060 in"
-   }
+   },
+   "data_warnings": [
+    "The printed overall diameter is larger than the layers add up to, and larger than the 750 kcmil cable on the same sheet."
+   ]
   },
   {
    "id": "ENC-ALUSE2-8",
@@ -2759,7 +2762,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance comes from Southwire SPEC 10015. This cable's own sheet does not print one."
+   ]
   },
   {
    "id": "ENC-ALUSE2-3",
@@ -2845,7 +2851,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance is an engineer value set by Kevin Harbin. The sheet does not print one."
+   ]
   },
   {
    "id": "SW-45008-1000-TBA",

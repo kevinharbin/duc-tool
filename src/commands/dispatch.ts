@@ -191,6 +191,8 @@ export interface ResolvedCable {
   coreAssembly: CoreAssembly | null;
   /** Why the engine refuses this row, or null. */
   problem: string | null;
+  /** What the user should know about the row's values. */
+  dataWarnings: string[];
 }
 
 export interface Session {

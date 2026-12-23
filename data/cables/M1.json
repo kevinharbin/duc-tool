@@ -3,7 +3,7 @@
  "title": "MV-105 EPR 1/C tape shield",
  "reference_standards": "ICEA S-93-639; UL 1072",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-29",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "PRY-6355-17031.130205",
@@ -2823,7 +2823,10 @@
    "temp_sc_C": 250,
    "temp_emerg_source": "datasheet",
    "nulls": {},
-   "notes": []
+   "notes": [],
+   "data_warnings": [
+    "The printed diameter over the insulation shield and the overall diameter are larger than those of the 1 AWG cable on the same sheet."
+   ]
   },
   {
    "id": "SW-46110-1-TBA",
@@ -3459,7 +3462,10 @@
     "directed_by": "Kevin Harbin",
     "directed_date": "2026-11-29",
     "check": "diameter over insulation - (cond + 2 x insulation): printed 1.358 - (1.060 + 2 x 0.115) = 0.068 in (was 0.011 in with 1.117); other sizes on SPEC 46110: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.060 in (600), 0.068 in (750)"
-   }
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in."
+   ]
   },
   {
    "id": "SW-46301-2-672150",
@@ -6124,7 +6130,10 @@
     "directed_by": "Kevin Harbin",
     "directed_date": "2026-11-29",
     "check": "diameter over insulation - (cond + 2 x insulation): printed 1.568 - (1.060 + 2 x 0.220) = 0.068 in (was 0.011 in with 1.117); other sizes on SPEC 46311: 0.038 in (2 AWG-4/0), 0.046 in (250, 350), 0.070 in (500), 0.056 in (600), 0.068 in (750)"
-   }
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in."
+   ]
   },
   {
    "id": "SW-46501-1_0-554733",
@@ -9483,6 +9492,9 @@
     "Approximate ship weight 760 lb/1000 ft as printed; weight_lb_kft is the approximate net weight.",
     "row_text stops before the ampacity and conduit columns (standards-derived values are not stored).",
     "Possible vendor inconsistency, kept as printed: diameter over screen 0.90 in is only 0.04 in over the 0.86 in diameter over insulation; every other size on this sheet section prints 0.06-0.07 in."
+   ],
+   "data_warnings": [
+    "The printed insulation shield is thinner than on the other sizes of the same sheet."
    ]
   },
   {

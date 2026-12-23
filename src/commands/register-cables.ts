@@ -91,5 +91,6 @@ function resolveCable(row: CableRow, checked: ReadonlySet<string>, request: Comm
     rac,
     coreAssembly: coreAssemblyForRow(row),
     problem: rowProblem(row),
+    dataWarnings: row.data_warnings ?? [],
   };
 }

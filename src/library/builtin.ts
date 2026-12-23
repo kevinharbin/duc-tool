@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Versioned built-in cable module. Rows are the vendor JSON under data/cables.
- * A row is checked when CHECKS.md records a PASS against its cited sheet.
- * Rows without that PASS are labelled EXAMPLE DATA by the picker.
+ * A row is checked when data/cables/checks/verified.json records that its values
+ * match its cited sheet and they have not changed since (vite.cable-plugin.ts).
+ * Other rows are labelled EXAMPLE DATA by the picker.
  */
 
 import library from "virtual:duc-cables";
@@ -22,6 +23,4 @@ const latestGenerated = files.map((file) => file.generated ?? "").sort().at(-1) 
 
 export const cableLibraryVersion = `builtin-${latestGenerated}`;
 
-export const checkedCableIds: ReadonlySet<string> = new Set(
-  [...library.checks.matchAll(/\*\*PASS\*\* `([^`]+)`/g)].map((match) => match[1]!),
-);
+export const checkedCableIds: ReadonlySet<string> = new Set(library.verified);

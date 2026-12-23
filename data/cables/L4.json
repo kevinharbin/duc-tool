@@ -3,7 +3,7 @@
  "title": "LV TC-ER 3/C and 4/C",
  "reference_standards": "UL 1277; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-25",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "SW-45252-8-555196",
@@ -4731,7 +4731,10 @@
     "calculated_value_in": 1.22,
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
-   }
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in."
+   ]
   },
   {
    "id": "SW-45265-8-TBA",
@@ -7111,7 +7114,10 @@
     "value_75C_ohm_kft": 0.403,
     "scaling": "R25 = R75 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755",
     "decided_by": "Kevin Harbin, 2026-11-25 9:38 AM CT"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance is an engineer value set by Kevin Harbin. The sheet does not print one."
+   ]
   },
   {
    "id": "ENC-ALTRAY-3-4",
@@ -7192,7 +7198,10 @@
     "value_75C_ohm_kft": 0.403,
     "scaling": "R25 = R75 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755",
     "decided_by": "Kevin Harbin, 2026-11-25 9:38 AM CT"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance is an engineer value set by Kevin Harbin. The sheet does not print one."
+   ]
   }
  ]
 }

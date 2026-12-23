@@ -3,7 +3,7 @@
  "title": "LV VFD TC-ER with symmetrical grounds",
  "reference_standards": "UL 1277; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-25",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "PRY-10400-10400.01403318",
@@ -2298,7 +2298,9 @@
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables."
    },
-   "notes": [],
+   "notes": [
+    "The sheet (rev 1.000.006, read again 2026-12-23) prints DC resistance 6.659 ohm/kft in Table 2 for 14 AWG. SPEC 10003 prints 2.631 and SPEC 45442 prints 2.814 for 14 AWG Cu, and 12 AWG on this sheet is 1.662. Kept as printed and flagged; the row is not calculated until Southwire confirms a value."
+   ],
    "ins_od_source": {
     "vendor_data": false,
     "cross_sheet": false,
@@ -2307,7 +2309,13 @@
     "calculated_value_in": 0.19,
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
-   }
+   },
+   "flags": [
+    "suspected_vendor_typo:rdc_25C_ohm_kft"
+   ],
+   "data_warnings": [
+    "The sheet prints a DC resistance of 6.659 Ω/1000 ft. A 14 AWG copper conductor has about 2.6, so this looks like a misprint."
+   ]
   },
   {
    "id": "SW-45451-12-580685",
@@ -2783,7 +2791,10 @@
     "calculated_value_in": 0.512,
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
-   }
+   },
+   "data_warnings": [
+    "The printed diameter over the shield is larger than the printed overall diameter."
+   ]
   },
   {
    "id": "SW-45451-1_0-644333",
