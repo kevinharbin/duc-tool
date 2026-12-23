@@ -19,6 +19,9 @@
     onautosaves: () => void;
     /** Prints the report of the open bank. */
     onreport: () => void;
+    /** Prints every bank's report as one document. */
+    onreports: () => void;
+    hasBanks: boolean;
     hasBank: boolean;
   }
   let p: Props = $props();
@@ -54,6 +57,7 @@
     <button type="button" disabled={!p.canRevert || !p.unsaved} onclick={() => pick(p.onrevert)}>Revert</button>
     <button type="button" onclick={() => pick(p.onautosaves)}>Restore autosave…</button>
     <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(p.onreport)}>Export report (this bank)…</button>
+    <button type="button" disabled={!p.hasBanks || p.readOnly} onclick={() => pick(p.onreports)}>Export reports (all banks, one PDF)…</button>
     <p class="heading">Open recent</p>
     {#if p.recent.length === 0}
       <p class="none">No recent files.</p>

@@ -11,8 +11,10 @@
     onheat: (on: boolean) => void;
     /** Prints the report of this bank, with every position when asked. */
     onreport: (allPositions: boolean) => void;
+    /** Prints the reports of all banks as one document. */
+    onreports: (allPositions: boolean) => void;
   }
-  let { summary, variant, stale, showHeat, onheat, onreport }: Props = $props();
+  let { summary, variant, stale, showHeat, onheat, onreport, onreports }: Props = $props();
   let allPositions = $state(false);
 </script>
 
@@ -35,6 +37,7 @@
   <h3>Report</h3>
   <label class="check" data-tip="reportPositions"><input type="checkbox" bind:checked={allPositions} /> <span class="tip">Intermediate values for every position</span></label>
   <button type="button" onclick={() => onreport(allPositions)}>Export report (this bank)…</button>
+  <button type="button" onclick={() => onreports(allPositions)}>Export reports (all banks, one PDF)…</button>
   <p class="note">Opens the print window. Choose Save as PDF there, on Letter paper.</p>
 {:else if summary && summary.variants.length > 0}
   <p>The last run did not finish, so there are no final results to show.</p>

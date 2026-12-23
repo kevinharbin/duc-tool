@@ -219,7 +219,7 @@ describe("report.export refuses", () => {
   });
   it("what this build does not have", () => {
     const session = start();
-    expect([code(session, { scope: "project" }), code(session, { format: "pdf" }), code(session, { bankId: "none" })]).toEqual(["SCOPE", "FORMAT", "BANK"]);
+    expect([code(session, { scope: "page" }), code(session, { format: "pdf" }), code(session, { bankId: "none" })]).toEqual(["SCOPE", "FORMAT", "BANK"]);
   });
   it("numbers for IEC-style, but still gives the inputs with the label", () => {
     const session = start();
@@ -344,5 +344,67 @@ describe("Reinforced appendix", () => {
     const [, extra] = split(must(session, { command: "report.export" }).report!.html);
     expect(extra).toContain("Envelope and rebar");
     expect(extra).not.toMatch(/Ampacity|heat map|data-report/);
+  });
+});
+
+describe("reports of all banks", () => {
+  /** North (B), South (C, shielded, Reinforced) and East (IEC-style), in that order. */
+  function three(): Session {
+    const session = start();
+    for (const name of ["South", "East"]) must(session, { command: "bank.copy", bankId: "North", name });
+    must(session, { command: "bank.update", bankId: "South", bank: { solveMode: "C", reinforced: true } });
+    must(session, { command: "document.set", path: "banks[1].circuits[0].cable.shield", value: { form: "tape", meanDiameter: "1.1 in", thickness: "0.005 in", rdc20: "50 uOhm/ft" } });
+    must(session, { command: "document.set", path: "banks[1].circuits[0].bonding", value: "both-ends" });
+    must(session, { command: "bank.update", bankId: "East", bank: { method: "iec-style" } });
+    return session;
+  }
+  const all = (session: Session, more: Partial<CommandRequest> = {}) => executeCommand(session, { command: "report.export", scope: "project", ...more });
+  const body = (html: string) => html.slice(html.indexOf("<body>") + 6, html.lastIndexOf("</body>"));
+
+  it("holds each bank's own report unchanged, in bank-list order, and nothing else", () => {
+    const session = three();
+    for (const bankId of ["North", "South"]) must(session, { command: "calc.run", bankId });
+    const { report: made, warnings } = must(session, { command: "report.export", scope: "project" });
+    const singles = ["North", "South", "East"].map((bankId) => body(must(session, { command: "report.export", bankId }).report!.html));
+    expect(body(made!.html)).toBe(singles.join("\n"));
+    expect([made!.reports, made!.title]).toEqual([3, "P-7 Plant <A> & B reports 2026-12-23"]);
+    expect(warnings).toEqual([]);
+    expect(made!.html.match(/class="front"/g)).toHaveLength(3);
+    expect(made!.html.match(/<style>/g)).toHaveLength(1);
+  });
+
+  it("names every bank that is not ready, with the reason, and exports nothing", () => {
+    const session = three();
+    must(session, { command: "calc.run", bankId: "North" });
+    must(session, { command: "conduit.update", bankId: "North", id: "D1", conduit: { x: "6 in" } });
+    // Two conduits in the same place cannot be run.
+    must(session, { command: "document.set", path: "banks[1].conduits[1].x", value: "7 in" });
+    const refused = all(session);
+    expect(refused.report).toBeUndefined();
+    expect(refused.errors.map((issue) => [issue.path, issue.code])).toEqual([["North", "RESULTS_STALE"], ["South", "BLOCKED"]]);
+    expect(refused.errors[1]!.message).toMatch(/^Bank South cannot be run: ./);
+    expect(refused.reportBanks!.map((item) => [item.name, item.problem != null, item.canRun])).toEqual([["North", true, true], ["South", true, false], ["East", false, false]]);
+  });
+
+  it("leaves a bank out only when asked, and says which", () => {
+    const session = three();
+    must(session, { command: "calc.run", bankId: "North" });
+    const done = all(session, { leaveOutNotReady: true });
+    expect(done.report!.reports).toBe(2);
+    expect(done.warnings.map((issue) => issue.message)).toEqual(["Left out. Bank South has no results. Run it, then export the report."]);
+    expect(plain(done.report!.html)).not.toMatch(/\bSouth\b/);
+  });
+
+  it("checks without making the report, and refuses when no bank is ready or there is none", () => {
+    const session = start();
+    expect(all(session, { dryRun: true }).errors.map((issue) => issue.code)).toEqual(["NO_RESULTS"]);
+    expect(all(session, { leaveOutNotReady: true }).ok).toBe(false);
+    must(session, { command: "calc.run" });
+    const ready = all(session, { dryRun: true });
+    expect([ready.ok, ready.report]).toEqual([true, undefined]);
+    const empty = createSession();
+    expect(all(empty).errors[0]?.code).toBe("NO_PROJECT");
+    must(empty, { command: "project.create" });
+    expect(all(empty).errors[0]?.code).toBe("BANK");
   });
 });
