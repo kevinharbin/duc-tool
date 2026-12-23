@@ -7,8 +7,12 @@
 
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
-import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
+import type { ProvenanceEntry } from "../schema/document.ts";
 import { IN_PER_M } from "../engine/units.ts";
+import { exampleFlagsOf, unvalidatedThermalPaths, type ExampleFlag } from "../results/example-data.ts";
+import { loadEntered } from "../results/summary.ts";
+
+export { isCitedTag, isThermalPath, unvalidatedThermalPaths, type ExampleFlag } from "../results/example-data.ts";
 
 export const IEC_NOTICE = "IEC-style, unverified. No calculation is run for IEC-style.";
 
@@ -30,8 +34,6 @@ export const STEPS = [
 ] as const;
 
 export type StepId = (typeof STEPS)[number]["id"];
-
-const THERMAL_PATH = /(?:^|\.)(earthRho|earthRhoKmPerW|concreteRho|concreteRhoKmPerW|ambientEarthC|ambientC|wallRho|wallThermalResistivity|insulationRho|jacketRho|alphaIn2PerHour)$/;
 
 export interface DrawnConduit {
   id: string;
@@ -70,12 +72,11 @@ export interface CircuitResultRow {
   /** Limit the conductor is over, or null. */
   overLimitC: number | null;
   emergencyOverLimitC: number | null;
-}
-
-export interface ExampleFlag {
-  where: string;
-  quantity: string;
-  reason: string;
+  /** The cable has an emergency limit, so an emergency rating applies. */
+  hasEmergency: boolean;
+  emergencyLimitC: number | null;
+  /** Conduit with the hottest conductor. */
+  limitingConduitId: string | null;
 }
 
 export interface ShellView {
@@ -130,7 +131,10 @@ export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
 export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
   if (report.method === "iec-style" || !report.normal) return [];
   return report.normal.circuits.map((circuit) => {
-    const emergency = report.emergency?.final ? report.emergency.circuits.find((item) => item.id === circuit.id) : undefined;
+    const other = report.emergency?.circuits.find((item) => item.id === circuit.id);
+    const hasEmergency = other != null && !other.emergencyNotApplicable;
+    // Without an emergency limit the circuit is only held at its normal current, which is not a rating.
+    const emergency = report.emergency?.final && hasEmergency ? other : undefined;
     // A solve that did not finish has no result to show. Its error says why.
     const final = report.normal!.final;
     return {
@@ -140,9 +144,12 @@ export function circuitRows(bank: NormalizedBank, report: BankSolveReport): Circ
       temperatureC: final ? circuit.temperatureC : null,
       emergencyAmpacityA: emergency?.currentA ?? null,
       emergencyTemperatureC: emergency?.temperatureC ?? null,
-      loadEntered: circuit.role === "fixed-current" || (circuit.role === "solve-for" && report.solveMode === "C"),
+      loadEntered: loadEntered(circuit.role, report.solveMode),
       overLimitC: final && circuit.overLimit ? circuit.limitC : null,
       emergencyOverLimitC: emergency?.overLimit ? emergency.limitC : null,
+      hasEmergency,
+      emergencyLimitC: emergency?.limitC ?? null,
+      limitingConduitId: final ? report.normal!.conductors.find((item) => item.id === circuit.limitingConductorId)?.conduitId ?? null : null,
     };
   });
 }
@@ -164,26 +171,18 @@ export function formatRho(kmPerW: number): string {
   return `${kmPerW.toFixed(3)} K·m/W`;
 }
 
-export function isCitedTag(tag: ProvenanceTag): boolean {
-  return tag === "library" || /^\[N\d+\]$/.test(tag);
-}
-
-export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number): string[] {
-  return provenance
-    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && inBank(entry.path, bankIndex))
-    .map((entry) => entry.path);
-}
-
 export function shellView(input: {
   bank: NormalizedBank | null;
   report: BankSolveReport | null;
+  /** The Reinforced variant of the same run, for its EXAMPLE DATA flags. */
+  reinforced?: BankSolveReport | null;
   method: string | null;
   provenance: ProvenanceEntry[];
   bankIndex: number;
 }): ShellView {
   const iec = input.method === "iec-style" || input.bank?.method === "iec-style" || input.report?.method === "iec-style";
   const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex) : [];
-  const exampleFlags = exampleFlagsOf(input.report);
+  const exampleFlags = exampleFlagsOf(input.report, input.reinforced);
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {
     drawing,
@@ -210,29 +209,8 @@ export function highlightedIds(bank: NormalizedBank, selection: Selection | null
   };
 }
 
-export function isThermalPath(path: string): boolean {
-  return THERMAL_PATH.test(path);
-}
-
-function exampleFlagsOf(report: BankSolveReport | null): ExampleFlag[] {
-  const flags = [...(report?.normal?.exampleData ?? []), ...(report?.emergency?.exampleData ?? [])];
-  const seen = new Set<string>();
-  const out: ExampleFlag[] = [];
-  for (const flag of flags) {
-    const key = `${flag.quantity}|${flag.where}|${flag.reason}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ where: flag.where, quantity: flag.quantity, reason: flag.reason });
-  }
-  return out;
-}
-
 function conduitIdsFor(bank: NormalizedBank, circuitId: string): string[] {
   return unique(bank.conductors.filter((conductor) => conductor.circuitId === circuitId).map((conductor) => conductor.conduitId));
-}
-
-function inBank(path: string, bankIndex: number): boolean {
-  return path.startsWith(`banks[${bankIndex}].`) || path.startsWith("bank.");
 }
 
 function unique(values: string[]): string[] {

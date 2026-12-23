@@ -182,8 +182,29 @@ export const HELP = {
   // Results
   ampacity: "The largest steady current each conductor can carry without passing its temperature limit.",
   resultTemperature: "Temperature of the hottest conductor in the circuit.",
-  emergencyAmpacity: "The current allowed for short emergencies, at the cable's higher emergency temperature. A dash means the cable has no emergency rating here.",
+  emergencyAmpacity: "The current allowed for short emergencies, at the cable's higher emergency temperature. n/a means the cable has no emergency limit.",
   emergencyTemperature: "Conductor temperature at the emergency ampacity.",
+  heatMap: "Colours each conduit by its hottest conductor, from the soil temperature up to the highest limit in the bank.",
+  emergencyLimitCheck: "The cable's emergency temperature limit, and whether the temperature at the entered load is within it.",
+  ratingPicker: "Normal is for all the time. Emergency is for short periods, at the cable's higher limit.",
+  enteredLoad: "The load entered for the circuit, per conductor.",
+  rdc: "Resistance of the conductor to direct current at the temperature it reaches here.",
+  rac: "Resistance of the conductor to alternating current at the temperature it reaches here. It is a little higher than Rdc.",
+  yc: "Extra conductor loss from alternating current, as a share of the direct-current loss.",
+  ys: "Shield loss as a share of the conductor's direct-current loss.",
+  conductorLoss: "Heat made in one conductor for each unit of length.",
+  shieldLoss: "Heat made in the shield of one cable for each unit of length.",
+  ri: "Thermal resistance of the insulation.",
+  rj: "Thermal resistance of the jacket on each conductor.",
+  rFiller: "Thermal resistance of the filler between the conductors of a three-conductor cable.",
+  rJacketOverall: "Thermal resistance of the outer jacket of a three-conductor cable.",
+  rsd: "Thermal resistance of the air between the cables and the conduit wall.",
+  rd: "Thermal resistance of the conduit wall.",
+  re: "Thermal resistance of the concrete and soil around the conduit.",
+  mutual: "How much the other conduits warm this one.",
+  xm: "How strongly the currents in the cables act on each other's shields. It grows with the spacing between the cables.",
+  ysc: "Loss from current circulating in the shields, as a share of the conductor's direct-current loss.",
+  b8Current: "The ampacity by the B.8 shield correction, worked out on its own as a check on the full result.",
   exampleData: "A value with no cited source, or a made-up one. Results that use it are not for design.",
 } as const satisfies Record<string, string>;
 
@@ -193,6 +214,12 @@ export type HelpKey = keyof typeof HELP;
 export const CABLE_VALUE_HELP: Record<string, HelpKey> = {
   rdc20: "conductorResistance", conductorDiameter: "conductorDiameter", insulationOuterDiameter: "insulationDiameter", insulationThickness: "insulationThickness",
   jacketThickness: "jacketThickness", jacketOuterDiameter: "overallOd", tempNormalC: "normalLimit", tempEmergC: "emergencyLimit",
+};
+
+/** Columns of the intermediate values, by key. */
+export const POSITION_HELP: Record<string, HelpKey> = {
+  currentA: "current", temperatureC: "resultTemperature", rdc: "rdc", rac: "rac", yc: "yc", ys: "ys", conductorLoss: "conductorLoss", shieldLoss: "shieldLoss",
+  ri: "ri", rj: "rj", rFiller: "rFiller", rJacketOverall: "rJacketOverall", rsd: "rsd", rd: "rd", re: "re", mutual: "mutual",
 };
 
 /** Fields of a project conduit type or spacer. */
