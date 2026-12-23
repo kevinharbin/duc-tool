@@ -68,6 +68,7 @@ describe("tooltips", () => {
     expect(count("CircuitPanel.svelte")).toBeGreaterThanOrEqual(18);
     expect(count("ConduitPanel.svelte")).toBeGreaterThanOrEqual(13);
     expect(count("App.svelte")).toBe(6);
+    expect(count("DrawingExport.svelte")).toBe(3);
   });
 
   it("exist for every column and cable value that is listed in code", () => {
