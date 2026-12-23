@@ -9,6 +9,7 @@
   import { isRaw, rawList, type LayoutConduit, type Raw } from "../schema/layout.ts";
   import CablePicker from "./CablePicker.svelte";
   import CommentBox from "./CommentBox.svelte";
+  import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatResultNumber } from "./model.ts";
@@ -125,10 +126,10 @@
     <CablePicker onresolve={(id) => (rowId = id)} />
     <p class="note">The data sheets do not give thermal resistivity or shield resistance, so they are entered here.</p>
     <div class="grid">
-      <label>Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"}) <input bind:value={insulationRho} inputmode="decimal" /></label>
-      <label>Jacket ρ <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
+      <label data-tip="insulationRho"><span class="tip">Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={insulationRho} inputmode="decimal" /></label>
+      <label data-tip="jacketRho"><span class="tip">Jacket ρ</span> <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
       {#if needsShield}
-        <label>Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"}) <input bind:value={shieldRdc20} inputmode="decimal" /></label>
+        <label data-tip="shieldResistance"><span class="tip">Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"})</span> <input bind:value={shieldRdc20} inputmode="decimal" /></label>
       {/if}
     </div>
     <button type="button" disabled={locked} onclick={applyCable}>{picking?.circuitId == null ? "Add circuit" : "Use this cable"}</button>
@@ -158,11 +159,11 @@
       </p>
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
       <div class="grid">
-        <Field label="Id" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
+        <Field label="Id" tip="circuitId" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
         {#if single && !Array.isArray(circuit.placements)}
-          <Field label="Sets per phase" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
+          <Field label="Sets per phase" tip="sets" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
         {/if}
-        <label>Load
+        <label data-tip="circuitLoad"><span class="tip">Load</span>
           <select value={role} disabled={locked} onchange={(event) => choose(event, load(id, "role"), role)}>
             <option value="solve-for">Find the ampacity</option>
             <option value="fixed-current">Fixed current</option>
@@ -170,13 +171,13 @@
           </select>
         </label>
         {#if role === "fixed-temperature"}
-          <Field label="Conductor °C" value={shown(circuit.temperatureC)} disabled={locked} oncommit={load(id, "temperatureC")} />
+          <Field label="Conductor °C" tip="conductorTemperature" value={shown(circuit.temperatureC)} disabled={locked} oncommit={load(id, "temperatureC")} />
         {:else}
-          <Field label="Current (A)" value={shown(circuit.currentA)} disabled={locked} oncommit={load(id, "currentA")} hint="Per conductor" />
+          <Field label="Current (A)" tip="current" value={shown(circuit.currentA)} disabled={locked} oncommit={load(id, "currentA")} hint="Per conductor" />
         {/if}
-        <Field label="Load factor" value={shown(circuit.loadFactor)} disabled={locked} oncommit={load(id, "loadFactor")} />
-        <Field label="Loss factor" value={shown(circuit.lossFactor)} disabled={locked} oncommit={load(id, "lossFactor")} hint="Blank: from the load factor" />
-        <label>Shield bonding
+        <Field label="Load factor" tip="loadFactor" value={shown(circuit.loadFactor)} disabled={locked} oncommit={load(id, "loadFactor")} />
+        <Field label="Loss factor" tip="lossFactor" value={shown(circuit.lossFactor)} disabled={locked} oncommit={load(id, "lossFactor")} hint="Blank: from the load factor" />
+        <label data-tip="bonding"><span class="tip">Shield bonding</span>
           <select value={bonding} disabled={locked || !hasShield} onchange={(event) => choose(event, set(id, "bonding"), bonding)}>
             {#if !hasShield}<option value="none">None (no shield)</option>{:else}
               <option value="single-point">Single-point</option>
@@ -187,16 +188,17 @@
           </select>
         </label>
         {#if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
-          <Field label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shown(circuit.runLength)} disabled={locked} oncommit={set(id, "runLength")} />
+          <Field tip="runLength" label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shown(circuit.runLength)} disabled={locked} oncommit={set(id, "runLength")} />
         {/if}
       </div>
 
       {#if hasShield && bonding === "both-ends"}
-        <p data-b8>{answer.b8 == null ? "Run the bank to see the B.8 factor." : `B.8 factor ${answer.b8.toFixed(4)}`}</p>
+        <p data-b8>{answer.b8 == null ? "Run the bank to see the B.8 factor." : `B.8 factor ${answer.b8.toFixed(4)}`} <Term tip="b8Factor">What is this?</Term></p>
       {:else if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
         <p data-standing>
           {answer.standing != null ? `Standing voltage ${formatResultNumber(answer.standing)} V`
             : circuit.runLength == null ? "Enter the length to see the standing voltage." : "Run the bank to see the standing voltage."}
+          <Term tip="standingVoltage">What is this?</Term>
         </p>
       {/if}
       {#if answer.over}
@@ -204,40 +206,40 @@
       {/if}
 
       {#if single}
-        <label class="check">
+        <label class="check" data-tip="neutral">
           <input type="checkbox" checked={neutral != null} disabled={locked} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: false } : null)} />
-          Neutral, same cable as the phases
+          <span class="tip">Neutral, same cable as the phases</span>
         </label>
         {#if neutral}
-          <label class="check">
+          <label class="check" data-tip="neutralCarrying">
             <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
-            Current-carrying
+            <span class="tip">Current-carrying</span>
           </label>
           {#if neutral.currentCarrying === true}
-            <Field label="Neutral current, fraction of phase" value={shown(neutral.currentFraction ?? 1)} disabled={locked}
+            <Field label="Neutral current, fraction of phase" tip="neutralFraction" value={shown(neutral.currentFraction ?? 1)} disabled={locked}
               oncommit={(text) => edit({ command: "circuit.update", bankId, id, circuit: { neutral: { ...neutral, currentFraction: text } } })} />
           {/if}
         {/if}
       {/if}
 
-      <h4>Grounds</h4>
+      <h4><Term tip="ground">Grounds</Term></h4>
       {#each rawList(circuit.grounds) as ground, i (i)}
         <p class="ground">{shown(ground.count ?? 1)} × {shown(ground.size)} {shown(ground.material)} {ground.bare === false ? "insulated" : "bare"}, 0 A
           <button type="button" disabled={locked} aria-label={`Remove ground ${i + 1} from ${id}`} onclick={() => removeGround(circuit, i)}>Remove</button>
         </p>
       {/each}
       <p class="ground">
-        <select aria-label={`Ground size for ${id}`} bind:value={groundSize[id]} disabled={locked}>
+        <select data-tip="groundSize" aria-label={`Ground size for ${id}`} bind:value={groundSize[id]} disabled={locked}>
           <option value={undefined}>Size</option>
           {#each GROUND_SIZES as size (size)}<option value={size}>{size}</option>{/each}
         </select>
-        <label class="check"><input type="checkbox" checked={groundBare[id] ?? true} disabled={locked} onchange={(event) => (groundBare[id] = event.currentTarget.checked)} /> Bare</label>
+        <label class="check" data-tip="groundBare"><input type="checkbox" checked={groundBare[id] ?? true} disabled={locked} onchange={(event) => (groundBare[id] = event.currentTarget.checked)} /> <span class="tip">Bare</span></label>
         <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>
       </p>
 
-      <CommentBox label="Circuit comment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
+      <CommentBox label="Circuit comment" tip="circuitComment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
       <div class="ground">
-        <label>Move to
+        <label data-tip="moveCircuit"><span class="tip">Move to</span>
           <select value={conduit.id} disabled={locked || conduitIds.length < 2} onchange={(event) => choose(event, (to) => edit({ command: "circuit.move", bankId, id, conduitId: to }), conduit.id)}>
             {#each conduitIds as other (other)}<option value={other}>{other}</option>{/each}
           </select>

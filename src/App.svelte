@@ -15,6 +15,10 @@
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
+  import About from "./ui/About.svelte";
+  import Term from "./ui/Term.svelte";
+  import Tooltips from "./ui/Tooltips.svelte";
+  import { ABOUT } from "./library/help.ts";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
@@ -30,8 +34,6 @@
     type StepId,
   } from "./ui/model.ts";
 
-  const spec = "Core Specification v1.0.1";
-  const license = "GPL-3.0-only";
   const session = createSession();
 
 
@@ -413,6 +415,7 @@
   }
 </script>
 
+<Tooltips />
 <main>
   <header>
     <div>
@@ -421,8 +424,8 @@
       <p class="expansion">Ductbank Underground Cable Tool</p>
     </div>
     <dl>
-      <div><dt>Spec</dt><dd>{spec}</dd></div>
-      <div><dt>Licence</dt><dd>{license}</dd></div>
+      <div><dt>Spec</dt><dd>{ABOUT.specVersion}</dd></div>
+      <div><dt>Licence</dt><dd>{ABOUT.licence}</dd></div>
       <div><dt>File</dt><dd>{fileName || (project ? "Not saved yet" : "No file open")}{#if unsaved}<span class="unsaved">Unsaved changes</span>{/if}{#if readOnly}<span class="unsaved">Read-only</span>{/if}</dd></div>
     </dl>
     <input class="file-input" type="file" accept=".json,application/json" aria-label="Open .dbank.json" tabindex="-1" bind:this={fileInput} onchange={onFile} />
@@ -443,6 +446,7 @@
       />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
+      <About />
     </div>
   </header>
 
@@ -498,6 +502,7 @@
     {/if}
 
     <aside class="side">
+      <p class="note">Point at or tap an underlined label to see what it means.</p>
       <nav aria-label="Steps">
         {#each STEPS as item (item.id)}
           <button type="button" class:pressed={step === item.id} use:markPressed={step === item.id} onclick={() => (step = item.id)}>
@@ -612,7 +617,7 @@
                 {@const circuitIds = rawList(found.bank.circuits).map((item) => shown(item.id))}
                 <p>Delete {found.name}? This also removes {conduitIds.length ? `conduits ${conduitIds.join(", ")}` : "no conduits"} and {circuitIds.length ? `circuits ${circuitIds.join(", ")}` : "no circuits"}. Undo brings it back.</p>
               {:else}
-                <label>{bankAction.kind === "copy" ? `Name for the copy of ${found.name}` : `New name for ${found.name}`} <input bind:value={bankAction.name} /></label>
+                <label data-tip="bankName"><span class="tip">{bankAction.kind === "copy" ? `Name for the copy of ${found.name}` : `New name for ${found.name}`}</span> <input bind:value={bankAction.name} /></label>
               {/if}
               <button type="submit">{bankAction.kind === "copy" ? "Make copy" : bankAction.kind === "rename" ? "Save name" : "Delete bank"}</button>
               <button type="button" onclick={() => (bankAction = null)}>Cancel</button>
@@ -623,10 +628,10 @@
         {#if project && !readOnly}
           <form class="new-bank" onsubmit={createBank}>
             <h3>Add a bank</h3>
-            <label>Name <input bind:value={newBank.name} /></label>
-            <label>Width ({units === "us" ? "in" : "mm"}) <input bind:value={newBank.width} inputmode="decimal" /></label>
-            <label>Height <input bind:value={newBank.height} inputmode="decimal" /></label>
-            <label>Top depth <input bind:value={newBank.topDepth} inputmode="decimal" /></label>
+            <label data-tip="bankName"><span class="tip">Name</span> <input bind:value={newBank.name} /></label>
+            <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" /></label>
+            <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" /></label>
+            <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" /></label>
             <button type="submit">Add bank</button>
             {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
           </form>
@@ -642,17 +647,17 @@
         <div class="table-wrap">
           <table>
             <caption>
-              {view.methodLabel}, solve mode {view.solveMode}
-              {#if view.exampleData}<span class="flag">EXAMPLE DATA</span>{/if}
+              <Term tip="method">{view.methodLabel}</Term>, <Term tip="solveMode">solve mode {view.solveMode}</Term>
+              {#if view.exampleData}<span class="flag"><Term tip="exampleData">EXAMPLE DATA</Term></span>{/if}
             </caption>
             <thead>
               <tr>
                 <th>Circuit</th>
                 <th>Conduit</th>
-                <th>Ampacity (A)</th>
-                <th>Conductor temperature (°C)</th>
-                <th>Emergency ampacity (A)</th>
-                <th>Emergency temperature (°C)</th>
+                <th><Term tip="ampacity">Ampacity (A)</Term></th>
+                <th><Term tip="resultTemperature">Conductor temperature (°C)</Term></th>
+                <th><Term tip="emergencyAmpacity">Emergency ampacity (A)</Term></th>
+                <th><Term tip="emergencyTemperature">Emergency temperature (°C)</Term></th>
               </tr>
             </thead>
             <tbody>

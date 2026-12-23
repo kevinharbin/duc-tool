@@ -3,6 +3,7 @@
   import { concreteCover, COVER_MIN_IN } from "../engine/geometry.ts";
   import { IN_PER_M } from "../engine/units.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
+  import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatLength } from "./model.ts";
@@ -28,9 +29,9 @@
 <h2>Geometry</h2>
 <p class="note">A bare number is read in {unit}. A unit can be typed, such as 36 in or 914 mm.</p>
 <div class="grid">
-  <Field label="Width" value={shown(envelope?.width)} disabled={locked} oncommit={set("width")} />
-  <Field label="Height" value={shown(envelope?.height)} disabled={locked} oncommit={set("height")} />
-  <Field label="Top depth" value={shown(envelope?.topDepth)} disabled={locked} oncommit={set("topDepth")} hint="Grade to top of concrete" />
+  <Field label="Width" tip="envelopeWidth" value={shown(envelope?.width)} disabled={locked} oncommit={set("width")} />
+  <Field label="Height" tip="envelopeHeight" value={shown(envelope?.height)} disabled={locked} oncommit={set("height")} />
+  <Field label="Top depth" tip="topDepth" value={shown(envelope?.topDepth)} disabled={locked} oncommit={set("topDepth")} hint="Grade to top of concrete" />
 </div>
 <button type="button" disabled={locked || layout.conduits.length === 0} onclick={() => (fitProblem = edit({ command: "geometry.fitCover", bankId }) ?? "")}>
   Set dimensions based on standard cover
@@ -38,7 +39,7 @@
 {#if fitProblem}<p class="problem" role="alert">{fitProblem}</p>{/if}
 <p class="note">Standard cover is {COVER_MIN_IN.top} in top and bottom and {COVER_MIN_IN.left} in at the sides. The conduits keep their spacing and the top depth does not change.</p>
 
-<h3>Concrete cover</h3>
+<h3>Concrete <Term tip="cover">cover</Term></h3>
 {#if covers.length === 0}
   <p class="note">Cover is shown once a conduit is inside the concrete.</p>
 {:else}

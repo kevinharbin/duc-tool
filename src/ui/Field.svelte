@@ -1,8 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { HelpKey } from "../library/help.ts";
+
   /** One entry box. It commits on change or blur, and keeps refused text on screen with the reason. */
   interface Props {
     label: string;
+    /** Tooltip. Every input has one. */
+    tip: HelpKey;
     value: string;
     /** Returns the reason when the entry is refused, or null when it is accepted. */
     oncommit: (text: string) => string | null;
@@ -13,7 +17,7 @@
     disabled?: boolean;
     hideLabel?: boolean;
   }
-  let { label, value, oncommit, hint = "", placeholder = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
+  let { label, tip, value, oncommit, hint = "", placeholder = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
 
   let problem = $state("");
 
@@ -36,8 +40,8 @@
   }
 </script>
 
-<label class="field">
-  <span class:sr={hideLabel}>{label}</span>
+<label class="field" data-tip={tip}>
+  <span class="tip" class:sr={hideLabel}>{label}</span>
   <input use:sync={value} inputmode={numeric ? "decimal" : "text"} {placeholder} {disabled} aria-invalid={problem ? "true" : "false"} onchange={commit} />
   {#if problem}<span class="problem" role="alert">{problem}</span>
   {:else if hint}<span class="hint">{hint}</span>{/if}

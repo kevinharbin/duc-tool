@@ -5,6 +5,7 @@
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
+  import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { entryLength, shown, type Edit } from "./edit-types.ts";
 
@@ -103,8 +104,8 @@
           <tr class:selected={id === selectedId}>
             <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button></td>
             <td>{typeLabel(conduit)}</td>
-            <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked} oncommit={set(id, "x")} /></td>
-            <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked} oncommit={set(id, "y")} /></td>
+            <td><Field hideLabel tip="conduitX" label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked} oncommit={set(id, "x")} /></td>
+            <td><Field hideLabel tip="conduitY" label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked} oncommit={set(id, "y")} /></td>
           </tr>
         {/each}
       </tbody>
@@ -116,18 +117,18 @@
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
   <div class="grid">
-    <Field label="Id" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
-    <Field label="Wall ρ" value={shown(selected.wallRho)} disabled={locked} oncommit={set(selectedId, "wallRho")}
+    <Field label="Id" tip="conduitId" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
+    <Field label="Wall ρ" tip="wallRho" value={shown(selected.wallRho)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       hint={selected.metallic === false ? "Needed for PVC. The library gives no value." : "Blank uses the steel default"} />
   </div>
   {#if drawn}
     {#if check && check.cableCount > 0}
-      <p>Fill {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
-        Jam ratio {check.jamRatio == null ? "n/a (only for exactly three equal cables)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
+      <p><Term tip="fill">Fill</Term> {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
+        <Term tip="jamRatio">Jam ratio</Term> {check.jamRatio == null ? "n/a (only for exactly three equal cables)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
     {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}
   {/if}
-  <CommentBox label="Conduit comment" value={shown(selected.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(selectedId, "comment")} />
+  <CommentBox label="Conduit comment" tip="conduitComment" value={shown(selected.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(selectedId, "comment")} />
   <button type="button" disabled={locked} onclick={() => remove(selectedId, drawn?.circuitIds ?? [])}>
     {confirming === selectedId ? `Delete with ${drawn?.circuitIds.join(", ")}` : "Delete conduit"}
   </button>
@@ -136,27 +137,27 @@
 
 <h3>Add a conduit</h3>
 <div class="grid">
-  <label>Type
+  <label data-tip="conduitType"><span class="tip">Type</span>
     <select bind:value={material} disabled={locked} onchange={() => { size = ""; onplacing(null); }}>
       {#each CONDUIT_MATERIALS as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
       <option value="other">Other</option>
     </select>
   </label>
   {#if material === "other"}
-    <label>ID ({unit}) <input bind:value={innerDiameter} inputmode="decimal" disabled={locked} /></label>
-    <label>OD ({unit}) <input bind:value={outerDiameter} inputmode="decimal" disabled={locked} /></label>
-    <label class="check"><input type="checkbox" bind:checked={steel} disabled={locked} /> Magnetic steel</label>
+    <label data-tip="innerDiameter"><span class="tip">ID ({unit})</span> <input bind:value={innerDiameter} inputmode="decimal" disabled={locked} /></label>
+    <label data-tip="outerDiameter"><span class="tip">OD ({unit})</span> <input bind:value={outerDiameter} inputmode="decimal" disabled={locked} /></label>
+    <label class="check" data-tip="magneticSteel"><input type="checkbox" bind:checked={steel} disabled={locked} /> <span class="tip">Magnetic steel</span></label>
   {:else}
-    <label>Trade size
+    <label data-tip="tradeSize"><span class="tip">Trade size</span>
       <select bind:value={size} disabled={locked} onchange={() => onplacing(null)}>
         <option value="">Choose</option>
         {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in (OD {type.odIn})</option>{/each}
       </select>
     </label>
   {/if}
-  <label>Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"}) <input bind:value={wallRho} inputmode="decimal" disabled={locked} /></label>
-  <label>x ({unit}) <input bind:value={x} inputmode="decimal" disabled={locked} /></label>
-  <label>y ({unit}) <input bind:value={y} inputmode="decimal" disabled={locked} /></label>
+  <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" disabled={locked} /></label>
+  <label data-tip="conduitX"><span class="tip">x ({unit})</span> <input bind:value={x} inputmode="decimal" disabled={locked} /></label>
+  <label data-tip="conduitY"><span class="tip">y ({unit})</span> <input bind:value={y} inputmode="decimal" disabled={locked} /></label>
 </div>
 <button type="button" disabled={locked} onclick={add}>Add at x, y</button>
 <button type="button" disabled={locked} aria-pressed={placing != null} class:pressed={placing != null} onclick={togglePlacing}>

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { HelpKey } from "../library/help.ts";
+  import type { PickerLevel } from "../library/picker.ts";
   import "../commands/register-cables.ts";
   import { createSession, executeCommand } from "../commands/dispatch.ts";
 
@@ -14,6 +16,12 @@
   let selection = $state<Record<string, string>>({});
   let overrideText = $state("");
   let spacingText = $state("");
+
+  const LEVEL_HELP: Record<PickerLevel, HelpKey> = {
+    family: "family", voltageLevel: "voltageLevel", material: "material", configuration: "configuration", size: "size",
+    vendor: "vendor", productLine: "productLine", stranding: "stranding", groundSize: "groundWireSize", jacket: "jacket",
+    overallOd: "overallOd", catalogNumber: "catalogNumber", id: "libraryId",
+  };
 
   function numeric(text: string): number | undefined {
     const trimmed = text.trim();
@@ -98,7 +106,7 @@
     <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>
     {#each view.picker.levels as level (level.level)}
       <fieldset>
-        <legend>
+        <legend data-tip={LEVEL_HELP[level.level]}>
           {level.label}{level.extra ? " — needed to reach one row" : ""}
         </legend>
         <div class="choices">
@@ -155,12 +163,12 @@
     {/if}
   {/if}
   <div class="overrides">
-    <label>
-      Phase spacing (m)
+    <label data-tip="phaseSpacing">
+      <span class="tip">Phase spacing (m)</span>
       <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
     </label>
-    <label>
-      Rac override (Ω/ft)
+    <label data-tip="racOverride">
+      <span class="tip">Rac override (Ω/ft)</span>
       <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
     </label>
     <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
