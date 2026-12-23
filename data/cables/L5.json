@@ -9062,7 +9062,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 65,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.688,
    "ins_od_min_in": null,
    "ins_od_max_in": null,
    "ins_shield_od_in": null,
@@ -9091,14 +9091,21 @@
    "temp_sc_C": null,
    "temp_emerg_source": null,
    "nulls": {
-    "ins_od_in": "Not in PDF table.",
     "temp_emerg_C": "Not stated.",
     "insulation_level_pct": "Not applicable."
    },
    "notes": [
-    "Unjacketed MC: overall OD = diameter over armor.",
-    "Diameter over insulation is not printed in the PDF table (it appears only in the vendor Excel export), so it is left null."
-   ]
+    "Unjacketed MC: overall OD = diameter over armor."
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.688,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "SW-60322-600-653710",
@@ -9128,7 +9135,7 @@
    "ins_material": "XLPE (XHHW-2)",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.026,
    "ins_od_min_in": null,
    "ins_od_max_in": null,
    "ins_shield_od_in": null,
@@ -9157,14 +9164,21 @@
    "temp_sc_C": null,
    "temp_emerg_source": null,
    "nulls": {
-    "ins_od_in": "Not in PDF table.",
     "temp_emerg_C": "Not stated.",
     "insulation_level_pct": "Not applicable."
    },
    "notes": [
-    "Unjacketed MC: overall OD = diameter over armor.",
-    "Diameter over insulation is not printed in the PDF table (it appears only in the vendor Excel export), so it is left null."
-   ]
+    "Unjacketed MC: overall OD = diameter over armor."
+   ],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.026,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
+   }
   },
   {
    "id": "ENC-ALMCPVC-3-3",
@@ -9358,7 +9372,7 @@
    "ins_material": "PVC with nylon sheath (THHN/THWN)",
    "ins_thk_mil": 80,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.22,
    "ins_od_min_in": null,
    "ins_od_max_in": null,
    "ins_shield_od_in": null,
@@ -9388,7 +9402,6 @@
    "temp_emerg_source": null,
    "nulls": {
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Not in PDF table.",
     "metal_weight_lb_kft": "Not printed on this sheet; only overall weight.",
     "temp_emerg_C": "Not stated."
    },
@@ -9397,8 +9410,7 @@
     "Unjacketed MC: overall OD = diameter over armor.",
     "Ground: bare aluminum (sheet construction), 600 kcmil as printed \"1x600\".",
     "Rdc from this sheet: Table 2 (\"1000 4 24.9 24000 0.017\").",
-    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Southwire's written correction to Kevin Harbin on 2026-11-25 named SPEC 10012 (1.117 in is a typo; the correct value is 1.060 in for a compact 1000 kcmil Al-8000 conductor, and that sheet uses compact conductors); Kevin Harbin directed on 2026-12-01 that 1.060 in be applied to this SPEC 60345 row. This is not a vendor statement about SPEC 60345. Source in cond_od_source; row_text keeps the printed line; other values kept as printed.",
-    "Layer gap: diameter over insulation is not printed on this sheet, so insulation-layer OD minus conductor OD cannot be computed."
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Southwire's written correction to Kevin Harbin on 2026-11-25 named SPEC 10012 (1.117 in is a typo; the correct value is 1.060 in for a compact 1000 kcmil Al-8000 conductor, and that sheet uses compact conductors); Kevin Harbin directed on 2026-12-01 that 1.060 in be applied to this SPEC 60345 row. This is not a vendor statement about SPEC 60345. Source in cond_od_source; row_text keeps the printed line; other values kept as printed."
    ],
    "cond_od_source": {
     "kind": "engineer_direction",
@@ -9414,6 +9426,15 @@
     "directed_by": "Kevin Harbin",
     "directed_date": "2026-12-01",
     "check": "Diameter over insulation is not printed on this sheet, so insulation-layer OD minus conductor OD cannot be computed. Printed conductor 1.117 in; stored 1.060 in."
+   },
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.22,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000"
    }
   }
  ]

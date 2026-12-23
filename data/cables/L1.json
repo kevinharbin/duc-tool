@@ -31,7 +31,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 30.0,
    "ins_thk_basis": "as printed (sheet table); converted from inches (x1000)",
-   "ins_od_in": null,
+   "ins_od_in": 0.194,
    "ins_od_min_in": null,
    "ins_od_max_in": null,
    "ins_shield_od_in": null,
@@ -63,7 +63,6 @@
     "spec_number": "Encore sheets carry no spec number.",
     "catalog_number": "Sheet table lists sizes only; no stock numbers in the table.",
     "revision_id": "Sheet shows \"Last Edit\" date only.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "metal_weight_lb_kft": "Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.",
     "insulation_level_pct": "Not applicable to 600-2000 V cables.",
     "temp_emerg_C": "Not stated on this sheet."
@@ -90,6 +89,16 @@
     "row_text": "8 0.9 99 1.071",
     "decided_by": "Kevin, 2026-11-25",
     "basis": "Same conductor: SPEC 10015 Table 1 (p. 1) lists 8 AWG Al with 7 strands and 0.134 in conductor diameter, as Encore prints."
+   },
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.194,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
    }
   },
   {
@@ -118,7 +127,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 40.0,
    "ins_thk_basis": "as printed (sheet table); converted from inches (x1000)",
-   "ins_od_in": null,
+   "ins_od_in": 0.318,
    "ins_od_min_in": null,
    "ins_od_max_in": null,
    "ins_shield_od_in": null,
@@ -150,7 +159,6 @@
     "spec_number": "Encore sheets carry no spec number.",
     "catalog_number": "Sheet table lists sizes only; no stock numbers in the table.",
     "revision_id": "Sheet shows \"Last Edit\" date only.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "metal_weight_lb_kft": "Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.",
     "insulation_level_pct": "Not applicable to 600-2000 V cables.",
     "temp_emerg_C": "Not stated on this sheet."
@@ -169,6 +177,16 @@
     "value_75C_ohm_kft": 0.403,
     "scaling": "R25 = R75 / ((228.1+75)/(228.1+25)) = 0.403 / 1.19755",
     "decided_by": "Kevin Harbin, 2026-11-25 9:38 AM CT"
+   },
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.318,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
    }
   },
   {
@@ -197,7 +215,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 31,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.205,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -226,10 +244,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.205,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10000-6",
@@ -257,7 +284,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 31,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.241,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -286,10 +313,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.241,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10000-4",
@@ -317,7 +353,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 42,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.31,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -346,10 +382,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.31,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10000-3",
@@ -377,7 +422,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 42,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.338,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -406,10 +451,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.338,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.002 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-2",
@@ -437,7 +491,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 42,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.37,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -466,10 +520,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.37,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10000-1",
@@ -497,7 +560,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.426,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -526,10 +589,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.426,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.001 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-1_0",
@@ -557,7 +629,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.466,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -586,10 +658,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.466,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.002 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-2_0",
@@ -617,7 +698,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.509,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -646,10 +727,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.509,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.001 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-3_0",
@@ -677,7 +767,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.56,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -706,10 +796,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.56,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.002 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-4_0",
@@ -737,7 +836,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.616,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -766,10 +865,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.616,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.014 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-250",
@@ -797,7 +905,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.682,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -826,10 +934,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.682,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.016 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-300",
@@ -857,7 +974,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.735,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -886,10 +1003,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.735,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.017 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-350",
@@ -917,7 +1043,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.785,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -946,10 +1072,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.785,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.020 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-400",
@@ -977,7 +1112,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.83,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1006,10 +1141,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.83,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.021 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-500",
@@ -1037,7 +1181,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.913,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1066,10 +1210,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.913,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.023 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-600",
@@ -1097,7 +1250,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.01,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1126,10 +1279,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.01,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.026 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-750",
@@ -1157,7 +1319,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.112,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1186,10 +1348,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.112,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.029 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10000-1000",
@@ -1217,7 +1388,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.261,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1246,10 +1417,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.261,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10003-14",
@@ -1277,7 +1457,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 16,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.096,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1306,10 +1486,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.096,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
+   }
   },
   {
    "id": "SW-10003-14-r2",
@@ -1337,7 +1526,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 16,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.105,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1366,10 +1555,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.105,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.002 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10003-12",
@@ -1397,7 +1595,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 16,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.113,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1426,10 +1624,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.113,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
+   }
   },
   {
    "id": "SW-10003-12-r2",
@@ -1457,7 +1664,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 16,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.122,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1486,10 +1693,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.122,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10003-10",
@@ -1517,7 +1733,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 21,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.144,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1546,10 +1762,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.144,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10003-10-r2",
@@ -1577,7 +1802,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 21,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.159,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1606,10 +1831,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.159,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.004 in; the calculated stack is larger than the printed approximate OD"
+   }
   },
   {
    "id": "SW-10012-6",
@@ -1637,7 +1871,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 31,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.231,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1666,10 +1900,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.231,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
+   }
   },
   {
    "id": "SW-10012-4",
@@ -1697,7 +1940,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 42,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.297,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1726,10 +1969,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.297,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-2",
@@ -1757,7 +2009,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 42,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.352,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1786,10 +2038,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.352,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-1",
@@ -1817,7 +2078,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.403,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1846,10 +2107,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.403,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
+   }
   },
   {
    "id": "SW-10012-1_0",
@@ -1877,7 +2147,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.44,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1906,10 +2176,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.44,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-2_0",
@@ -1937,7 +2216,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.48,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -1966,10 +2245,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.48,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-3_0",
@@ -1997,7 +2285,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.527,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2026,10 +2314,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.527,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-3_0-r2",
@@ -2057,7 +2354,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.527,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2086,10 +2383,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.527,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-4_0",
@@ -2117,7 +2423,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 52,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.579,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2146,10 +2452,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.579,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-250",
@@ -2177,7 +2492,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.644,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2206,10 +2521,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.644,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-300",
@@ -2237,7 +2561,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.694,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2266,10 +2590,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.694,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-350",
@@ -2297,7 +2630,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.74,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2326,10 +2659,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.74,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-400",
@@ -2357,7 +2699,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.783,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2386,10 +2728,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.783,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-500",
@@ -2417,7 +2768,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.86,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2446,10 +2797,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.86,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-500-r2",
@@ -2477,7 +2837,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 62,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.86,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2506,10 +2866,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.86,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-600",
@@ -2537,7 +2906,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 0.957,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2566,10 +2935,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 0.957,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-750",
@@ -2597,7 +2975,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.052,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2626,10 +3004,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.052,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-1000",
@@ -2657,7 +3044,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.204,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2686,7 +3073,6 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
@@ -2707,6 +3093,16 @@
     "received_date": "2026-11-25",
     "decided_by": "Kevin Harbin, 2026-11-25",
     "check": "1.060 + 2 x 0.072 + 2 x 0.010 = 1.224 in, equal to the printed overall OD 1.224 in"
+   },
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.204,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
    }
   },
   {
@@ -2735,7 +3131,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.021,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2764,10 +3160,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.021,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   },
   {
    "id": "SW-10012-900",
@@ -2795,7 +3200,7 @@
    "ins_material": "PVC",
    "ins_thk_mil": 72,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": null,
+   "ins_od_in": 1.143,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2824,10 +3229,19 @@
    "nulls": {
     "catalog_number": "Sheet Table 1 lists sizes without stock numbers; per-colour stock numbers are in the sheet's stock-code table.",
     "insulation_level_pct": "Not applicable to 600–2000 V cables.",
-    "ins_od_in": "Diameter over insulation not listed on this sheet.",
     "temp_emerg_C": "Not stated on this sheet."
    },
-   "notes": []
+   "notes": [],
+   "ins_od_source": {
+    "vendor_data": false,
+    "cross_sheet": false,
+    "kind": "calculated",
+    "printed_value_in": null,
+    "calculated_value_in": 1.143,
+    "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
+    "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
+   }
   }
  ]
 }

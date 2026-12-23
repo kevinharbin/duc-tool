@@ -33,7 +33,7 @@ Rows: 46 (all vendor). Vendor rows by sheet: Encore Wire (a Prysmian company) (n
 - Other library rows printing Al 1000 kcmil conductor 1.117 in: SW-46110-1000-560180 and SW-46311-1000-560124 (M1) now store 1.060 in by Kevin Harbin's direction of 2026-11-29 (`cond_od_source` kind engineer_direction; see M1). Kept as printed by Kevin's decision of 2026-11-29: SW-45008-1000-TBA (L3), SW-46509-1000-TBA, SW-46510-1000-TBA (M1), SW-46514-1000-TBA (M6). SW-45264-1000-TBA (L4) and SW-60345-1000-677592 (L5) now store 1.060 in by Kevin Harbin's direction of 2026-12-01 (`cond_od_source` kind engineer_direction; these sheets do not print diameter over insulation, so insulation-layer OD minus conductor OD cannot be computed).
 - Spec split said Generic (Al); Southwire SPEC 10012 (AlumaFlex, AA-8176, an AA-8000-series alloy) publishes Al, so Al is vendor where sized.
 - No sheet states an emergency temperature; per spec, THHN thermoplastic has none unless the user enters it (temp_emerg_C null).
-- `ins_od_in` null on Encore Wire (a Prysmian company), SPEC 10000, SPEC 10003, SPEC 10012: Diameter over insulation not listed on this sheet.
+- `ins_od_in` calculated on Encore Wire (a Prysmian company), SPEC 10000, SPEC 10003, SPEC 10012: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `metal_weight_lb_kft` null on Encore Wire (a Prysmian company): Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.
 - `spec_number` null on Encore Wire (a Prysmian company): Encore sheets carry no spec number.
 - `temp_emerg_C` null on Encore Wire (a Prysmian company), SPEC 10000, SPEC 10003, SPEC 10012: Not stated on this sheet.
@@ -50,7 +50,7 @@ Rows: 45 (all vendor). Vendor rows by sheet: Southwire SPEC 10005: 6, Southwire 
 - Spec says Al AA-8000; SPEC 10014 cover text names AA-8176 (an AA-8000-series alloy). Kept as printed.
 - SW-10014-1000 (#48 item 8, resolved 2026-11-25; insulation OD 2026-11-29): the sheet prints conductor diameter 1.117 in (the Cu 1000 kcmil value on SPEC 10006) and diameter over insulation 1.277 in (= 1.117 + 2 × 0.080), larger than the OD 1.228 in. By Kevin Harbin's direction, applying Southwire's written SPEC 10012 correction (1000 kcmil compact Al-8000 = 1.060 in), the row stores conductor 1.060 in (2026-11-25, `cond_od_source`) and diameter over insulation 1.220 in (2026-11-29, `ins_od_source`), both kind engineer_direction (`vendor_data: false`; not a vendor statement about SPEC 10014). OD 1.228 in kept. Check: 1.060 + 2 × 0.080 = 1.220 in; OD − 1.220 = 0.008 in, within the 0.006–0.010 in the other sizes print. SPEC 10015 1000 kcmil (#48 item 9) prints the same numbers but has no library row; unchanged.
 - Emergency temperature not printed; engine default 130 °C (thermoset) applies, source = default.
-- `ins_od_in` null on Encore Wire (a Prysmian company), SPEC 10005, SPEC 10006, SPEC 10015: Diameter over insulation not listed on this sheet.
+- `ins_od_in` calculated on Encore Wire (a Prysmian company), SPEC 10005, SPEC 10006, SPEC 10015: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `metal_weight_lb_kft` null on Encore Wire (a Prysmian company): Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.
 - `spec_number` null on Encore Wire (a Prysmian company): Encore sheets carry no spec number.
 - `temp_emerg_C` null on Encore Wire (a Prysmian company), SPEC 10005, SPEC 10006, SPEC 10014, SPEC 10015: Not stated on this sheet.
@@ -67,7 +67,7 @@ Rows: 41 (all vendor). Vendor rows by sheet: Southwire SPEC 10010: 22, Southwire
 - SW-10010-8: copper weight 95 lb/kft printed above total 69 lb/kft (kept, flagged).
 - SW-10020-700 layer sum >3% off printed OD.
 - SW-45008-1000-TBA: Southwire prints Al 1000 kcmil conductor diameter 1.117 in (as on SPEC 10012, 10015 and 60345). Here 1.117 + 2 × 0.110 = 1.337 in equals the printed OD, so it is kept as printed and not flagged. Bears on the SPEC 10012 question in #48.
-- `ins_od_in` null on Encore Wire (a Prysmian company), SPEC 10010, SPEC 10020, SPEC 45008: Diameter over insulation not listed on this sheet.
+- `ins_od_in` calculated on Encore Wire (a Prysmian company), SPEC 10010, SPEC 10020, SPEC 45008: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `metal_weight_lb_kft` null on Encore Wire (a Prysmian company): Aluminum (conductor-metal) weight not printed on this sheet; only approximate net weight.
 - `spec_number` null on Encore Wire (a Prysmian company): Encore sheets carry no spec number.
 - `temp_emerg_C` null on Encore Wire (a Prysmian company): Not stated on this sheet.
@@ -98,7 +98,7 @@ Rows: 107 (all vendor). Vendor rows by sheet: Southwire SPEC 45252: 24, Southwir
 - `cond_od_in` null on Encore Wire (a Prysmian company), SPEC 4550, Section 4: Sheet 8: Not listed.
 - `cond_strands` null on Encore Wire (a Prysmian company): Not listed in the table.
 - `ground_insulated` null on Section 4: Sheet 8: Sheet construction says "bare or insulated" without saying which for this row.
-- `ins_od_in` null on SPEC 45252, SPEC 45258, SPEC 45264, SPEC 45265: Diameter over insulation not listed on this sheet.
+- `ins_od_in` calculated on SPEC 45252, SPEC 45258, SPEC 45264, SPEC 45265: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `ins_od_in` null on Encore Wire (a Prysmian company), SPEC 4550, Section 4: Sheet 8: Not listed.
 - `ins_thk_mil` null on Encore Wire (a Prysmian company): Not listed in the table.
 - `ins_thk_mil` null on Encore Wire (a Prysmian company): Not listed.
@@ -128,7 +128,7 @@ Rows: 131 (all vendor). Vendor rows by sheet: Encore Wire (a Prysmian company) (
 - Fill rows 2026-11-25: Encore Al MC/AIA/PVC (Last Edit 4/20/23) 3 AWG 3/C and 4/C; Southwire Armorlite Al SPEC 60345 1000 kcmil 4/C (Rdc from its Table 2; metal weight not printed). SW-60345-1000-677592 (2026-12-01): the sheet prints Al 1000 kcmil conductor 1.117 in. By Kevin Harbin's direction of 2026-12-01, applying Southwire's written SPEC 10012 correction (1.117 in is a typo; 1000 kcmil compact Al-8000 = 1.060 in; that sheet uses compact conductors), the row stores 1.060 in (`cond_od_source` kind engineer_direction, `vendor_data: false`; not a vendor statement about SPEC 60345). Diameter over insulation is not printed, so insulation-layer OD minus conductor OD cannot be computed. Printed line kept in row_text.
 - `cond_od_in` null on Encore Wire (a Prysmian company), SPEC 7150, SPEC 7500A, SPEC 7510A: Not listed.
 - `cond_strands` null on Encore Wire (a Prysmian company), SPEC 7150, SPEC 7500A, SPEC 7510A: Not listed.
-- `ins_od_in` null on SPEC 60322, SPEC 60345: Not in PDF table.
+- `ins_od_in` calculated on SPEC 60322, SPEC 60345: Not in PDF table. Calculated from conductor diameter and insulation thickness (#84).
 - `ins_od_in` null on Encore Wire (a Prysmian company), SPEC 7150, SPEC 7500A, SPEC 7510A: Not listed.
 - `ins_thk_mil` null on Encore Wire (a Prysmian company): Not listed.
 - `metal_weight_lb_kft` null on Encore Wire (a Prysmian company): Not listed.
@@ -156,7 +156,7 @@ Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 14, Prysmian S
 - Fill row 2026-11-25: Okonite X-Olene-Okoseal Shielded VFD (Sheet 4-30, code J/25090430) Cu 3/C 1000 kcmil, 3 × 4 AWG bare grounds, 5 mil copper tape with 25% minimum overlap. Conductor OD, shield OD, conductor weight and Rdc not printed.
 - `cond_od_in` null on SPEC 10400, SPEC 4580, Section 4: Sheet 30: Not listed.
 - `cond_strands` null on SPEC 10400: Not listed.
-- `ins_od_in` null on SPEC 45442, SPEC 45451: Diameter over insulation not listed on this sheet.
+- `ins_od_in` calculated on SPEC 45442, SPEC 45451: Diameter over insulation not listed on this sheet. Calculated from conductor diameter and insulation thickness (#84).
 - `ins_od_in` null on SPEC 10400, SPEC 4580, Section 4: Sheet 30: Not listed.
 - `metal_weight_lb_kft` null on SPEC 10400: Not listed.
 - `metal_weight_lb_kft` null on Section 4: Sheet 30: Not listed; only approximate net and ship weight.

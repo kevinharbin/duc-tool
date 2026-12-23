@@ -14,4 +14,6 @@ Some Rdc values do not come from their own sheet; all were set by Kevin on 2026-
 
 Some diameters differ from their sheets; each such row records why in `cond_od_source` or `ins_od_source`. SW-10012-1000 stores conductor 1.060 in instead of the printed 1.117 in after Southwire confirmed the typo in writing to Kevin Harbin on 2026-11-25. By Kevin Harbin's direction, the same 1.060 in is applied to SW-10014-1000 (2026-11-25), to SW-46110-1000-560180 and SW-46311-1000-560124 (2026-11-29), and to SW-45264-1000-TBA and SW-60345-1000-677592 (2026-12-01), and SW-10014-1000's diameter over insulation is set to 1.220 in (2026-11-29). These directed values are not vendor statements about those sheets.
 
+On LV rows whose sheet prints no diameter over insulation, `ins_od_in` is calculated as conductor diameter + 2 x insulation thickness (Kevin Harbin, 2026-12-02, #84) and `ins_od_source.kind` is `calculated`; it is **not vendor data**. The same sum matches the printed value on all 18 L2 rows that print one. Rows with no conductor diameter stay null.
+
 Not yet included: the 8 M2 Cu 3/C 25 kV 100% armored rows from Prysmian SPEC 7350 (held until the weight mismatch in #48 item 7 is resolved).
