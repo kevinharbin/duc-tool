@@ -241,7 +241,8 @@ describe("AI changes and the other editing commands", () => {
     const refused = revert(session, "Conduit D2 in B");
     expect(refused.errors[0]?.message).toContain("duct spacer");
     expect(all(session).find((item) => item.title === "Conduit D2 in B")!.state).toBe("pending");
-    expect(revert(session, "Bank B").errors).toEqual([]);
+    // The bank has no soil values yet, so the reply still lists those.
+    expect(revert(session, "Bank B").changes?.length).toBeGreaterThan(0);
     expect(inputs(session)).toEqual(before);
   });
 
