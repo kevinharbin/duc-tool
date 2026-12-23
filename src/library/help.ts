@@ -184,6 +184,8 @@ export const HELP = {
   resultTemperature: "Temperature of the hottest conductor in the circuit.",
   emergencyAmpacity: "The current allowed for short emergencies, at the cable's higher emergency temperature. n/a means the cable has no emergency limit.",
   emergencyTemperature: "Conductor temperature at the emergency ampacity.",
+  dxfCombined: "One file with every bank at 1:1, left to right in the order of the bank list. Each bank is a block with the name of the bank.",
+  dxfIndividual: "A file for each bank, the same as its own export. Browsers that can write to a folder ask for one. The others download one .zip.",
   dxfComments: "Adds the comments of the conduits and circuits, on a layer of their own named COMMENTS.",
   dxfResults: "Adds the current and temperature under each conduit, on a layer named RESULTS. The bank needs a finished run of its present inputs.",
   dxfHeatMap: "Fills each conduit with the colour of its hottest conductor, on a layer named HEAT-MAP. The bank needs a finished run of its present inputs.",

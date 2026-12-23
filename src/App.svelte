@@ -42,6 +42,7 @@
   import { checkSaved } from "./commands/results-cache.ts";
   import DataPanel from "./ui/DataPanel.svelte";
   import { printReport } from "./ui/print-report.ts";
+  import DrawingsDialog from "./ui/DrawingsDialog.svelte";
   import ReportsDialog from "./ui/ReportsDialog.svelte";
   import ResultDetails from "./ui/ResultDetails.svelte";
   import ResultsStep from "./ui/ResultsStep.svelte";
@@ -549,6 +550,8 @@
     status = [`Downloaded ${name}.`, ...done.warnings.map((issue) => issue.message)].join(" ");
   }
 
+  let drawingsOpen = $state(false);
+
   /** The export of all banks, while it asks or works. */
   let reports = $state.raw<{ allPositions: boolean; banks: ReportBank[]; busy: string } | null>(null);
   let reportSolve: { cancel: () => void } | null = null;
@@ -980,6 +983,7 @@
         onreport={() => exportReport(false)}
         ontables={exportTables}
         ondxf={() => exportDxf([])}
+        ondrawings={() => (drawingsOpen = true)}
         hasBank={found != null}
         onreports={() => exportReports(false)}
         hasBanks={banks.length > 0}
@@ -1078,7 +1082,7 @@
             {:else}<p>{check.suggestedSizeReason}</p>{/if}
           </div>
         {/each}
-        <DrawingExport iec={view.iec} heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} />
+        <DrawingExport iec={view.iec} heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} onall={() => (drawingsOpen = true)} />
         {#if found}
           <BankTables
             bankId={found.id}
@@ -1354,6 +1358,7 @@
   </div>
 </main>
 
+{#if drawingsOpen}<DrawingsDialog {host} ask={(request) => executeCommand(session, request)} onexported={applyDocumentView} onclose={() => (drawingsOpen = false)} />{/if}
 {#if reports}<ReportsDialog banks={reports.banks} busy={reports.busy} onrun={() => void runForReports()} onleaveout={() => void printReports()} onclose={closeReports} />{/if}
 
 <style>

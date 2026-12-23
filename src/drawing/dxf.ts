@@ -55,7 +55,9 @@ interface Entity {
 }
 interface Dimension {
   layer: string;
-  data: (block: string) => Pair[];
+  /** Letter height, which its dimension style is made for. */
+  height: number;
+  data: (block: string, style: string) => Pair[];
   drawn: Entity[];
 }
 
@@ -147,9 +149,9 @@ export class DxfBlock {
     }
     drawn.push(textOf(layer, place(centre, across), h, measured + dxfText(suffix), "centre", vertical ? 90 : 0));
     this.reach(place(from, at), place(to, at), place(centre, across + (vertical ? -h : h)), a, b);
-    this.items.push({ layer, drawn, data: (block) => [
+    this.items.push({ layer, drawn, height: h, data: (block, style) => [
       [100, "AcDbDimension"], [2, block], ...point(10, place(b[along], at)), ...point(11, place(centre, across)), [70, 32 + (fits ? 0 : 128)], [71, 5], [42, real(high - low)],
-      [1, suffix ? `<>${dxfText(suffix)}` : ""], [3, "DUC"], [100, "AcDbAlignedDimension"], ...point(13, a), ...point(14, b), [50, vertical ? "90.0" : "0.0"], [100, "AcDbRotatedDimension"],
+      [1, suffix ? `<>${dxfText(suffix)}` : ""], [3, style], [100, "AcDbAlignedDimension"], ...point(13, a), ...point(14, b), [50, vertical ? "90.0" : "0.0"], [100, "AcDbRotatedDimension"],
     ] });
   }
 }
@@ -201,9 +203,12 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
     }
     define(block.name, block.items);
   }
+  // Drawings of different sizes have letters of different sizes, so each size has its own dimension style.
+  const heights = [...new Set([format.textHeight, ...[...names.keys()].map((item) => item.height)])];
+  const styleOf = (height: number) => (heights.indexOf(height) === 0 ? "DUC" : `DUC-${heights.indexOf(height) + 1}`);
   const entity = (owner: string, item: Entity | Dimension): Pair[] => [
     [0, "drawn" in item ? "DIMENSION" : item.type], [5, handle()], [330, owner], [100, "AcDbEntity"], [8, item.layer],
-    ...("colour" in item && item.colour != null ? [[420, item.colour] as const] : []), ...("drawn" in item ? item.data(names.get(item)!) : item.data),
+    ...("colour" in item && item.colour != null ? [[420, item.colour] as const] : []), ...("drawn" in item ? item.data(names.get(item)!, styleOf(item.height)) : item.data),
   ];
 
   const tables: Pair[] = [];
@@ -228,10 +233,10 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
   table("VIEW", []);
   table("UCS", []);
   table("APPID", [record("APPID", "AcDbRegAppTableRecord", "ACAD")]);
-  table("DIMSTYLE", [record("DIMSTYLE", "AcDbDimStyleTableRecord", "DUC", [
+  table("DIMSTYLE", heights.map((h) => record("DIMSTYLE", "AcDbDimStyleTableRecord", styleOf(h), [
     [40, "1.0"], [41, real(h * 0.5)], [42, real(h * 0.4)], [43, real(h * 2.6)], [44, real(h * 0.5)], [73, 0], [74, 0], [77, 1], [78, 8], [140, real(h)], [142, real(h * 0.5)], [144, "1.0"], [147, real(h * 0.3)],
     [172, 1], [271, format.decimals], [278, 46], [340, style],
-  ])]);
+  ])));
   table("BLOCK_RECORD", definitions.map((item) => record("BLOCK_RECORD", "AcDbBlockTableRecord", item.name, [[340, "0"], [70, format.insUnits], [280, 1], [281, 0]], item.record)));
 
   const body: Pair[] = [];

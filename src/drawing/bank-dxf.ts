@@ -52,8 +52,9 @@ export interface BankDxfInput {
 /** The blocks of one bank, Basic first. `taken` holds the names of blocks already in the file. */
 export function bankBlocks(input: BankDxfInput, taken: Set<string> = new Set()): DxfBlock[] {
   const { layout, reinforced } = input;
-  const sheets = [draw(input, layout, blockName(layout.name, taken))];
-  if (reinforced?.variant === "reinforced" && reinforced.envelope) sheets.push(draw(input, reinforced, blockName(`${layout.name} REINFORCED`, taken)));
+  const name = blockName(layout.name, taken);
+  const sheets = [draw(input, layout, name)];
+  if (reinforced?.variant === "reinforced" && reinforced.envelope) sheets.push(draw(input, reinforced, blockName(`${name} REINFORCED`, taken)));
   return sheets.filter((sheet) => sheet != null);
 }
 

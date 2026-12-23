@@ -225,7 +225,7 @@ describe("drawing.export", () => {
     expect(session.revisionId).toBe(before);
     expect(refused(session, { command: "drawing.export", layers: ["heat-map"] })).toBe("HEAT_MAP");
     expect(refused(session, { command: "drawing.export", format: "dwg" })).toBe("FORMAT");
-    expect(refused(session, { command: "drawing.export", scope: "project" })).toBe("SCOPE");
+    expect(refused(session, { command: "drawing.export", scope: "sheet" })).toBe("SCOPE");
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
     expect(executeCommand(session, { command: "drawing.export" })).toMatchObject({ ok: true, method: "iec-style", verified: false });
   });

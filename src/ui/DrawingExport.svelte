@@ -8,8 +8,10 @@
     heatMap: boolean;
     onimage: (format: "svg" | "png") => void;
     ondxf: (layers: string[]) => void;
+    /** Asks how to save the drawings of every bank. */
+    onall: () => void;
   }
-  let { iec, heatMap, onimage, ondxf }: Props = $props();
+  let { iec, heatMap, onimage, ondxf, onall }: Props = $props();
   let comments = $state(false);
   let results = $state(false);
   let heat = $state(false);
@@ -32,6 +34,7 @@
       {#if heatMap}<label data-tip="dxfHeatMap"><input type="checkbox" bind:checked={heat} /> <span class="tip">Heat map</span></label>{/if}
     {/if}
   </p>
+  <p><button type="button" onclick={onall}>Export drawings (all banks, DXF)…</button></p>
 </div>
 
 <style>

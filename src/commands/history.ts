@@ -8,6 +8,9 @@
  * empty array. It does not copy the log. The undo entry records the
  * entries that write appended and the entries it trimmed from the front,
  * so undo can rebuild the prior log after the file log is capped.
+ *
+ * project.dxfPackaging is a display preference. It is not an undo step, so
+ * undo and redo leave it as it is.
  */
 
 import { refresh, type ProjectDocument, type ProvenanceTag } from "../schema/document.ts";
@@ -60,7 +63,12 @@ export function trimStack(stack: DocSnapshot[]): void {
 }
 
 export function installSnapshot(doc: ProjectDocument, snap: DocSnapshot, revisionLog: unknown[]): void {
+  const kept = isRecord(doc.raw) && isRecord(doc.raw.project) ? doc.raw.project.dxfPackaging : undefined;
   doc.raw = structuredClone(snap.raw);
+  if (isRecord(doc.raw) && isRecord(doc.raw.project)) {
+    if (kept === undefined) delete doc.raw.project.dxfPackaging;
+    else doc.raw.project.dxfPackaging = kept;
+  }
   doc.provenanceOverrides = structuredClone(snap.provenanceOverrides);
   applyRevisionLog(doc.raw, revisionLog, snap.revisionLogPresent);
   refresh(doc);
