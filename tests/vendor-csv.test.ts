@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { builtinCables } from "../src/library/builtin.ts";
-import { checkVendorRow, metricName, parseCells, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, writeVendorCsv, type VendorRow } from "../src/library/vendor-csv.ts";
-import type { Raw } from "../src/schema/layout.ts";
+import { checkVendorRow, metricName, parseCells, pickerCables, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, writeVendorCsv, type VendorRow } from "../src/library/vendor-csv.ts";
+import { rawBanks, rawList, type Raw } from "../src/schema/layout.ts";
+import { commandsForWrites } from "../src/ui/tables/sheet.ts";
+import { rowsFor } from "../src/ui/tables/rows.ts";
 
 const GOOD: VendorRow = {
   type_id: "EXAMPLE-15KV-500-CU", status: "approved", vendor: "EXAMPLE DATA", product: "Example, \"quoted\"", catalog_number: "EX-1",
@@ -221,6 +223,27 @@ describe("project rows", () => {
     expect(update({ made_up: "1" }).errors[0]!.code).toBe("COLUMN");
     update({ overall_od_mm: "38.4" });
     expect(projectCables(session.document!.raw)[0]).not.toHaveProperty("overall_od_in");
+  });
+
+  it("shows in the cable table, can be put in by its id, and can be reset to its row", () => {
+    const session = start();
+    send(session, { command: "cable.add", csv: csv(GOOD, LV) });
+    send(session, { command: "circuit.add", conduitId: "D1", cableRow: { id: GOOD.type_id! } });
+    const table = () => {
+      const bank = rawBanks(session.document!.raw)[0]!.bank;
+      const ownCables = pickerCables(session.document!.raw, true);
+      const input = { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: null, units: "us" as const, unvalidatedPaths: [], ownCables };
+      return { row: rowsFor("cables", input)[0]!.values, ctx: { bankId: "B", ...input, conduitIds: ["D1"], ownCableIds: ownCables.map((item) => item.row.id) } };
+    };
+    expect(table().row).toMatchObject({ libraryId: GOOD.type_id, family: "Project cables", cableSize: "500 kcmil", example: "" });
+    send(session, { command: "circuit.update", id: "C1", cableValues: { conductorDiameter: "0.8 in" } });
+    expect(send(session, { command: "circuit.update", id: "C1", resetCable: ["conductorDiameter"] }).errors).toEqual([]);
+    expect((rawList(rawBanks(session.document!.raw)[0]!.bank.circuits)[0]!.cable as Raw).conductorDiameter).toBe("0.789 in");
+    const planned = commandsForWrites("cables", "C1", { libraryId: LV.type_id! }, table().ctx);
+    if (!planned.ok) throw new Error(planned.message);
+    expect(send(session, { command: "batch", commands: planned.commands }).errors).toEqual([]);
+    expect(table().row.libraryId).toBe(LV.type_id);
+    expect(commandsForWrites("cables", "C1", { libraryId: "NOT-THERE" }, table().ctx).ok).toBe(false);
   });
 
   it("saves the rows in the project file and exports the same rows after reopening", () => {

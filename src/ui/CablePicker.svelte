@@ -3,7 +3,10 @@
   import "../commands/register-cables.ts";
   import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
 
+  import { readLength, readResistance } from "../schema/parse.ts";
+
   interface Props {
+    units?: "us" | "si";
     /** Told which row the choices lead to, or null. With it, the row can be put in a circuit. */
     onresolve?: (id: string | null) => void;
     /** The open project, whose own cables are then offered too. */
@@ -11,7 +14,7 @@
     /** Changes with the document, so the rows are read again. */
     raw?: unknown;
   }
-  let { onresolve, project, raw }: Props = $props();
+  let { units = "us", onresolve, project, raw }: Props = $props();
 
   const alone = createSession();
   let session = $derived((void raw, project ?? alone));
@@ -21,20 +24,16 @@
   let overrideText = $state("");
   let spacingText = $state("");
 
-  function numeric(text: string): number | undefined {
-    const trimmed = text.trim();
-    if (!trimmed) return undefined;
-    const value = Number(trimmed);
-    return Number.isFinite(value) ? value : undefined;
-  }
+  let spacingM = $derived(spacingText.trim() ? readLength(spacingText, units) ?? undefined : undefined);
+  let override = $derived(overrideText.trim() ? readResistance(overrideText, units) ?? undefined : undefined);
 
   let view = $derived(
     executeCommand(session, {
       command: "cable.pick",
       selection,
       drafts,
-      racOverrideOhmPerFt: numeric(overrideText),
-      spacingM: numeric(spacingText),
+      racOverrideOhmPerFt: override == null ? undefined : override * 0.3048,
+      spacingM,
     }),
   );
 
@@ -164,11 +163,11 @@
   {/if}
   <div class="overrides">
     <label>
-      Phase spacing (m)
+      Phase spacing ({units === "us" ? "in" : "mm"})
       <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
     </label>
     <label>
-      Rac override (Ω/ft)
+      Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})
       <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
     </label>
     <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>

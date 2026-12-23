@@ -12,6 +12,9 @@
   import CablePicker from "./CablePicker.svelte";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
+  import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
+  import { cableFromRow } from "../library/to-cable.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatResultNumber } from "./model.ts";
 
@@ -108,6 +111,22 @@
     tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { grounds: rawList(circuit.grounds).filter((_, i) => i !== index) } }));
   }
 
+  /** Each cable value, with the library value beside it when the cable came from a row. */
+  function cableValues(circuit: Raw) {
+    const cable = isRaw(circuit.cable) ? circuit.cable : {};
+    const row = libraryCable(cable, (id, entry) => {
+      const found = builtinCables.find((item) => item.id === id) ?? pickerCables(raw, true).find((item) => item.row.id === id)?.row;
+      return found ? cableFromRow(found, entry) : { ok: false, message: "" };
+    });
+    return CABLE_VALUES.filter((item) => cable[item.key] != null || row?.[item.key] != null || item.key === "tempEmergC").map((item) => {
+      const show = (value: unknown) => (item.kind === "temperature" ? shown(value) : shownIn(value, units, item.kind));
+      const changed = row != null && JSON.stringify(cable[item.key]) !== JSON.stringify(row[item.key]);
+      return { ...item, value: show(cable[item.key]), changed, inLibrary: row != null, libraryText: show(row?.[item.key]) || "blank" };
+    });
+  }
+
+  const setCable = (id: string, key: string) => (text: string) => edit({ command: "circuit.update", bankId, id, cableValues: { [key]: text } });
+
   function shielded(circuit: Raw): boolean {
     return isRaw(circuit.cable) && (isRaw(circuit.cable.shield) || isRaw(circuit.cable.metallicLayer));
   }
@@ -127,7 +146,7 @@
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
-    <CablePicker project={session} {raw} onresolve={(id) => (rowId = id)} />
+    <CablePicker {units} project={session} {raw} onresolve={(id) => (rowId = id)} />
     {#if rowId}
       <button type="button" disabled={locked} onclick={() => { const id = rowId!; problem = edit({ command: "cable.add", copyOf: id }) ?? `${id} was copied as a draft. It is under Project cable types below.`; }}>Copy to project and edit</button>
     {/if}
@@ -165,6 +184,15 @@
         <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
       </p>
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
+      <details>
+        <summary>Cable values</summary>
+        {#each cableValues(circuit) as item (item.key)}
+          <div class="cable-value">
+            <Field label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed ? "entered, changed from the library" : "library"} oncommit={setCable(id, item.key)} />
+            {#if item.changed}<button type="button" disabled={locked} onclick={() => tell(edit({ command: "circuit.update", bankId, id, resetCable: [item.key] }))}>Reset to library ({item.libraryText})</button>{/if}
+          </div>
+        {/each}
+      </details>
       <div class="grid">
         <Field label="Id" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
         {#if single && !Array.isArray(circuit.placements)}
@@ -195,7 +223,7 @@
           </select>
         </label>
         {#if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
-          <Field label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shown(circuit.runLength)} disabled={locked} oncommit={set(id, "runLength")} />
+          <Field label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shownIn(circuit.runLength, units, "run")} disabled={locked} oncommit={set(id, "runLength")} />
         {/if}
       </div>
 
@@ -260,6 +288,7 @@
 
 <style>
   .circuit { border-top: 1px solid #c9c0b2; padding: 0.7rem 0; }
+  .cable-value { margin: 0.4rem 0; }
   .form { border: 1px solid #a99f8f; border-radius: 0.4rem; padding: 0.7rem; margin: 0.6rem 0; background: #faf8f3; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; align-items: start; }
   .ground { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.35rem 0; }
