@@ -110,6 +110,69 @@ export function cellOf(conduit: Raw): { row: number; column: number } | null {
   return isRaw(cell) && Number.isInteger(cell.row) && Number.isInteger(cell.column) ? { row: cell.row as number, column: cell.column as number } : null;
 }
 
+export interface GridFit {
+  rows: number;
+  columns: number;
+  /** Row and column of each conduit, in the order given. */
+  cells: { row: number; column: number }[];
+  /** Two conduits that fall in one place, if any. */
+  clash: [number, number] | null;
+}
+
+/** Positions that belong together along one direction. A conduit joins the group whose middle lies within the larger radius. */
+function group(at: number[], radius: number[]): { group: number[]; middle: number[]; radius: number[] } {
+  const of: number[] = [];
+  const middle: number[] = [];
+  const largest: number[] = [];
+  const members: number[] = [];
+  for (const i of at.map((_, i) => i).sort((a, b) => at[a]! - at[b]!)) {
+    const last = middle.length - 1;
+    if (last >= 0 && at[i]! - middle[last]! < Math.max(radius[i]!, largest[last]!)) {
+      middle[last] = (middle[last]! * members[last]! + at[i]!) / (members[last]! + 1);
+      members[last]!++;
+      largest[last] = Math.max(largest[last]!, radius[i]!);
+    } else {
+      middle.push(at[i]!);
+      largest.push(radius[i]!);
+      members.push(1);
+    }
+    of[i] = middle.length - 1;
+  }
+  return { group: of, middle, radius: largest };
+}
+
+/** The rows and columns that conduits placed by hand already stand in. Any one unit of length. */
+export function gridOf(conduits: readonly { x: number; y: number; r: number }[]): GridFit {
+  const radii = conduits.map((item) => item.r);
+  const rows = group(conduits.map((item) => item.y), radii);
+  const across = group(conduits.map((item) => item.x), radii);
+  let columns = across.middle.length;
+  const column = [...across.group];
+  // Columns that could not stand side by side come from staggered or centred rows.
+  // The fullest row then gives the columns, and the others keep their order in it.
+  if (across.middle.some((middle, i) => i > 0 && middle - across.middle[i - 1]! < (across.radius[i - 1]! + across.radius[i]!) * (1 - 1e-6))) {
+    const inRow = rows.middle.map((_, row) => conduits.map((_, i) => i).filter((i) => rows.group[i] === row).sort((a, b) => conduits[a]!.x - conduits[b]!.x));
+    const fullest = inRow.reduce((a, b) => (b.length > a.length ? b : a));
+    columns = fullest.length;
+    for (const row of inRow) {
+      let next = 0;
+      row.forEach((i, k) => {
+        const end = columns - (row.length - k);
+        let best = next;
+        for (let at = next; at <= end; at++) {
+          if (Math.abs(conduits[fullest[at]!]!.x - conduits[i]!.x) < Math.abs(conduits[fullest[best]!]!.x - conduits[i]!.x) - 1e-9) best = at;
+        }
+        column[i] = best;
+        next = best + 1;
+      });
+    }
+  }
+  const cells = conduits.map((_, i) => ({ row: rows.group[i]!, column: column[i]! }));
+  const second = cells.findIndex((cell, i) => cells.findIndex((other) => other.row === cell.row && other.column === cell.column) < i);
+  const clash: GridFit["clash"] = second < 0 ? null : [cells.findIndex((cell) => cell.row === cells[second]!.row && cell.column === cells[second]!.column), second];
+  return { rows: rows.middle.length, columns, cells, clash };
+}
+
 export interface SpacerPlacement {
   id: string;
   index: number;

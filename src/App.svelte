@@ -1163,6 +1163,7 @@
               {edit}
               onselect={(id) => (picked = id ? { kind: "conduit", id } : null)}
               onplacing={(fields) => (placing = fields)}
+              ongeometry={() => { placing = null; step = "geometry"; }}
             />
             <CircuitPanel
               bankId={found.id}
