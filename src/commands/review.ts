@@ -7,6 +7,7 @@
  */
 
 import { expandEditorCommand, type EditorRequest } from "./editor.ts";
+import { writeOutFields, type UnitSystem } from "../schema/unit-fields.ts";
 import { isRaw, rawBanks, rawList, type Raw } from "../schema/layout.ts";
 
 type ListKey = "conduits" | "circuits";
@@ -59,16 +60,19 @@ interface Rename {
   to: string;
 }
 
-type Outcome = { ok: true; summary: string; writes: { path: string; value: unknown; provenance?: string }[] } | { ok: false; code: string; message: string };
+type Outcome = { ok: true; summary: string; writes: { path: string; value: unknown; provenance?: string; keepTag?: boolean }[]; /** True when the document holds the old values again. */ check?: (root: unknown) => boolean } | { ok: false; code: string; message: string };
 
 /** Fields that only make sense together, so they are taken back together. */
 const GROUPS: Record<"bank" | ListKey, string[][]> = {
-  bank: [["id", "name"], ["earthRho", "earthRhoKmPerW", "earthRhoSource"], ["concreteRho", "concreteRhoKmPerW", "concreteRhoSource"], ["ambientEarthC", "ambientC", "ambientSource"]],
+  bank: [["id", "name"], ["envelope", "layoutMode", "array", "spacer"], ["earthRho", "earthRhoKmPerW", "earthRhoSource"], ["concreteRho", "concreteRhoKmPerW", "concreteRhoSource"], ["ambientEarthC", "ambientC", "ambientSource"]],
   conduits: [["id"], ["x", "y"], ["typeId", "outerDiameter", "innerDiameter", "wallThickness", "metallic", "magnetic", "wallRho"]],
-  circuits: [["id"], ["cable", "construction", "overallDiameter", "sets"], ["conduitId", "placements", "neutral"], ["role", "currentA", "temperatureC"], ["loadFactor", "lossFactor"]],
+  circuits: [["id"], ["cable", "construction", "overallDiameter"], ["conduitId", "placements", "neutral", "grounds", "sets", "phases"], ["role", "currentA", "temperatureC"], ["loadFactor", "lossFactor"]],
 };
 
 // ---- what a write changed
+
+/** Kept by the tool. The rows and results follow from the inputs. */
+const KEPT = ["dataSnapshot", "resultsCache"];
 
 /** Every difference between two documents, without the revision log. */
 export function documentChanges(before: unknown, after: unknown): { changes: LoggedChange[]; renames: Rename[] } {
@@ -81,7 +85,7 @@ export function documentChanges(before: unknown, after: unknown): { changes: Log
   // Banks that cannot be read as a list of objects are compared as they are.
   const held = (root: Raw, read: number) => (Array.isArray(root.banks) ? root.banks.length : isRaw(root.bank) ? 1 : 0) === read;
   const readable = held(old, oldBanks.length) && held(now, nowBanks.length);
-  const rest = (root: Raw) => (readable ? ["project", "banks", "bank"] : ["project"]).reduce(without, root);
+  const rest = (root: Raw) => (readable ? ["project", "banks", "bank", ...KEPT] : ["project", ...KEPT]).reduce(without, root);
   fieldChanges({ scope: "file" }, rest(old), rest(now), [], changes);
   if (!readable) return { changes, renames };
   for (const [a, b] of pairs(oldBanks, nowBanks, (item) => item.id)) {
@@ -170,11 +174,23 @@ export function followRenames(root: unknown, renames: Rename[]): void {
   if (renames.length === 0) return;
   for (const entry of logOf(root)) {
     if (entry.reviewStatus !== "unreviewed") continue;
-    for (const { target } of loggedChanges(entry) ?? []) {
+    for (const { target, before, after } of loggedChanges(entry) ?? []) {
+      const moved = new Map(renames.filter((item) => item.kind === "conduits" && item.bank === target.bank).map((item) => [item.from, item.to]));
+      if (moved.size > 0 && target.kind !== "conduits") for (const side of [before, after]) if (side) Object.assign(side, withConduits(side, moved));
       for (const { bank, kind, from, to } of renames) {
         if (!kind && target.bank === from) target.bank = to;
         else if (kind && target.bank === bank && target.kind === kind && target.id === from) target.id = to;
       }
+    }
+  }
+}
+
+/** Writes the old unit onto the bare numbers of changes not reviewed yet, as a unit switch does in the banks. */
+export function writeOutLog(root: unknown, units: UnitSystem): void {
+  for (const entry of logOf(root)) {
+    if (entry.reviewStatus !== "unreviewed") continue;
+    for (const { target, before, after } of loggedChanges(entry) ?? []) {
+      if (target.bank) for (const side of [before, after]) if (side) writeOutFields(side, units);
     }
   }
 }
@@ -302,9 +318,10 @@ function revertWrites(root: unknown, change: LoggedChange): Outcome {
       const missing = missingConduits(before, found.bank);
       if (missing.length > 0) return no(`Conduit ${missing.join(", ")} is not in the bank any more. Bring it back first.`);
     }
+    if (scope === "project" && change.fields.includes("units")) return run({ command: "project.update", project: { units: before.units ?? "us" } });
     const base = scope === "project" ? "project." : scope === "file" ? "" : kind ? `${found!.path}.${kind}[${rawList(found!.bank[kind]).indexOf(now)}].` : `${found!.path}.`;
     const provenance = isRaw(before.cable) && before.cable.libraryId != null || before.typeId != null ? "library" : "user";
-    return { ok: true, summary: "", writes: change.fields.map((key) => ({ path: `${base}${key}`, value: before[key], provenance })) };
+    return { ok: true, summary: "", writes: change.fields.map((key) => ({ path: `${base}${key}`, value: before[key], provenance })), check: (after) => change.fields!.every((key) => same(find(after, change.target)?.[key], before[key])) };
   }
   if (change.after) {
     if (!find(root, change.target)) return no(`${titleOf(change).replace(/ added$/, "")} is no longer in the file.`);

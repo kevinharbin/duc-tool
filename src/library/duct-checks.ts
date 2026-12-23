@@ -9,7 +9,7 @@ import { geometryIssues } from "../engine/geometry.ts";
 import type { Issue } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
 import type { BankLayout, LayoutConduit } from "../schema/layout.ts";
-import { fillLimitPercent, JAM_BAND } from "../standards/nec2026.ts";
+import { BUILTIN_VALUES, type StandardsValues } from "../standards/values.ts";
 import { CONDUIT_TYPES, findConduitType, type ConduitType } from "./conduits.ts";
 
 export interface DuctCheck {
@@ -33,9 +33,13 @@ const EPS = 1e-9;
 /** Diameters closer than half a mil are the same cable size. */
 const SAME_DIAMETER_M = 0.0005 * M_PER_IN;
 
-function measure(diameters: number[], innerDiameterM: number) {
+function limitFor(count: number, N11: StandardsValues["N11"]): number | null {
+  return count < 1 ? null : count === 1 ? N11.one : count === 2 ? N11.two : N11.more;
+}
+
+function measure(diameters: number[], innerDiameterM: number, { N11, N12 }: StandardsValues) {
   const fillPercent = (100 * diameters.reduce((sum, d) => sum + d * d, 0)) / innerDiameterM ** 2;
-  const limit = fillLimitPercent(diameters.length);
+  const limit = limitFor(diameters.length, N11);
   const equal = diameters.length === 3 && Math.max(...diameters) - Math.min(...diameters) < SAME_DIAMETER_M;
   const jamRatio = equal ? innerDiameterM / (diameters.reduce((sum, d) => sum + d, 0) / 3) : null;
   return {
@@ -43,25 +47,26 @@ function measure(diameters: number[], innerDiameterM: number) {
     limit,
     fillOver: limit != null && fillPercent > limit + EPS,
     jamRatio,
-    jamInBand: jamRatio != null && jamRatio >= JAM_BAND.low - EPS && jamRatio <= JAM_BAND.high + EPS,
+    jamInBand: jamRatio != null && jamRatio >= N12.low - EPS && jamRatio <= N12.high + EPS,
   };
 }
 
-export function ductChecks(layout: BankLayout): DuctCheck[] {
-  return layout.conduits.map((conduit) => check(layout, conduit));
+/** `values` are the project's N# values, which a standards dataset can replace. */
+export function ductChecks(layout: BankLayout, values: StandardsValues = BUILTIN_VALUES): DuctCheck[] {
+  return layout.conduits.map((conduit) => check(layout, conduit, values));
 }
 
-function check(layout: BankLayout, conduit: LayoutConduit): DuctCheck {
+function check(layout: BankLayout, conduit: LayoutConduit, values: StandardsValues): DuctCheck {
   const diameters = conduit.cables.map((cable) => cable.diameterM);
-  const found = measure(diameters, conduit.innerDiameterM);
+  const found = measure(diameters, conduit.innerDiameterM, values);
   const complete = conduit.uncounted === 0;
   const fillOver = complete && found.fillOver;
   const jamInBand = complete && found.jamInBand;
   const messages: string[] = [];
   if (fillOver) messages.push(`Conduit ${conduit.id}: fill is ${found.fillPercent.toFixed(2)}%, over the ${found.limit}% limit for ${diameters.length === 1 ? "1 cable" : `${diameters.length} cables`} [N11].`);
-  if (jamInBand) messages.push(`Conduit ${conduit.id}: jam ratio is ${found.jamRatio!.toFixed(2)}, inside the ${JAM_BAND.low} to ${JAM_BAND.high} band [N12]. Three equal cables can jam in a bend.`);
+  if (jamInBand) messages.push(`Conduit ${conduit.id}: jam ratio is ${found.jamRatio!.toFixed(2)}, inside the ${values.N12.low} to ${values.N12.high} band [N12]. Three equal cables can jam in a bend.`);
   const failed = fillOver || jamInBand;
-  const suggestion = failed ? suggest(layout, conduit, diameters) : { size: null, reason: complete ? "Both checks are clear." : "A cable has no diameter yet, so the conduit is not checked." };
+  const suggestion = failed ? suggest(layout, conduit, diameters, values) : { size: null, reason: complete ? "Both checks are clear." : "A cable has no diameter yet, so the conduit is not checked." };
   return {
     conduitId: conduit.id,
     cableCount: diameters.length + conduit.uncounted,
@@ -76,12 +81,13 @@ function check(layout: BankLayout, conduit: LayoutConduit): DuctCheck {
   };
 }
 
-function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[]): { size: DuctCheck["suggestedSize"]; reason: string | null } {
+function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[], values: StandardsValues): { size: DuctCheck["suggestedSize"]; reason: string | null } {
   const current = findConduitType(conduit.typeId ?? "");
+  if (!current && conduit.typeId) return { size: null, reason: "This conduit is a project type, so no trade size is suggested." };
   if (!current) return { size: null, reason: "This conduit has an entered size, so no trade size is suggested." };
   const next = CONDUIT_TYPES.find((type) => {
     if (type.material !== current.material || type.odIn <= current.odIn) return false;
-    const at = measure(diameters, innerM(type));
+    const at = measure(diameters, innerM(type), values);
     return !at.fillOver && !at.jamInBand;
   });
   if (!next) return { size: null, reason: `No larger ${current.materialLabel} size clears both checks.` };

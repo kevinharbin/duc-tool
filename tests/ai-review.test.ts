@@ -27,8 +27,9 @@ const bank = (session: Session) => (root(session) as { banks: Raw[] }).banks[0]!
 const log = (session: Session) => (root(session) as { project: { revisionLog: Raw[] } }).project.revisionLog;
 /** The document without its log. */
 const inputs = (session: Session) => {
-  const copy = structuredClone(root(session)) as { project: Raw };
+  const copy = structuredClone(root(session)) as { project: Raw; dataSnapshot?: Raw };
   delete copy.project.revisionLog;
+  delete copy.dataSnapshot;
   return copy;
 };
 const list = (session: Session) => must(session, { command: "review.list" }).review!;
@@ -201,5 +202,63 @@ describe("AI changes", () => {
     expect(list(session).map((entry) => entry.changes)).toEqual([null, null]);
     expect(executeCommand(session, { command: "review.done" }).ok).toBe(true);
     expect(list(session)).toEqual([]);
+  });
+});
+
+describe("AI changes and the other editing commands", () => {
+  const conduit = (session: Session, id: string) => rawList(bank(session).conduits).find((item) => item.id === id)!;
+
+  it("mean the same after a person switches the units", () => {
+    const session = start();
+    must(session, { command: "document.set", path: "banks[0].conduits[0].x", value: 7 });
+    must(session, { command: "conduit.update", id: "D1", conduit: { x: 6 }, author: AI });
+    must(session, { command: "project.update", project: { units: "si" } });
+    // Still waiting for a person, and not reported as edited.
+    expect(all(session).map((item) => item.state)).toEqual(["pending"]);
+    expect(revert(session, "Conduit D1 in B").errors).toEqual([]);
+    expect(conduit(session, "D1").x).toBe("7 in");
+  });
+
+  it("list a unit switch as one change, and reverting it keeps every size", () => {
+    const session = start();
+    must(session, { command: "document.set", path: "banks[0].conduits[0].x", value: 7 });
+    must(session, { command: "project.update", project: { units: "si" }, author: AI });
+    expect(all(session).map((item) => [item.title, item.lines])).toEqual([["Project", ["units: us → si"]]]);
+    must(session, { command: "document.set", path: "banks[0].conduits[0].y", value: 180 });
+    expect(revert(session, "Project").errors).toEqual([]);
+    expect((root(session) as { project: Raw }).project.units).toBe("us");
+    expect([conduit(session, "D1").x, conduit(session, "D1").y]).toEqual(["7 in", "180 mm"]);
+  });
+
+  it("do not claim a conduit went back while a duct spacer holds it", () => {
+    const session = createSession();
+    must(session, { command: "project.create" });
+    must(session, { command: "bank.create", name: "B", envelope: { width: "24 in", height: "24 in", topDepth: "36 in" } });
+    const array = (separation: number) => ({ command: "geometry.set", array: { rows: 2, columns: 2, typeId: "sch40-pvc-4", wallRho: "480 Ccm/W", spacer: { vendor: "ABB/Carlon", separation } } }) as CommandRequest;
+    must(session, array(2));
+    const before = inputs(session);
+    must(session, { ...array(3), author: AI });
+    const refused = revert(session, "Conduit D2 in B");
+    expect(refused.errors[0]?.message).toContain("duct spacer");
+    expect(all(session).find((item) => item.title === "Conduit D2 in B")!.state).toBe("pending");
+    expect(revert(session, "Bank B").errors).toEqual([]);
+    expect(inputs(session)).toEqual(before);
+  });
+
+  it("take a split circuit back together again in one step, and follow a renamed conduit", () => {
+    const session = start();
+    must(session, { command: "conduit.add", conduit: { typeId: "sch40-pvc-4", x: "17 in", y: "7 in", wallRho: "480 Ccm/W" } });
+    must(session, { command: "circuit.move", id: "C1", phase: "B", conduitId: "D2", author: AI });
+    const [change, ...others] = all(session);
+    expect([change!.title, others]).toEqual(["Circuit C1 in B", []]);
+    must(session, { command: "conduit.update", id: "D1", conduit: { id: "X1" } });
+    expect(all(session)[0]!.state).toBe("pending");
+    expect(revert(session, "Circuit C1 in B").errors).toEqual([]);
+    expect(rawList(bank(session).circuits)[0]).toMatchObject({ conduitId: "X1" });
+    expect(rawList(bank(session).circuits)[0]!.placements).toBeUndefined();
+  });
+
+  it("cannot take over changed built-in data", () => {
+    expect(executeCommand(start(), { command: "library.update", author: AI }).errors[0]?.code).toBe("LIBRARY_LOCKED");
   });
 });

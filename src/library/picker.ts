@@ -93,7 +93,7 @@ export function rowLabel(row: CableRow, checkedIds: ReadonlySet<string>): RowLab
 }
 
 export function sourceTag(row: CableRow, label: RowLabel): string {
-  const citation = [row.vendor, row.product_line, row.spec_number, row.page != null ? `p.${row.page}` : null, row.revision_date || row.revision_id]
+  const citation = [row.vendor, row.product_line, row.spec_number, (row.page ?? row.page_text) != null ? `p.${row.page ?? row.page_text}` : null, row.revision_date || row.revision_id]
     .filter((part) => part != null && String(part).trim() !== "")
     .map((part) => String(part))
     .join(" · ");

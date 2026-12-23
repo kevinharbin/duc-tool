@@ -1,18 +1,23 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { COMMENT_LIMIT } from "../commands/limits.ts";
-  import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../library/conduits.ts";
+  import { CONDUIT_MATERIALS, findConduitType, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
-  import { entryLength, shown, type Edit } from "./edit-types.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
+  import { entryLength, shown, type Edit, type Origin } from "./edit-types.ts";
 
   interface Props {
     bankId: string;
     conduits: Raw[];
     layout: BankLayout;
     checks: DuctCheck[];
+    /** True when a vendor spacer sets the positions. */
+    fixed: boolean;
+    /** Built-in types and the project's own. */
+    types: ConduitType[];
     units: "us" | "si";
     locked: boolean;
     selectedId: string | null;
@@ -20,13 +25,14 @@
     placing: Raw | null;
     /** Conduits with an AI change nobody has reviewed. */
     changed: string[];
+    origin: Origin;
     edit: Edit;
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, checks, units, locked, selectedId, placing, changed, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing }: Props = $props();
 
-  let material = $state<ConduitMaterial | "other">("sch40-pvc");
+  let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
   let innerDiameter = $state("");
   let outerDiameter = $state("");
@@ -37,7 +43,7 @@
   let problem = $state("");
   let confirming = $state("");
 
-  let sizes = $derived(CONDUIT_TYPES.filter((type) => type.material === material));
+  let sizes = $derived(types.filter((type) => type.material === material));
   let unit = $derived(units === "us" ? "in" : "mm");
   let selected = $derived(conduits.find((item) => item.id === selectedId) ?? null);
   let check = $derived(checks.find((item) => item.conduitId === selectedId) ?? null);
@@ -88,7 +94,7 @@
   }
 
   function typeLabel(conduit: Raw): string {
-    const type = findConduitType(shown(conduit.typeId));
+    const type = findConduitType(shown(conduit.typeId), types);
     return type ? `${type.tradeSize} in ${type.materialLabel}` : "Entered size";
   }
 </script>
@@ -105,23 +111,25 @@
           <tr class:selected={id === selectedId}>
             <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button>{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</td>
             <td>{typeLabel(conduit)}</td>
-            <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked} oncommit={set(id, "x")} /></td>
-            <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked} oncommit={set(id, "y")} /></td>
+            <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked || fixed} oncommit={set(id, "x")} /></td>
+            <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked || fixed} oncommit={set(id, "y")} /></td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre.</p>
+  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
+  {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
   <div class="grid">
     <Field label="Id" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
-    <Field label="Wall ρ" value={shown(selected.wallRho)} disabled={locked} oncommit={set(selectedId, "wallRho")}
+    <Field label="Wall ρ" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       hint={selected.metallic === false ? "Needed for PVC. The library gives no value." : "Blank uses the steel default"} />
   </div>
+  <p class="note">{selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
   {#if drawn}
     {#if check && check.cableCount > 0}
       <p>Fill {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
@@ -136,11 +144,13 @@
   {#if confirming === selectedId}<button type="button" onclick={() => (confirming = "")}>Keep</button>{/if}
 {/if}
 
+{#if !fixed}
 <h3>Add a conduit</h3>
 <div class="grid">
   <label>Type
     <select bind:value={material} disabled={locked} onchange={() => { size = ""; onplacing(null); }}>
       {#each CONDUIT_MATERIALS as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
+      {#if types.some((type) => type.material === "project")}<option value="project">Project types</option>{/if}
       <option value="other">Other</option>
     </select>
   </label>
@@ -152,7 +162,7 @@
     <label>Trade size
       <select bind:value={size} disabled={locked} onchange={() => onplacing(null)}>
         <option value="">Choose</option>
-        {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in (OD {type.odIn})</option>{/each}
+        {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.material === "project" ? type.materialLabel : ""} (OD {type.odIn})</option>{/each}
       </select>
     </label>
   {/if}
@@ -164,6 +174,7 @@
 <button type="button" disabled={locked} aria-pressed={placing != null} class:pressed={placing != null} onclick={togglePlacing}>
   {placing ? "Stop placing" : "Place on drawing"}
 </button>
+{/if}
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
