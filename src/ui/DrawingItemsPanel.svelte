@@ -1,0 +1,51 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  import { BARE_GROUND_DEFAULT, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+  import { isRaw, rawList, type Raw } from "../schema/layout.ts";
+  import Field from "./Field.svelte";
+  import { shown, type Edit } from "./edit-types.ts";
+
+  interface Props {
+    bankId: string;
+    bank: Raw;
+    units: "us" | "si";
+    locked: boolean;
+    edit: Edit;
+  }
+  let { bankId, bank, units, locked, edit }: Props = $props();
+
+  let grounds = $derived(rawList(bank.bareGrounds));
+  let tape = $derived(isRaw(bank.warningTape) ? bank.warningTape : null);
+  let notes = $derived(typeof bank.drawingNotes === "string" ? bank.drawingNotes : "");
+  let unit = $derived(units === "us" ? "in" : "mm");
+</script>
+
+<h3>Drawing-only items</h3>
+<p class="note">Bare ground, warning tape and notes are drawn only. They carry 0 A and do not enter the calculation. A bare number is read in {unit}.</p>
+
+<h4>Bare ground in concrete</h4>
+{#each grounds as ground (shown(ground.id))}
+  <div class="grid">
+    <Field label="{shown(ground.id)} x" value={shown(ground.x)} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { x: text } })} />
+    <Field label="y" value={shown(ground.y)} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { y: text } })} />
+    <Field label="Size" value={shown(ground.size) || BARE_GROUND_DEFAULT.size} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { size: text } })} />
+  </div>
+  <button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.delete", bankId, id: shown(ground.id) })}>Remove {shown(ground.id)}</button>
+{/each}
+<button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.add", bankId, ground: { size: BARE_GROUND_DEFAULT.size, material: "Cu" } })}>
+  Add #4/0 Cu bare ground
+</button>
+
+<h4>Warning tape</h4>
+<label class="check">
+  <input type="checkbox" checked={tape?.shown === true} disabled={locked} onchange={(event) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: (event.currentTarget as HTMLInputElement).checked, depth: shown(tape?.depth) || WARNING_TAPE_DEFAULT_IN } } })} />
+  Show warning tape
+</label>
+<Field label="Depth below grade" value={shown(tape?.depth) || `${WARNING_TAPE_DEFAULT_IN} in`} disabled={locked} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: true, depth: text } } })} />
+
+<h4>Drawing notes</h4>
+<Field label="Notes" value={notes} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { drawingNotes: text } })} hint="Concrete strength, backfill type, and similar notes" />
+
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
+</style>

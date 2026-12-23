@@ -35,17 +35,36 @@ export function showLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
 }
 
-export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""): BankSvg | null {
+export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null): BankSvg | null {
+  const first = drawSheet(layout, units, projectName);
+  if (!first) return null;
+  if (!below) return first;
+  const second = drawSheet(below, units, projectName);
+  if (!second) return first;
+  const gap = 0.4;
+  const widthIn = Math.max(first.widthIn, second.widthIn);
+  const heightIn = first.heightIn + gap + second.heightIn;
+  const nest = (sheet: BankSvg, y: number) => {
+    const view = /viewBox="([^"]+)"/.exec(sheet.svg)?.[1] ?? `0 0 ${sheet.widthIn} ${sheet.heightIn}`;
+    const body = sheet.svg.replace(/^<svg[^>]*>\n?/, "").replace(/<\/svg>\s*$/, "");
+    return `<svg x="0" y="${n(y)}" width="${n(sheet.widthIn)}" height="${n(sheet.heightIn)}" viewBox="${view}">${body}</svg>`;
+  };
+  const svg = `<svg xmlns="${SVG_NS}" width="${n(widthIn)}in" height="${n(heightIn)}in" viewBox="0 0 ${n(widthIn)} ${n(heightIn)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${nest(first, 0)}\n${nest(second, first.heightIn + gap)}\n</svg>\n`;
+  return { svg, widthIn, heightIn };
+}
+
+function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string): BankSvg | null {
   if (!layout.envelope && layout.conduits.length === 0) return null;
-  const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), 0);
-  const low = Math.max(...layout.conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M), 0);
+  const extras = drawingExtent(layout);
+  const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), extras.right, 0);
+  const low = Math.max(...layout.conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M), extras.low, 0);
   const width = layout.envelope ? layout.envelope.widthM * IN_PER_M : right;
   const height = layout.envelope ? layout.envelope.heightM * IN_PER_M : low;
   const text = Math.max(width, height) * 0.03;
   const line = text * 0.06;
   // A conduit outside the concrete is still on the page.
-  const minX = Math.min(0, ...layout.conduits.map((c) => (c.xM - c.outerDiameterM / 2) * IN_PER_M));
-  const minY = Math.min(0, ...layout.conduits.map((c) => (c.yM - c.outerDiameterM / 2) * IN_PER_M));
+  const minX = Math.min(0, extras.left, ...layout.conduits.map((c) => (c.xM - c.outerDiameterM / 2) * IN_PER_M));
+  const minY = Math.min(0, extras.top, ...layout.conduits.map((c) => (c.yM - c.outerDiameterM / 2) * IN_PER_M));
   const maxX = Math.max(width, right);
   const maxY = Math.max(height, low);
   const box = { x: minX - text * 6, y: minY - text * 5, w: maxX - minX + text * 13, h: maxY - minY + text * 14 };
@@ -59,10 +78,21 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
   const middle = ' text-anchor="middle"';
 
   out.push(`<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" fill="#ffffff"/>`);
-  say(box.x + text, box.y + text * 1.6, `${layout.name} cross-section${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
+  const variant = layout.variant === "reinforced" ? " Reinforced" : "";
+  say(box.x + text, box.y + text * 1.6, `${layout.name}${variant} cross-section${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
   if (layout.envelope) {
     out.push(`<rect id="concrete" x="0" y="0" width="${n(width)}" height="${n(height)}" fill="#e7e1d6" stroke="${INK}" stroke-width="${n(line * 1.5)}"/>`);
     say(box.x + text, box.y + text * 3, `Top at ${show(layout.envelope.topDepthM * IN_PER_M)} ${unit}, concrete ${show(width)} x ${show(height)} ${unit}`);
+  }
+  if (layout.variant === "reinforced" && layout.cage && !layout.hideRebar) {
+    const { x0M, y0M, x1M, y1M } = layout.cage;
+    out.push(`<rect data-rebar-tie="true" x="${n(x0M * IN_PER_M)}" y="${n(y0M * IN_PER_M)}" width="${n((x1M - x0M) * IN_PER_M)}" height="${n((y1M - y0M) * IN_PER_M)}" fill="none" stroke="#5a4632" stroke-width="${n(line * 1.2)}"/>`);
+    for (const bar of layout.bars ?? []) {
+      out.push(`<circle data-bar="${xml(bar.id)}" cx="${n(bar.xM * IN_PER_M)}" cy="${n(bar.yM * IN_PER_M)}" r="${n((bar.diameterM / 2) * IN_PER_M)}" fill="#5a4632" stroke="${INK}" stroke-width="${n(line * 0.6)}"/>`);
+    }
+    if (layout.edgeM != null) {
+      say(box.x + text, box.y + text * 4.2, `Reinforced edge ${show(layout.edgeM * IN_PER_M)} ${unit} from the outermost conduit. Rebar is drawn only.`);
+    }
   }
 
   const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
@@ -135,6 +165,24 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
 
   for (const tag of tags) tag();
 
+  for (const ground of layout.bareGrounds ?? []) {
+    const cx = ground.xM * IN_PER_M;
+    const cy = ground.yM * IN_PER_M;
+    const r = (ground.diameterM / 2) * IN_PER_M;
+    out.push(`<circle data-bare-ground="${xml(ground.id)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${GROUND_COLOUR}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
+    say(cx, cy - r - text * 0.2, `${ground.id} ${ground.size} ${ground.material} 0 A`, middle, text * 0.8);
+    stroke(cx, cy, cx + Math.max(r * 2, text), cy);
+    say(cx + Math.max(r * 2, text) + text * 0.2, cy - text * 0.2, `${show(cx)}, ${show(cy)}`, "", text * 0.75);
+  }
+  if (layout.warningTape?.shown && layout.envelope) {
+    const y = -text * 1.6;
+    stroke(0, y, width, y, ' data-warning-tape="true" stroke="#c45c12"');
+    say(width + text * 0.3, y + text * 0.3, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.8);
+  }
+  if (layout.drawingNotes) {
+    say(0, maxY + text * 1.4, layout.drawingNotes, "", text * 0.8);
+  }
+
   const bar = scaleBar(Math.max(width, height), units);
   const barY = below + text * 2.6;
   stroke(0, barY, bar.inches, barY, ' data-scale-bar="true"');
@@ -145,6 +193,26 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;
   return { svg, widthIn: box.w, heightIn: box.h };
+}
+
+function drawingExtent(layout: BankLayout): { left: number; right: number; top: number; low: number } {
+  let left = 0;
+  let right = 0;
+  let top = 0;
+  let low = 0;
+  for (const bar of layout.hideRebar ? [] : layout.bars ?? []) {
+    left = Math.min(left, (bar.xM - bar.diameterM / 2) * IN_PER_M);
+    right = Math.max(right, (bar.xM + bar.diameterM / 2) * IN_PER_M);
+    top = Math.min(top, (bar.yM - bar.diameterM / 2) * IN_PER_M);
+    low = Math.max(low, (bar.yM + bar.diameterM / 2) * IN_PER_M);
+  }
+  for (const ground of layout.bareGrounds ?? []) {
+    left = Math.min(left, (ground.xM - ground.diameterM / 2) * IN_PER_M);
+    right = Math.max(right, (ground.xM + ground.diameterM / 2) * IN_PER_M);
+    top = Math.min(top, (ground.yM - ground.diameterM / 2) * IN_PER_M);
+    low = Math.max(low, (ground.yM + ground.diameterM / 2) * IN_PER_M);
+  }
+  return { left, right, top, low };
 }
 
 function scaleBar(spanIn: number, units: "us" | "si"): { inches: number; label: string } {

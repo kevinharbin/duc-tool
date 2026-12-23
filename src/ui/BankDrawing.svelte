@@ -36,6 +36,8 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
   let pad = $derived(span * 0.17);
+  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 1.6 : null);
+  let viewTop = $derived(Math.min(-pad * 0.55, (tapeY ?? 0) - text * 1.4));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
@@ -115,7 +117,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad} ${-pad * 0.55} ${width + pad * 2} ${height + pad * 1.6}`}
+  viewBox={`${-pad} ${viewTop} ${width + pad * 2} ${height + pad * 1.6 - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}`}
   onpointermove={move}
@@ -127,8 +129,15 @@
   {#if layout.envelope}
     <rect x="0" y="0" {width} {height} class="concrete" />
     <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
-      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
+      {layout.variant === "reinforced" ? "Reinforced · " : ""}Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
     </text>
+  {/if}
+
+  {#if layout.variant === "reinforced" && layout.cage && !layout.hideRebar}
+    <rect x={layout.cage.x0M * IN_PER_M} y={layout.cage.y0M * IN_PER_M} width={(layout.cage.x1M - layout.cage.x0M) * IN_PER_M} height={(layout.cage.y1M - layout.cage.y0M) * IN_PER_M} class="tie" />
+    {#each layout.bars ?? [] as bar (bar.id)}
+      <circle data-bar={bar.id} cx={bar.xM * IN_PER_M} cy={bar.yM * IN_PER_M} r={(bar.diameterM / 2) * IN_PER_M} class="bar" />
+    {/each}
   {/if}
 
   {#each columns as x, i (x)}
@@ -197,6 +206,21 @@
     {/if}
   {/each}
 
+  {#each layout.bareGrounds ?? [] as ground (ground.id)}
+    {@const cx = ground.xM * IN_PER_M}
+    {@const cy = ground.yM * IN_PER_M}
+    {@const r = (ground.diameterM / 2) * IN_PER_M}
+    <circle data-bare-ground={ground.id} {cx} {cy} {r} class="bare" />
+    <text x={cx} y={cy - r - text * 0.2} font-size={text * 0.8} text-anchor="middle">{ground.id} {ground.size} 0 A</text>
+  {/each}
+  {#if tapeY != null}
+    <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
+    <text x={width + text * 0.3} y={tapeY + text * 0.3} font-size={text * 0.8}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
+  {/if}
+  {#if layout.drawingNotes}
+    <text x="0" y={height + pad * 0.95} font-size={text * 0.8}>{layout.drawingNotes}</text>
+  {/if}
+
   {#if ghost && placingM != null}
     <circle cx={ghost.x * IN_PER_M} cy={ghost.y * IN_PER_M} r={(placingM / 2) * IN_PER_M} class="ghost" />
     <text x={ghost.x * IN_PER_M} y={ghost.y * IN_PER_M} font-size={text} text-anchor="middle">{show(ghost.x * IN_PER_M)}, {show(ghost.y * IN_PER_M)}</text>
@@ -220,4 +244,8 @@
   .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .ghost { fill: #1f5a7a33; stroke: #1f5a7a; vector-effect: non-scaling-stroke; pointer-events: none; }
   .tag { font-weight: 650; paint-order: stroke; stroke: #e7e1d6; stroke-width: 4; vector-effect: non-scaling-stroke; }
+  .bar { fill: #5a4632; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tie { fill: none; stroke: #5a4632; vector-effect: non-scaling-stroke; }
+  .bare { fill: #4d8b57; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tape { stroke: #c45c12; stroke-width: 2; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; }
 </style>

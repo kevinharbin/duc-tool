@@ -21,8 +21,9 @@ import {
   type RevisionEntry,
 } from "../schema/document.ts";
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
-import { geometryIssues } from "../engine/geometry.ts";
-import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
+import { bankChecks } from "../engine/bank-checks.ts";
+import { reinforcedSolverBank } from "../engine/reinforced.ts";
+import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
@@ -84,12 +85,14 @@ export interface CommandResponse {
   readOnly?: boolean;
   bank?: NormalizedBank;
   result?: BankSolveReport;
+  /** Reinforced variant, solved when the bank has one. */
+  reinforcedResult?: BankSolveReport;
   method?: string;
   verified?: boolean;
   /** validate, calc.run: fill and jam ratio of each conduit. */
   conduitChecks?: DuctCheck[];
   /** drawing.export */
-  drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number };
+  drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
@@ -228,7 +231,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     if (inputErrors.length > 0) return base(session, command, false, inputErrors, session.parsed.warnings);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
     const layout = session.document ? bankLayout(session.document.raw, bank.id) : null;
-    const geometry = geometryIssues({ envelope: bank.envelope, conduits: bank.conduits.filter((conduit) => !conduit.directBuried) });
+    const geometry = session.document ? bankChecks(session.document.raw, bank.id) : { errors: [], warnings: [] };
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
@@ -236,12 +239,16 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     if (geometry.errors.length > 0) {
       return { ...base(session, command, false, [...session.parsed.errors, ...geometry.errors], [...session.parsed.warnings, ...geometry.warnings]), conduitChecks };
     }
+    const rawBank = rawBanks(session.document?.raw).find((item) => item.id === bank.id)?.bank;
+    const reinforcedBank = rawBank ? reinforcedSolverBank(bank, rawBank, unitsOf(session.document?.raw)) : null;
     if (command === "validate") {
       const result = solveBank(bank);
+      const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank) : undefined;
       return {
-        ...base(session, command, session.parsed.ok && result.errors.length === 0, [...session.parsed.errors, ...result.errors], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings]),
+        ...base(session, command, session.parsed.ok && result.errors.length === 0 && (reinforcedResult?.errors.length ?? 0) === 0, [...session.parsed.errors, ...result.errors, ...(reinforcedResult?.errors ?? [])], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...(reinforcedResult?.warnings ?? [])]),
         assumptions: result.assumptions,
         result,
+        reinforcedResult,
         method: result.method,
         verified: result.verified,
         conduitChecks,
@@ -251,17 +258,19 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       return base(session, command, true, [], [{ code: "DRY_RUN", message: "Dry run: the bank was not solved." }]);
     }
     const result = solveBank(bank);
+    const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank) : undefined;
     session.revisionId += 1;
     return {
-      ok: result.ok,
+      ok: result.ok && (reinforcedResult?.ok ?? true),
       command,
       interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
-      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings],
-      errors: [...session.parsed.errors, ...result.errors],
+      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...(reinforcedResult?.warnings ?? [])],
+      errors: [...session.parsed.errors, ...result.errors, ...(reinforcedResult?.errors ?? [])],
       assumptions: [...session.parsed.assumptions, ...result.assumptions],
       result,
+      reinforcedResult,
       method: result.method,
       verified: result.verified,
       conduitChecks,
@@ -294,14 +303,19 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
     if (layer !== "heat-map") return refuse("LAYER", `There is no layer '${layer}'.`);
     return refuse("HEAT_MAP", summary.solveMode === "B" ? "A mode B bank has no heat map, so it cannot be exported." : "The heat map is not in this build.");
   }
-  const drawn = bankSvg(layout, session.parsed?.project?.units === "si" ? "si" : "us", session.parsed?.project?.name ?? "");
+  const units = session.parsed?.project?.units === "si" ? "si" : "us";
+  const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "");
   if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
+  const reinforcedLayout = bankLayout(session.document?.raw, found!.id, "reinforced");
+  const stacked = reinforcedLayout?.variant === "reinforced" && reinforcedLayout.envelope
+    ? bankSvg(layout, units, session.parsed?.project?.name ?? "", reinforcedLayout)
+    : drawn;
   const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
   return {
     ...base(session, command, true, [], missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : []),
     method: summary.method,
     verified: summary.method === "neher-mcgrath",
-    drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...drawn },
+    drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...(stacked ?? drawn) },
   };
 }
 

@@ -10,7 +10,9 @@
  */
 
 import { COVER_MIN_IN } from "../engine/geometry.ts";
+import { BARE_GROUND_DEFAULT, REINFORCED_DEFAULTS, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
+import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { findConduitType } from "../library/conduits.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
@@ -35,7 +37,15 @@ export interface EditorRequest {
   /** bank.create, bank.copy, bank.rename */
   name?: string;
   /** bank.update */
-  bank?: { method?: unknown; solveMode?: unknown };
+  bank?: {
+    method?: unknown;
+    solveMode?: unknown;
+    reinforced?: unknown;
+    warningTape?: unknown;
+    drawingNotes?: unknown;
+  };
+  /** bareGround.add, bareGround.update */
+  ground?: Raw;
   /** soil.set. A null value clears the entry. */
   soil?: Raw;
   /** geometry.set, bank.create */
@@ -98,6 +108,9 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "circuit.move": circuitMove,
   "circuit.remove": circuitRemove,
   "load.set": loadSet,
+  "bareGround.add": bareGroundAdd,
+  "bareGround.update": bareGroundUpdate,
+  "bareGround.delete": bareGroundDelete,
 };
 
 export const EDITOR_COMMANDS = ["bank.create", ...Object.keys(COMMANDS)];
@@ -206,11 +219,129 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode)) throw new Refusal("BANK", "Give the method or the solve mode.");
+  onlyKeys(given, ["method", "solveMode", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the Reinforced variant, warning tape or drawing notes.");
+  }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
-  return Object.entries(given).filter(([, value]) => !blank(value)).map(([key, value]) => ({ path: `${ctx.path}.${key}`, value }));
+  const writes: Write[] = [];
+  if (!blank(given.method)) writes.push({ path: `${ctx.path}.method`, value: given.method });
+  if (!blank(given.solveMode)) writes.push({ path: `${ctx.path}.solveMode`, value: given.solveMode });
+  if (given.reinforced !== undefined) writes.push({ path: `${ctx.path}.reinforced`, value: reinforcedOf(ctx, given.reinforced) });
+  if (given.warningTape !== undefined) writes.push({ path: `${ctx.path}.warningTape`, value: warningTapeOf(ctx, given.warningTape) });
+  if (given.drawingNotes !== undefined) {
+    writes.push({ path: `${ctx.path}.drawingNotes`, value: blank(given.drawingNotes) ? undefined : String(given.drawingNotes) });
+  }
+  return writes;
+}
+
+function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
+  if (given === false || given == null) {
+    const current = isRaw(ctx.bank.reinforced) ? { ...ctx.bank.reinforced, enabled: false } : { enabled: false };
+    return current;
+  }
+  if (given === true) given = { enabled: true };
+  if (!isRaw(given)) throw new Refusal("REINFORCED", "Give the Reinforced settings as an object, or true to turn the variant on.");
+  onlyKeys(given, ["enabled", "barSize", "barDiameter", "spacing", "clear", "cover", "topDepth", "extent", "minClear", "minCover", "minTopDepth"], "reinforced");
+  const current = isRaw(ctx.bank.reinforced) ? ctx.bank.reinforced : {};
+  if (given.enabled === false) return { ...current, enabled: false };
+  const barSize = normalizeBarSize(String(given.barSize ?? current.barSize ?? REINFORCED_DEFAULTS.barSize));
+  const named = barDiameterIn(barSize);
+  if (given.barSize !== undefined && named == null && given.barDiameter == null && current.barDiameter == null) {
+    throw new Refusal("BAR_SIZE", `There is no bar size '${barSize}'. Enter a size such as #5 or #6, or give the bar diameter.`);
+  }
+  const envelope = isRaw(ctx.bank.envelope) ? ctx.bank.envelope : null;
+  const topDefault = envelope?.topDepth ?? `${REINFORCED_DEFAULTS.minTopDepthIn} in`;
+  const diameter = given.barDiameter ?? (given.barSize !== undefined && named != null ? `${named} in` : current.barDiameter ?? (named != null ? `${named} in` : undefined));
+  return dropBlank({
+    ...current,
+    enabled: given.enabled === undefined ? true : Boolean(given.enabled),
+    barSize,
+    barDiameter: diameter == null ? undefined : length(diameter, "bar diameter", ctx.units, "positive"),
+    spacing: length(given.spacing ?? current.spacing ?? REINFORCED_DEFAULTS.spacingIn, "bar spacing", ctx.units, "positive"),
+    clear: length(given.clear ?? current.clear ?? REINFORCED_DEFAULTS.clearIn, "rebar clear", ctx.units, "any"),
+    cover: length(given.cover ?? current.cover ?? REINFORCED_DEFAULTS.coverIn, "concrete cover", ctx.units, "any"),
+    topDepth: length(given.topDepth ?? current.topDepth ?? topDefault, "reinforced top depth", ctx.units, "zero-up"),
+    extent: String(given.extent ?? current.extent ?? REINFORCED_DEFAULTS.extent).trim(),
+    minClear: length(given.minClear ?? current.minClear ?? REINFORCED_DEFAULTS.minClearIn, "minimum clear", ctx.units, "zero-up"),
+    minCover: length(given.minCover ?? current.minCover ?? REINFORCED_DEFAULTS.minCoverIn, "minimum cover", ctx.units, "zero-up"),
+    minTopDepth: length(given.minTopDepth ?? current.minTopDepth ?? REINFORCED_DEFAULTS.minTopDepthIn, "minimum top depth", ctx.units, "zero-up"),
+  });
+}
+
+function warningTapeOf(ctx: Context, given: unknown): Raw | undefined {
+  if (given === false || given == null) return { shown: false, depth: `${WARNING_TAPE_DEFAULT_IN} in` };
+  if (given === true) given = { shown: true };
+  if (!isRaw(given)) throw new Refusal("WARNING_TAPE", "Give the warning tape as an object, or true to show it.");
+  onlyKeys(given, ["shown", "depth"], "warningTape");
+  const current = isRaw(ctx.bank.warningTape) ? ctx.bank.warningTape : {};
+  return {
+    shown: given.shown === undefined ? true : Boolean(given.shown),
+    depth: length(given.depth ?? current.depth ?? WARNING_TAPE_DEFAULT_IN, "warning tape depth", ctx.units, "zero-up"),
+  };
+}
+
+function bareGroundsOf(ctx: Context): Raw[] {
+  return rawList(ctx.bank.bareGrounds);
+}
+
+function groundSizeName(size: string): string {
+  const trimmed = size.trim();
+  if (/^\d+\/\d+$/.test(trimmed) || /^\d+$/.test(trimmed)) return `${trimmed} AWG`;
+  return trimmed;
+}
+
+function bareGroundFields(ctx: Context, given: Raw, current: Raw | null): Raw {
+  const size = groundSizeName(String(given.size ?? current?.size ?? BARE_GROUND_DEFAULT.size));
+  const material = (given.material ?? current?.material) === "Al" ? "Al" : "Cu";
+  const out: Raw = { ...(current ?? {}), ...given, size, material, bare: true };
+  if (given.x != null) out.x = length(given.x, "x", ctx.units, "any");
+  if (given.y != null) out.y = length(given.y, "y", ctx.units, "any");
+  if (given.outerDiameter != null) out.outerDiameter = length(given.outerDiameter, "ground diameter", ctx.units, "positive");
+  else if (current?.outerDiameter == null || given.size != null || given.material != null) {
+    const found = library?.ground(size, material, true);
+    if (!found) throw new Refusal("GROUND", `The library has no ${material} ${size} wire. Enter its outside diameter.`);
+    out.outerDiameter = `${found.odIn} in`;
+  }
+  return out;
+}
+
+function defaultGroundPlace(ctx: Context): { x: string; y: string } {
+  const reinforced = isRaw(ctx.bank.reinforced) && ctx.bank.reinforced.enabled === true;
+  const layout = bankLayout(ctx.root, ctx.bankId, reinforced ? "reinforced" : "basic");
+  const width = layout?.envelope?.widthM ?? 0.3;
+  // Sit in the top cover, clear of the cage and the conduits.
+  const y = layout?.envelope ? Math.min((layout.edgeM ?? 0.0762) / 2, layout.envelope.heightM * 0.12) : 0.03;
+  return {
+    x: written(width / 2 - (layout?.shiftXM ?? 0), ctx.units),
+    y: written(y - (layout?.shiftYM ?? 0), ctx.units),
+  };
+}
+
+function bareGroundAdd(ctx: Context, request: EditorRequest): Write[] {
+  const given = request.ground ?? {};
+  const fields = bareGroundFields(ctx, given, null);
+  const list = bareGroundsOf(ctx);
+  const id = newId(list, fields.id, "G", "Ground");
+  const place = defaultGroundPlace(ctx);
+  if (fields.x == null) fields.x = place.x;
+  if (fields.y == null) fields.y = place.y;
+  return [{ path: `${ctx.path}.bareGrounds[${list.length}]`, value: dropBlank({ ...fields, id }) }];
+}
+
+function bareGroundUpdate(ctx: Context, request: EditorRequest): Write[] {
+  const list = bareGroundsOf(ctx);
+  const index = indexOf(list, request.id, "Ground");
+  const fields = bareGroundFields(ctx, request.ground ?? {}, list[index]!);
+  if (fields.id !== undefined && fields.id !== list[index]!.id) fields.id = newId(list, fields.id, "G", "Ground");
+  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.bareGrounds[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
+}
+
+function bareGroundDelete(ctx: Context, request: EditorRequest): Write[] {
+  const list = bareGroundsOf(ctx);
+  const index = indexOf(list, request.id, "Ground");
+  return [{ path: `${ctx.path}.bareGrounds`, value: list.filter((_, i) => i !== index) }];
 }
 
 /** Soil values under both names a project file can use. */
@@ -531,7 +662,7 @@ function dropBlank(value: Raw): Raw {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => !blank(item)));
 }
 
-function indexOf(list: Raw[], id: unknown, kind: "Conduit" | "Circuit"): number {
+function indexOf(list: Raw[], id: unknown, kind: "Conduit" | "Circuit" | "Ground"): number {
   const index = list.findIndex((item) => item.id === id);
   if (index < 0) throw new Refusal(kind.toUpperCase(), blank(id) ? `Choose a ${kind.toLowerCase()}.` : `${kind} ${String(id)} is not in this bank.`);
   return index;
