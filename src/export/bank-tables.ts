@@ -172,6 +172,8 @@ function resultTables(input: BankTablesInput): ExportTable[] {
         ...(mode === "C" ? [emergency(row.emergencyLimitC)] : [emergency(row.emergencyAmpacityA), emergency(row.emergencyTemperatureC)]),
         ...(reinforced ? [variant === "Basic" ? null : change(row)] : []),
         words(
+          circuit?.construction === "3/C" && mode !== "C" && "3/C rating may read high",
+          circuit?.construction === "3/C" && mode === "C" && "3/C temperature may read low",
           circuit && isSplit(circuit) && row.limitingConduitId && `hottest in ${row.limitingConduitId}`,
           row.loadEntered && row.ampacityA != null && mode !== "C" && "entered load",
           row.overLimitC != null && `over its ${row.overLimitC.toFixed(1)} °C limit`,

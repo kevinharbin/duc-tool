@@ -76,7 +76,7 @@
 </script>
 
 <svelte:document onpointerover={over} onfocusin={focus} onclick={tap} onkeydown={(event) => { if (event.key === "Escape") hide(); }} />
-<svelte:window onscroll={scroll} />
+<svelte:window onscrollcapture={scroll} />
 
 <div id="tooltip" role="tooltip" popover="manual" class:shown={text !== ""} bind:this={box} style:left="{place.left}px" style:top="{place.top}px">{text}</div>
 

@@ -7,7 +7,7 @@
 
 import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../../library/conduits.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
-import { cableFromRow } from "../../library/to-cable.ts";
+import { rowProblem } from "../../library/to-cable.ts";
 import { levelValue, pickRows, SPEC_LEVELS, type PickerLevel } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 
@@ -53,7 +53,7 @@ export function conduitTypeParts(typeId: string | null): { size: string; materia
 }
 
 /** Rows the engine can calculate. A row whose sheet leaves out a needed dimension is not offered. */
-export const usableCables: readonly CableRow[] = builtinCables.filter((row) => cableFromRow(row, { insulationRho: "1", shieldRdc20: "1" }).ok);
+export const usableCables: readonly CableRow[] = builtinCables.filter((row) => rowProblem(row) == null);
 
 type CableSelection = Partial<Record<PickerLevel, string>>;
 

@@ -217,6 +217,14 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       });
     }
   }
+  const multicore = bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id);
+  if (multicore.length > 0) {
+    warnings.push({
+      code: "THREE_CORE_UNCONFIRMED",
+      message: `${multicore.length === 1 ? `Circuit ${multicore[0]} uses a 3/C cable. Its rating` : `Circuits ${multicore.join(", ")} use 3/C cables. Their ratings`} may read high, which is the unsafe direction. The 3/C model has not passed its validation cases. Check ${multicore.length === 1 ? "it" : "them"} another way before use.`,
+      path: multicore[0]!,
+    });
+  }
   for (const conduit of bank.conduits) {
     const inside = [...new Set(bank.conductors.filter((c) => c.conduitId === conduit.id).map((c) => c.circuitId))];
     if (inside.length > 1 && bank.circuits.some((c) => c.construction === "3/C" && inside.includes(c.id))) {

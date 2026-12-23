@@ -254,6 +254,11 @@
     return String(view.columnFilters.find((item) => item.id === columnId)?.value ?? "");
   }
 
+  function ariaSort(columnId: string): "ascending" | "descending" | "none" {
+    const current = view.sorting.find((item) => item.id === columnId);
+    return !current ? "none" : current.desc ? "descending" : "ascending";
+  }
+
   function sortMark(columnId: string): string {
     const current = view.sorting.find((item) => item.id === columnId);
     if (!current) return "";
@@ -306,11 +311,11 @@
   onkeydown={onKey}
 >
   <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
+    <table role="presentation">
+      <thead role="rowgroup">
+        <tr role="row">
           {#each columns as column (column.id)}
-            <th data-tip={TABLE_HELP[kind][column.id]}>
+            <th role="columnheader" aria-sort={ariaSort(column.id)} data-tip={TABLE_HELP[kind][column.id]}>
               <button type="button" class="sort" onclick={() => setView({ ...view, sorting: cycleSort(view.sorting, column.id) })}>
                 <span class="tip">{column.header}</span>{sortMark(column.id)}
               </button>
@@ -323,9 +328,9 @@
           {/each}
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {#each shown as row (row.id)}
-          <tr class:selected={range.rowIds.includes(row.id) || linked.includes(row.id)} class:pending={pending[row.id] != null}>
+          <tr role="row" class:selected={range.rowIds.includes(row.id) || linked.includes(row.id)} class:pending={pending[row.id] != null}>
             {#each columns as column (column.id)}
               {@const active = selection.active?.rowId === row.id && selection.active?.columnId === column.id}
               {@const problem = errorAt(row.id, column.id)}

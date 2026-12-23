@@ -257,6 +257,8 @@ Ri = 0.012 · ρi · G
 
 One duct is modelled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
+The 3/C model has not passed its private validation cases and may read high. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
+
 No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**.
 
 The filler is the pocket region between three mutually touching round cores and the round jacket bore. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The cores touch when `ξ` equals `1 + 2/√3` (about 2.1547). Per total watt, the heat of all three cores together:

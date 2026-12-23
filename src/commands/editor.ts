@@ -280,8 +280,8 @@ function bankCreate(root: Raw, request: EditorRequest): Write[] {
 }
 
 /** A trimmed name that no other bank uses as its name or id. */
-function freeBankName(root: Raw, given: string | undefined, self: string | null): string {
-  const name = given?.trim() ?? "";
+function freeBankName(root: Raw, given: unknown, self: string | null): string {
+  const name = typeof given === "string" ? given.trim() : "";
   if (!name) throw new Refusal("BANK_NAME", "Enter a bank name.");
   const same = (value: string) => value.toLowerCase() === name.toLowerCase();
   if (rawBanks(root).some((bank) => bank.id !== self && (same(bank.name) || same(bank.id)))) {
