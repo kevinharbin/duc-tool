@@ -17,7 +17,7 @@ export interface FileHandle {
 export interface FileHost {
   showSaveFilePicker?: (options: object) => Promise<FileHandle>;
   showOpenFilePicker?: (options: object) => Promise<FileHandle[]>;
-  download(name: string, text: string): void;
+  download(name: string, data: string | Blob): void;
 }
 
 export interface RecentFile {
@@ -147,8 +147,8 @@ export function browserHost(): FileHost {
   return {
     showSaveFilePicker: page.showSaveFilePicker?.bind(window),
     showOpenFilePicker: page.showOpenFilePicker?.bind(window),
-    download(name, text) {
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    download(name, data) {
+      const url = URL.createObjectURL(typeof data === "string" ? new Blob([data], { type: "application/json" }) : data);
       const link = document.createElement("a");
       link.href = url;
       link.download = name;
@@ -199,4 +199,19 @@ export function indexedDbRecents(): RecentStore {
       }
     },
   };
+}
+
+/** Draws an SVG file as a PNG with its longer side at the given number of pixels. */
+export async function svgToPng(svg: string, widthIn: number, heightIn: number, longSide = 3000): Promise<Blob> {
+  const scale = longSide / Math.max(widthIn, heightIn);
+  const width = Math.round(widthIn * scale);
+  const height = Math.round(heightIn * scale);
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/width="[^"]*in" height="[^"]*in"/, `width="${width}" height="${height}"`))}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")!.drawImage(image, 0, 0, width, height);
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The browser could not make the PNG."))), "image/png"));
 }

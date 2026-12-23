@@ -7,11 +7,13 @@
     /** Returns the reason when the entry is refused, or null when it is accepted. */
     oncommit: (text: string) => string | null;
     hint?: string;
+    /** Grey text in an empty box. It is not a value. */
+    placeholder?: string;
     numeric?: boolean;
     disabled?: boolean;
     hideLabel?: boolean;
   }
-  let { label, value, oncommit, hint = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
+  let { label, value, oncommit, hint = "", placeholder = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
 
   let problem = $state("");
 
@@ -36,7 +38,7 @@
 
 <label class="field">
   <span class:sr={hideLabel}>{label}</span>
-  <input use:sync={value} inputmode={numeric ? "decimal" : "text"} {disabled} aria-invalid={problem ? "true" : "false"} onchange={commit} />
+  <input use:sync={value} inputmode={numeric ? "decimal" : "text"} {placeholder} {disabled} aria-invalid={problem ? "true" : "false"} onchange={commit} />
   {#if problem}<span class="problem" role="alert">{problem}</span>
   {:else if hint}<span class="hint">{hint}</span>{/if}
 </label>

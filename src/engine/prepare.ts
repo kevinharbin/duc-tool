@@ -33,7 +33,7 @@ import type {
 } from "./types.ts";
 
 /** 5e-7 m²/s, converted with 1550 in²/m². Standard value when site data is unavailable. */
-const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
+export const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
 
 export interface WorkConductor {
   src: NormalizedConductor;

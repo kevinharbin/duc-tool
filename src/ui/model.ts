@@ -12,6 +12,13 @@ import { IN_PER_M } from "../engine/units.ts";
 
 export const IEC_NOTICE = "IEC-style, unverified. No calculation is run for IEC-style.";
 
+export const SOLVE_MODES = [
+  { id: "A", label: "Uniform ampacity", about: "All solve-for circuits rise together until one reaches its temperature limit. Fixed loads stay as entered." },
+  { id: "B", label: "Individual ampacity", about: "Each solve-for circuit runs at its own temperature limit. This is the default." },
+  { id: "C", label: "Temperature check", about: "Every circuit stays at its entered load and its temperature is worked out. Each circuit needs a load." },
+  { id: "D", label: "Mixed", about: "Each circuit follows its own role: solve for ampacity, fixed current or fixed temperature." },
+] as const;
+
 export const STEPS = [
   { id: "project", label: "Project" },
   { id: "geometry", label: "Geometry" },

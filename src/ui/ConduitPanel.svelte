@@ -2,6 +2,7 @@
 <script lang="ts">
   import { COMMENT_LIMIT } from "../commands/limits.ts";
   import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../library/conduits.ts";
+  import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
@@ -11,6 +12,7 @@
     bankId: string;
     conduits: Raw[];
     layout: BankLayout;
+    checks: DuctCheck[];
     units: "us" | "si";
     locked: boolean;
     selectedId: string | null;
@@ -20,7 +22,7 @@
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
 
   let material = $state<ConduitMaterial | "other">("sch40-pvc");
   let size = $state("");
@@ -36,6 +38,7 @@
   let sizes = $derived(CONDUIT_TYPES.filter((type) => type.material === material));
   let unit = $derived(units === "us" ? "in" : "mm");
   let selected = $derived(conduits.find((item) => item.id === selectedId) ?? null);
+  let check = $derived(checks.find((item) => item.conduitId === selectedId) ?? null);
   let drawn = $derived(layout.conduits.find((item) => item.id === selectedId) ?? null);
 
   function fields(): Raw {
@@ -118,7 +121,10 @@
       hint={selected.metallic === false ? "Needed for PVC. The library gives no value." : "Blank uses the steel default"} />
   </div>
   {#if drawn}
-    <p>Fill {(drawn.fill * 100).toFixed(1)}% of the duct area, grounds included. This is not a code check.</p>
+    {#if check && check.cableCount > 0}
+      <p>Fill {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
+        Jam ratio {check.jamRatio == null ? "n/a (only for exactly three equal cables)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
+    {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}
   {/if}
   <CommentBox label="Conduit comment" value={shown(selected.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(selectedId, "comment")} />

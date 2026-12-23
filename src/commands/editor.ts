@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Bank editing commands. Core spec section 6: bank.create, bank.copy,
- * bank.rename, bank.delete, geometry.set,
+ * bank.rename, bank.delete, bank.update, soil.set, geometry.set,
  * geometry.fitCover, conduit.add/update/delete, circuit.add/update/move/remove
  * and load.set. Each one is turned into document writes, so the change list,
  * dry run, batches and Undo work as they do for document.set.
@@ -24,6 +24,7 @@ import {
   unitsOf,
   type Raw,
 } from "../schema/layout.ts";
+import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
 export interface EditorRequest {
@@ -33,6 +34,10 @@ export interface EditorRequest {
   id?: string;
   /** bank.create, bank.copy, bank.rename */
   name?: string;
+  /** bank.update */
+  bank?: { method?: unknown; solveMode?: unknown };
+  /** soil.set. A null value clears the entry. */
+  soil?: Raw;
   /** geometry.set, bank.create */
   envelope?: { width?: unknown; height?: unknown; topDepth?: unknown };
   /** conduit.add, conduit.update: fields as in the project file, plus typeId for a built-in type. */
@@ -81,6 +86,8 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "bank.copy": bankCopy,
   "bank.rename": bankRename,
   "bank.delete": bankDelete,
+  "bank.update": bankUpdate,
+  "soil.set": soilSet,
   "geometry.set": geometrySet,
   "geometry.fitCover": fitCover,
   "conduit.add": conduitAdd,
@@ -195,6 +202,59 @@ function bankRename(ctx: Context, request: EditorRequest): Write[] {
 function bankDelete(ctx: Context): Write[] {
   if (!Array.isArray(ctx.root.banks)) throw new Refusal("BANK", "This file holds a single 'bank' object, so the bank cannot be deleted.");
   return [{ path: "banks", value: ctx.root.banks.filter((bank) => bank !== ctx.bank) }];
+}
+
+function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
+  const given = request.bank ?? {};
+  onlyKeys(given, ["method", "solveMode"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode)) throw new Refusal("BANK", "Give the method or the solve mode.");
+  oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
+  oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
+  return Object.entries(given).filter(([, value]) => !blank(value)).map(([key, value]) => ({ path: `${ctx.path}.${key}`, value }));
+}
+
+/** Soil values under both names a project file can use. */
+const SOIL_VALUES = [
+  { key: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", name: "earth thermal resistivity" },
+  { key: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", name: "concrete thermal resistivity" },
+  { key: "ambientEarthC", alias: "ambientC", source: "ambientSource", name: "ambient earth temperature" },
+] as const;
+
+function soilSet(ctx: Context, request: EditorRequest): Write[] {
+  const given = request.soil ?? {};
+  onlyKeys(given, [...SOIL_VALUES.flatMap((item) => [item.key, item.source]), "diffusivity"], "soil.set");
+  if (Object.keys(given).length === 0) throw new Refusal("SOIL", "Give a soil value to set.");
+  const writes: Write[] = [];
+  const put = (key: string, value: unknown) => writes.push({ path: `${ctx.path}.${key}`, value });
+  for (const item of SOIL_VALUES) {
+    const value = given[item.key];
+    if (value !== undefined) {
+      let next: unknown;
+      if (!blank(value) && item.key === "ambientEarthC") {
+        next = readTemperature(value);
+        if (next == null) throw new Refusal("NUMBER", "Enter the ambient earth temperature in °C.");
+      } else if (!blank(value)) next = rho(value, item.name, ctx.units);
+      put(item.key, next);
+      if (ctx.bank[item.alias] !== undefined) put(item.alias, undefined);
+      // The [N4] source belongs to the offered default, not to a value typed over it.
+      if (given[item.source] === undefined && ctx.bank[item.source] === N4_SOURCE) put(item.source, undefined);
+    }
+    if (given[item.source] !== undefined) put(item.source, blank(given[item.source]) ? undefined : String(given[item.source]).trim());
+  }
+  if (given.diffusivity !== undefined) put("diffusivity", diffusivityOf(ctx, given.diffusivity));
+  return writes;
+}
+
+function diffusivityOf(ctx: Context, given: unknown): Raw {
+  if (!isRaw(given)) throw new Refusal("DIFFUSIVITY", "Give the diffusivity mode: constant or from-rho.");
+  onlyKeys(given, ["mode", "alpha"], "diffusivity");
+  const mode = given.mode ?? "constant";
+  oneOf(mode, ["constant", "from-rho"], "diffusivity mode");
+  if (blank(given.alpha)) return { mode };
+  if (mode === "from-rho") throw new Refusal("DIFFUSIVITY", "Diffusivity from ρ takes no entered value.");
+  const alpha = readDiffusivity(given.alpha, ctx.units);
+  if (alpha == null) throw new Refusal("DIFFUSIVITY", "Enter the diffusivity as a number above zero, or with a unit such as '2.79 in2/h' or '0.5 mm2/s'.");
+  return { mode, alphaIn2PerHour: Number(alpha.toPrecision(9)) };
 }
 
 function envelopeOf(units: "us" | "si", envelope: NonNullable<EditorRequest["envelope"]>): Raw {
@@ -495,6 +555,11 @@ function checkComment(fields: Raw): void {
   fields.comment = fields.comment.trim();
   const problem = commentProblem("conduits[0].comment", fields.comment);
   if (problem) throw new Refusal("COMMENT_LENGTH", problem);
+}
+
+function onlyKeys(given: Raw, allowed: string[], command: string): void {
+  const extra = Object.keys(given).filter((key) => !allowed.includes(key));
+  if (extra.length > 0) throw new Refusal("FIELD", `${command} does not take ${extra.join(", ")}.`);
 }
 
 function oneOf(value: unknown, allowed: string[], name: string): void {

@@ -31,6 +31,11 @@ export const NEC: Record<string, NecRef> = {
     article: "Chapter 9, Table 1",
     item: "Conduit fill limits by conductor count",
   },
+  N12: {
+    id: "N12",
+    article: "Chapter 9, Table 1, informational note",
+    item: "Jam ratio band for three conductors",
+  },
   N17: {
     id: "N17",
     article: "Table 310.4(1); Article 315",
@@ -52,3 +57,12 @@ export const NEC: Record<string, NecRef> = {
     item: "Circuit conductors grouped in a metal raceway",
   },
 };
+
+/** Fill limit in percent by number of cables in the conduit [N11]. Null when it is empty. */
+export function fillLimitPercent(cableCount: number): number | null {
+  if (cableCount < 1) return null;
+  return cableCount === 1 ? 53 : cableCount === 2 ? 31 : 40;
+}
+
+/** Jam ratio band for three equal cables, ends included [N12]. */
+export const JAM_BAND = { low: 2.8, high: 3.2 } as const;

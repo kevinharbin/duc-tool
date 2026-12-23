@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/** Soil entry rules. Core spec section 3, soil thermal resistivity input. */
+
+import type { Issue } from "../engine/types.ts";
+
+/** Offered for a blank entry [N4]. Never used until the user accepts it. */
+export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, ambientEarthC: 20 } as const;
+export const N4_SOURCE = "Annex B, B.2 basis [N4]";
+export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", "Assumed"];
+
+const RANGE_CCM_PER_W = { low: 30, high: 300 };
+
+/** A hint for a resistivity outside 30 to 300 °C·cm/W, or null. */
+export function rhoRangeHint(kmPerW: number | null, name: string): string | null {
+  if (kmPerW == null) return null;
+  const value = kmPerW * 100;
+  if (value >= RANGE_CCM_PER_W.low - 1e-9 && value <= RANGE_CCM_PER_W.high + 1e-9) return null;
+  return `${name} thermal resistivity is ${Number(value.toPrecision(4))} °C·cm/W, outside the usual ${RANGE_CCM_PER_W.low} to ${RANGE_CCM_PER_W.high}. Check the value and its unit.`;
+}
+
+export function soilWarnings(bank: { earthRhoKmPerW: number; concreteRhoKmPerW: number; installation: string }): Issue[] {
+  const hints = [
+    rhoRangeHint(bank.earthRhoKmPerW, "Earth"),
+    bank.installation === "duct-bank" ? rhoRangeHint(bank.concreteRhoKmPerW, "Concrete") : null,
+  ];
+  return hints.flatMap((message) => (message ? [{ code: "SOIL_RANGE", message }] : []));
+}
+
+const MM2_PER_S_PER_IN2_PER_H = 645.16 / 3600;
+
+/** Soil diffusivity in in²/h. A bare number is in²/h in US units and mm²/s in SI units. Null when it cannot be read. */
+export function readDiffusivity(value: unknown, units: "us" | "si"): number | null {
+  const match = /^\s*(\d*\.?\d+(?:e[-+]?\d+)?)\s*(.*?)\s*$/i.exec(String(value ?? ""));
+  if (!match) return null;
+  const n = Number(match[1]);
+  const unit = match[2]!.toLowerCase().replace(/²|\^2/g, "2").replace(/\s/g, "") || (units === "us" ? "in2/h" : "mm2/s");
+  const factor = { "in2/h": 1, "in2/hr": 1, "mm2/s": 1 / MM2_PER_S_PER_IN2_PER_H, "m2/s": 1e6 / MM2_PER_S_PER_IN2_PER_H }[unit];
+  return factor === undefined || !(n > 0) || !Number.isFinite(n) ? null : n * factor;
+}
+
+export function diffusivityMm2PerS(in2PerHour: number): number {
+  return in2PerHour * MM2_PER_S_PER_IN2_PER_H;
+}
