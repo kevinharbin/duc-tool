@@ -14,7 +14,8 @@
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
   import { isSplit, movedCable, placesText, splitIssues } from "./schema/split.ts";
-  import { spacerIssues, spacerSetup } from "./library/array-layout.ts";
+  import { FIRST_BANK, firstBankEnvelope, spacerIssues, spacerSetup } from "./library/array-layout.ts";
+  import { M_PER_IN } from "./engine/units.ts";
   import ArrayPanel from "./ui/ArrayPanel.svelte";
   import BankDrawing from "./ui/BankDrawing.svelte";
   import { pickerCables } from "./library/vendor-csv.ts";
@@ -108,6 +109,13 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let newBank = $state({ name: "", width: "", height: "", topDepth: "" });
   let bankProblem = $state("");
+  /** The first bank of a project needs only a name. With any size typed in, all three are needed. */
+  let startSize = $derived.by(() => {
+    if (banks.length > 0 || [newBank.width, newBank.height, newBank.topDepth].some((text) => text.trim())) return null;
+    const { widthIn, heightIn, topDepthIn } = firstBankEnvelope();
+    const size = (inches: number) => written(inches * M_PER_IN, units);
+    return { width: size(widthIn), height: size(heightIn), topDepth: size(topDepthIn) };
+  });
   /** Place of the selected bank in the list, kept while its id changes. */
   let selectedAt = 0;
   /** The open bank action: a name to type, or a delete to confirm. */
@@ -461,8 +469,8 @@
 
   function createBank(event: Event) {
     event.preventDefault();
-    const { name, ...envelope } = newBank;
-    bankProblem = edit({ command: "bank.create", name, envelope }) ?? "";
+    const { name, ...typed } = newBank;
+    bankProblem = edit({ command: "bank.create", name, envelope: startSize ?? typed }) ?? "";
     if (bankProblem) return;
     selectBank(name.trim());
     newBank = { name: "", width: "", height: "", topDepth: "" };
@@ -1256,9 +1264,10 @@
           <form class="new-bank" onsubmit={createBank}>
             <h3>Add a bank</h3>
             <label data-tip="bankName"><span class="tip">Name</span> <input bind:value={newBank.name} /></label>
-            <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" /></label>
-            <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" /></label>
-            <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" /></label>
+            <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" placeholder={startSize?.width} /></label>
+            <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" placeholder={startSize?.height} /></label>
+            <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" placeholder={startSize?.topDepth} /></label>
+            {#if startSize}<p class="note">Leave the sizes blank to start with room for {FIRST_BANK.rows} × {FIRST_BANK.columns} conduits of {FIRST_BANK.tradeSize} in, {FIRST_BANK.separationIn} in apart. You can change them in the Geometry step.</p>{/if}
             <button type="submit">Add bank</button>
             {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
           </form>

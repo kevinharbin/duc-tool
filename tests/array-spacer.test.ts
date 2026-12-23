@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { M_PER_IN } from "../src/engine/units.ts";
-import { seatOf } from "../src/library/array-layout.ts";
+import { FIRST_BANK, firstBankEnvelope, seatOf } from "../src/library/array-layout.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { SPACERS } from "../src/library/spacers.ts";
 import { bankLayout, type Raw } from "../src/schema/layout.ts";
@@ -179,4 +179,13 @@ describe("custom spacing and changes to the array", () => {
     expect(send(session, { command: "conduit.update", id: "D1", conduit: { x: 9 } }).changes).toHaveLength(1);
     expect(session.document!.warnings).toEqual([]);
   });
+});
+
+it("sizes the first bank as the Array form would for the same conduits", () => {
+  const { rows, columns, tradeSize, separationIn } = FIRST_BANK;
+  const size = firstBankEnvelope();
+  expect(size).toEqual({ widthIn: 27.875, heightIn: 29.9425, topDepthIn: 36 });
+  const made = bankOf(start({ rows, columns, typeId: `sch40-pvc-${tradeSize}`, spacer: { ...CARLON, separation: separationIn }, fitEnvelope: true }));
+  expect(made.conduits).toHaveLength(9);
+  expect(made.envelope).toEqual({ width: `${size.widthIn} in`, height: `${size.heightIn} in`, topDepth: `${size.topDepthIn} in` });
 });
