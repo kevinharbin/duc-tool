@@ -33,6 +33,12 @@ export interface CableRow {
   cond_size?: string | null;
   cond_strands?: number | string | null;
   cond_od_in?: number | null;
+  ins_od_in?: number | null;
+  ins_material?: string | null;
+  jacket_thk_mil?: number | null;
+  shield_tape_thk_mil?: number | null;
+  cn_wire_awg?: string | number | null;
+  temp_emerg_C?: number | null;
   overall_od_in?: number | null;
   ground_size?: string | null;
   jacket_material?: string | null;

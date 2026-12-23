@@ -206,6 +206,16 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       });
     }
   }
+  for (const conduit of bank.conduits) {
+    const inside = [...new Set(bank.conductors.filter((c) => c.conduitId === conduit.id).map((c) => c.circuitId))];
+    if (inside.length > 1 && bank.circuits.some((c) => c.construction === "3/C" && inside.includes(c.id))) {
+      warnings.push({
+        code: "SHARED_DUCT_3C",
+        message: `Conduit ${conduit.id} holds a 3/C cable and another circuit (${inside.join(", ")}). The duct model takes one 3/C cable per duct, so all the heat in this duct is passed through one filler and jacket. Not verified.`,
+        path: conduit.id,
+      });
+    }
+  }
   const rhoEarthCcm = bank.earthRhoKmPerW / 0.01;
   const rhoConcCcm = bank.concreteRhoKmPerW / 0.01;
   if (rhoEarthCcm < 30 || rhoEarthCcm > 300) {

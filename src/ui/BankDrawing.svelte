@@ -1,0 +1,228 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  /**
+   * The bank to scale: concrete, conduits, cables where they rest, cover and
+   * centre-line dimensions. A conduit is moved by dragging it, or placed by a
+   * click. Each drop is one change.
+   */
+  import { concreteCover } from "../engine/geometry.ts";
+  import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
+  import type { BankLayout } from "../schema/layout.ts";
+  import { defaultSnap, snapConduit } from "./snap.ts";
+
+  interface Props {
+    layout: BankLayout;
+    units: "us" | "si";
+    selected: string[];
+    blocked: string[];
+    /** Outside diameter of the conduit being placed, or null when none is. */
+    placingM: number | null;
+    locked: boolean;
+    onselect: (id: string) => void;
+    onmove: (id: string, xM: number, yM: number) => void;
+    onplace: (xM: number, yM: number) => void;
+  }
+  let { layout, units, selected, blocked, placingM, locked, onselect, onmove, onplace }: Props = $props();
+
+  const COLOURS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
+
+  let svg = $state<SVGSVGElement | null>(null);
+  let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
+  let ghost = $state<{ x: number; y: number } | null>(null);
+
+  let width = $derived((layout.envelope?.widthM ?? 0.6) * IN_PER_M);
+  let height = $derived((layout.envelope?.heightM ?? 0.6) * IN_PER_M);
+  let span = $derived(Math.max(width, height));
+  let text = $derived(span * 0.03);
+  let pad = $derived(span * 0.17);
+  let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
+  let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
+  let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
+  let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
+  let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
+
+  function lines(values: number[]): number[] {
+    const out: number[] = [];
+    for (const value of [...values].sort((a, b) => a - b)) {
+      if (out.length === 0 || value - out[out.length - 1]! > 0.0005 * M_PER_IN) out.push(value);
+    }
+    return out.map((value) => value * IN_PER_M);
+  }
+
+  function show(inches: number): string {
+    return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
+  }
+
+  function colour(circuitId: string | null): string {
+    return circuitId ? COLOURS[circuits.indexOf(circuitId) % COLOURS.length]! : "#6a635a";
+  }
+
+  function at(event: PointerEvent): { x: number; y: number } | null {
+    const matrix = svg?.getScreenCTM();
+    if (!matrix) return null;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    return { x: point.x * M_PER_IN, y: point.y * M_PER_IN };
+  }
+
+  function press(event: PointerEvent, id: string) {
+    if (placingM != null || event.button !== 0) return;
+    onselect(id);
+    const point = at(event);
+    const conduit = layout.conduits.find((item) => item.id === id);
+    if (locked || !point || !conduit) return;
+    svg?.setPointerCapture(event.pointerId);
+    drag = { id, dx: conduit.xM - point.x, dy: conduit.yM - point.y, startX: event.clientX, startY: event.clientY, x: conduit.xM, y: conduit.yM, moved: false };
+  }
+
+  function move(event: PointerEvent) {
+    const point = at(event);
+    if (!point) return;
+    if (placingM != null) {
+      const spot = snapConduit({ xM: point.x, yM: point.y }, placingM, layout.conduits, defaultSnap(units));
+      ghost = { x: spot.xM, y: spot.yM };
+      return;
+    }
+    if (!drag) return;
+    // A click that shakes by a pixel or two is not a move.
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+    const conduit = layout.conduits.find((item) => item.id === drag!.id)!;
+    const others = layout.conduits.filter((item) => item.id !== conduit.id);
+    const spot = snapConduit({ xM: point.x + drag.dx, yM: point.y + drag.dy }, conduit.outerDiameterM, others, defaultSnap(units));
+    drag = { ...drag, x: spot.xM, y: spot.yM, moved: true };
+  }
+
+  function release() {
+    const done = drag;
+    drag = null;
+    if (!done?.moved) return;
+    const conduit = layout.conduits.find((item) => item.id === done.id);
+    if (conduit && (conduit.xM !== done.x || conduit.yM !== done.y)) onmove(done.id, done.x, done.y);
+  }
+
+  function place(event: PointerEvent) {
+    if (placingM == null || event.button !== 0) return;
+    move(event);
+    if (ghost) onplace(ghost.x, ghost.y);
+    ghost = null;
+  }
+
+  function key(event: KeyboardEvent, id: string) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onselect(id);
+  }
+
+  function escape(event: KeyboardEvent) {
+    if (event.key === "Escape") drag = null;
+  }
+</script>
+
+<svelte:window onkeydown={escape} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<svg
+  bind:this={svg}
+  viewBox={`${-pad} ${-pad * 0.55} ${width + pad * 2} ${height + pad * 1.6}`}
+  class:placing={placingM != null}
+  aria-label={`Cross-section of ${layout.name}`}
+  onpointermove={move}
+  onpointerup={release}
+  onpointercancel={() => (drag = null)}
+  onpointerdown={place}
+  onpointerleave={() => (ghost = null)}
+>
+  {#if layout.envelope}
+    <rect x="0" y="0" {width} {height} class="concrete" />
+    <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
+      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
+    </text>
+  {/if}
+
+  {#each columns as x, i (x)}
+    <line x1={x} x2={x} y1={height * 0.98} y2={height + pad * 0.62} class="extension" />
+    {#if i > 0}
+      <line x1={columns[i - 1]} x2={x} y1={height + pad * 0.5} y2={height + pad * 0.5} class="dimension" />
+      <text x={(columns[i - 1]! + x) / 2} y={height + pad * 0.5 - text * 0.35} font-size={text} text-anchor="middle">{show(x - columns[i - 1]!)}</text>
+    {/if}
+  {/each}
+  {#each rows as y, i (y)}
+    <line x1={width * 0.98} x2={width + pad * 0.62} y1={y} y2={y} class="extension" />
+    {#if i > 0}
+      <line x1={width + pad * 0.5} x2={width + pad * 0.5} y1={rows[i - 1]} y2={y} class="dimension" />
+      <text x={width + pad * 0.5 + text * 0.3} y={(rows[i - 1]! + y) / 2 + text * 0.35} font-size={text}>{show(y - rows[i - 1]!)}</text>
+    {/if}
+  {/each}
+
+  {#each conduits as conduit (conduit.id)}
+    {@const cx = conduit.xM * IN_PER_M}
+    {@const cy = conduit.yM * IN_PER_M}
+    {@const r = (conduit.outerDiameterM / 2) * IN_PER_M}
+    <g
+      role="button"
+      tabindex="0"
+      data-conduit={conduit.id}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}`}
+      aria-pressed={selected.includes(conduit.id)}
+      class="conduit"
+      class:selected={selected.includes(conduit.id)}
+      class:blocked={blocked.includes(conduit.id)}
+      onpointerdown={(event) => press(event, conduit.id)}
+      onkeydown={(event) => key(event, conduit.id)}
+    >
+      <circle {cx} {cy} {r} class="wall" />
+      <circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" />
+      {#each conduit.cables as cable (cable.id)}
+        {#if cable.centre}
+          {@const x = cx + cable.centre.xM * IN_PER_M}
+          {@const y = cy + cable.centre.yM * IN_PER_M}
+          {@const cr = (cable.diameterM / 2) * IN_PER_M}
+          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} fill={cable.kind === "ground" ? "#4d8b57" : cable.kind === "neutral" ? "#d8d2c6" : colour(cable.circuitId)} class="cable" />
+          {#if cable.kind !== "multiconductor"}
+            <text {x} y={y + cr * 0.35} font-size={cr} text-anchor="middle" class:light={cable.kind !== "neutral"}>{cable.label}</text>
+          {/if}
+        {/if}
+      {/each}
+      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}</text>
+    </g>
+  {/each}
+
+  {#each covers as cover (cover.face)}
+    {@const conduit = conduits.find((item) => item.id === cover.conduitId)!}
+    {@const cx = conduit.xM * IN_PER_M}
+    {@const cy = conduit.yM * IN_PER_M}
+    {@const r = (conduit.outerDiameterM / 2) * IN_PER_M}
+    {@const gap = cover.coverM * IN_PER_M}
+    {#if cover.face === "left" || cover.face === "right"}
+      {@const from = cover.face === "left" ? 0 : cx + r}
+      <line x1={from} x2={from + gap} y1={cy} y2={cy} class="dimension" />
+      <text data-cover={cover.face} x={cover.face === "left" ? -text * 0.4 : width + text * 0.4} y={cy - text * 0.4} font-size={text} text-anchor={cover.face === "left" ? "end" : "start"}>{show(gap)}</text>
+    {:else}
+      {@const from = cover.face === "top" ? 0 : cy + r}
+      <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
+      <text data-cover={cover.face} x={cx + r * 0.6 + text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text}>{show(gap)}</text>
+    {/if}
+  {/each}
+
+  {#if ghost && placingM != null}
+    <circle cx={ghost.x * IN_PER_M} cy={ghost.y * IN_PER_M} r={(placingM / 2) * IN_PER_M} class="ghost" />
+    <text x={ghost.x * IN_PER_M} y={ghost.y * IN_PER_M} font-size={text} text-anchor="middle">{show(ghost.x * IN_PER_M)}, {show(ghost.y * IN_PER_M)}</text>
+  {/if}
+</svg>
+
+<style>
+  svg { display: block; width: 100%; max-height: 34rem; background: #faf8f3; border: 1px solid #c9c0b2; border-radius: 0.4rem; user-select: none; }
+  .placing { cursor: crosshair; }
+  text { fill: #1c1915; pointer-events: none; font-variant-numeric: tabular-nums; }
+  text.light { fill: #fff; }
+  .concrete { fill: #e7e1d6; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .conduit { cursor: grab; outline: none; touch-action: none; }
+  .wall { fill: #c9c0b2; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .bore { fill: #fff; stroke: #8a8175; vector-effect: non-scaling-stroke; }
+  .cable { stroke: #1c1915; stroke-width: 0.75; vector-effect: non-scaling-stroke; }
+  .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
+  .blocked .wall { fill: #e9b3ab; stroke: #a11d1d; stroke-width: 3; }
+  .dimension { stroke: #1c1915; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+  .ghost { fill: #1f5a7a33; stroke: #1f5a7a; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .tag { font-weight: 650; paint-order: stroke; stroke: #e7e1d6; stroke-width: 4; vector-effect: non-scaling-stroke; }
+</style>

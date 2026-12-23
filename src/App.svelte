@@ -1,17 +1,25 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createSession, executeCommand, type CommandResponse } from "./commands/dispatch.ts";
+  import { createSession, executeCommand, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
   import type { Issue, NormalizedBank } from "./engine/types.ts";
   import type { ProvenanceEntry } from "./schema/document.ts";
-  import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
-  import CablePicker from "./ui/CablePicker.svelte";
-  import { blankProject, historyButtons, shortcutAction } from "./ui/history-controls.ts";
+  import { readRho, readTemperature, stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
+  import { written } from "./commands/editor.ts";
+  import { geometryIssues } from "./engine/geometry.ts";
+  import { findConduitType } from "./library/conduits.ts";
+  import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
+  import BankDrawing from "./ui/BankDrawing.svelte";
+  import CircuitPanel from "./ui/CircuitPanel.svelte";
+  import ConduitPanel from "./ui/ConduitPanel.svelte";
+  import Field from "./ui/Field.svelte";
+  import FileMenu from "./ui/FileMenu.svelte";
+  import GeometryPanel from "./ui/GeometryPanel.svelte";
+  import { shown } from "./ui/edit-types.ts";
+  import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
+  import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
-    conduitBoxes,
-    formatLength,
     formatResultNumber,
-    formatRho,
     highlightedIds,
     IEC_NOTICE,
     shellView,
@@ -24,14 +32,6 @@
   const license = "GPL-3.0-only";
   const session = createSession();
 
-  interface BankSummary {
-    id: string;
-    name: string;
-    method: string;
-    solveMode: string;
-    conduitCount: number;
-    circuitCount: number;
-  }
 
   let fileName = $state("");
   let loadError = $state("");
@@ -47,6 +47,37 @@
   let running = $state(false);
   let undoSteps = $state(0);
   let redoSteps = $state(0);
+  /** The project document as it stands. Each edit replaces the object. */
+  let raw = $state.raw<unknown>(null);
+  let readOnly = $state(false);
+  let savedText = $state<string | null>(null);
+  /** What Revert goes back to: the text last opened or saved. */
+  let source = $state.raw<{ name: string; text: string } | null>(null);
+  let handle = $state.raw<FileHandle | null>(null);
+  let recent = $state.raw<RecentFile[]>([]);
+  let status = $state("");
+  /** Fields that cannot be read or are missing, each named by its path. */
+  let fileErrors = $state.raw<Issue[]>([]);
+  let placing = $state.raw<Raw | null>(null);
+  let fileInput = $state<HTMLInputElement | null>(null);
+  let newBank = $state({ name: "", width: "", height: "", topDepth: "" });
+  let bankProblem = $state("");
+  const host = browserHost();
+  const recents = indexedDbRecents();
+
+  let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
+  let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
+  let layout = $derived(found ? bankLayout(raw, found.id) : null);
+  let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
+  let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
+  let locked = $derived(readOnly || running);
+  let selectedConduitId = $derived(picked?.kind === "conduit" ? picked.id : null);
+  let placingM = $derived.by(() => {
+    if (!placing) return null;
+    const type = findConduitType(shown(placing.typeId));
+    if (type) return type.odIn * 0.0254;
+    return conduitSize(placing, units)?.outerDiameterM ?? null;
+  });
   let controls = $derived(historyButtons({ running, undoSteps, redoSteps }));
 
   let bankIndex = $derived(Math.max(0, banks.findIndex((item) => item.id === selectedBankId)));
@@ -59,7 +90,15 @@
       bankIndex,
     }),
   );
-  let highlight = $derived(bank ? highlightedIds(bank, picked) : { conduits: [], circuits: [] });
+  let highlight = $derived.by(() => {
+    if (bank) return highlightedIds(bank, picked);
+    // A bank that cannot be solved yet still shows what is selected.
+    if (!picked || !layout) return { conduits: [], circuits: [] };
+    const { kind, id } = picked;
+    return kind === "conduit"
+      ? { conduits: [id], circuits: layout.conduits.find((item) => item.id === id)?.circuitIds ?? [] }
+      : { conduits: layout.conduits.filter((item) => item.circuitIds.includes(id)).map((item) => item.id), circuits: [id] };
+  });
   let units = $derived(project?.units === "si" ? "si" : "us");
 
   function onFile(event: Event) {
@@ -68,39 +107,143 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      openText(file.name, typeof reader.result === "string" ? reader.result : "");
+      if (openText(file.name, typeof reader.result === "string" ? reader.result : "", null)) void remember(file.name, null);
       input.value = "";
     };
+    reader.onerror = () => (loadError = `${file.name} could not be read.`);
     reader.readAsText(file);
   }
 
-  function openText(name: string, text: string) {
+  /** Loads the text of a project file. False when it is not JSON, and then the open project stays. */
+  function openText(name: string, text: string, from: FileHandle | null): boolean {
     let body: unknown;
     try {
       body = JSON.parse(stripJsonComments(text)) as unknown;
     } catch (err) {
-      loadError = err instanceof Error ? err.message : String(err);
-      return;
+      loadError = `${name} was not opened. ${err instanceof Error ? err.message : String(err)}`;
+      return false;
     }
     const opened = executeCommand(session, { command: "project.open", project: body });
     fileName = name;
-    project = opened.project ?? null;
-    provenance = opened.provenance ?? [];
+    handle = from;
+    source = { name, text };
+    readOnly = opened.readOnly ?? false;
+    loadError = "";
+    status = "";
+    placing = null;
+    applyDocumentView();
+    // A file brought up to a newer schema differs from the one on disk, so it counts as unsaved.
+    savedText = opened.warnings.some((issue) => issue.code === "SCHEMA_MIGRATED") ? null : JSON.stringify(raw);
     issues = [...opened.errors, ...opened.warnings];
-    loadError = opened.ok ? "" : opened.errors.map((issue) => issue.message).join(" ");
-    const listed = executeCommand(session, { command: "bank.list" });
-    banks = listed.banks ?? [];
     step = "results";
-    const first = banks[0];
-    if (opened.ok && first) selectBank(first.id);
-    else {
-      selectedBankId = "";
-      bank = null;
-      run = null;
-      picked = null;
-    }
-    syncHistory();
+    selectedBankId = "";
+    bank = null;
+    run = null;
+    picked = null;
+    if (banks[0]) selectBank(banks[0].id);
+    return true;
   }
+
+  async function remember(name: string, from: FileHandle | null) {
+    await recents.put({ name, at: new Date().toISOString(), ...(from ? { handle: from } : {}) });
+    recent = await recents.list();
+  }
+
+  /** True when it is fine to leave the open project. */
+  function mayLeave(): boolean {
+    return !unsaved || window.confirm("This project has unsaved changes. Continue and lose them?");
+  }
+
+  async function openAny() {
+    if (!mayLeave()) return;
+    if (!canPickToOpen(host)) {
+      fileInput?.click();
+      return;
+    }
+    const got = await openFile(host);
+    if ("cancelled" in got) return;
+    if ("message" in got) loadError = got.message;
+    else if (openText(got.name, got.text, got.handle)) await remember(got.name, got.handle);
+  }
+
+  async function openFromRecent(entry: RecentFile) {
+    if (!mayLeave()) return;
+    const got = await openRecent(entry);
+    if ("message" in got) loadError = got.message;
+    else if (openText(got.name, got.text, got.handle)) await remember(got.name, got.handle);
+  }
+
+  async function save(asNew: boolean) {
+    if (!project) return;
+    // A file from a newer version is only ever copied, never written over.
+    if (readOnly && !asNew) return;
+    // Ctrl+S inside an entry box: take the entry first.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const saved = executeCommand(session, { command: "project.save" });
+    if (!saved.ok || saved.saved == null) return;
+    const text = `${JSON.stringify(saved.saved, null, 2)}\n`;
+    const at = JSON.stringify(raw);
+    const suggested = fileName || (project.name && project.name !== "Untitled" ? project.name : DEFAULT_FILE_NAME);
+    const outcome: SaveOutcome = asNew ? await saveFileAs(host, suggested, text) : await saveFile(host, handle, suggested, text);
+    if (outcome.status === "cancelled") return;
+    if (outcome.status === "failed") {
+      status = outcome.message;
+      return;
+    }
+    fileName = outcome.name;
+    if (outcome.status === "saved") handle = outcome.handle;
+    savedText = at;
+    source = { name: outcome.name, text };
+    status = outcome.status === "saved" ? `Saved ${outcome.name}.` : `Downloaded ${outcome.name}. This browser cannot write over the open file.`;
+    await remember(outcome.name, outcome.status === "saved" ? outcome.handle : null);
+  }
+
+  function revert() {
+    if (!source || !window.confirm(`Go back to ${source.name} as last opened or saved? The changes since then are lost.`)) return;
+    openText(source.name, source.text, handle);
+  }
+
+  function warnOnClose(event: BeforeUnloadEvent) {
+    if (unsaved) event.preventDefault();
+  }
+
+  /** Every change to the bank goes through here, so it is one command and one undo step. */
+  function edit(request: CommandRequest): string | null {
+    const done = executeCommand(session, { author: "User (UI)", ...request });
+    if (!done.ok && done.errors.length > 0 && !done.changes?.length) return done.errors.map((issue) => issue.message).join(" ");
+    applyDocumentView();
+    refreshBank();
+    return null;
+  }
+
+  /** Results belong to the inputs they were run with, so a change clears them. */
+  function refreshBank() {
+    if (!banks.some((item) => item.id === selectedBankId)) selectedBankId = banks[0]?.id ?? "";
+    bank = selectedBankId ? executeCommand(session, { command: "bank.get", bankId: selectedBankId }).bank ?? null : null;
+    run = null;
+    if (picked?.kind === "conduit" && !layout?.conduits.some((item) => item.id === picked!.id)) picked = null;
+  }
+
+  function createBank(event: Event) {
+    event.preventDefault();
+    const { name, ...envelope } = newBank;
+    bankProblem = edit({ command: "bank.create", name, envelope }) ?? "";
+    if (bankProblem) return;
+    selectedBankId = name.trim();
+    refreshBank();
+    newBank = { name: "", width: "", height: "", topDepth: "" };
+    picked = null;
+    step = "conduits";
+  }
+
+  const setSoil = (key: string, kind: "rho" | "temperature") => (text: string) => {
+    if (!found) return null;
+    if (text !== "" && (kind === "rho" ? !((readRho(text, units) ?? 0) > 0) : readTemperature(text) == null)) {
+      return kind === "rho" ? "Enter a number above zero, or a value with a unit." : "Enter a temperature in °C.";
+    }
+    const unit = kind === "rho" && Number.isFinite(Number(text)) ? (units === "us" ? " Ccm/W" : " K·m/W") : "";
+    return edit({ command: "document.set", path: `${found.path}.${key}`, value: text === "" ? undefined : `${text}${unit}` });
+  };
 
   function syncHistory() {
     undoSteps = session.undo.length;
@@ -112,6 +255,8 @@
     banks = listed.banks ?? [];
     project = listed.project ?? session.parsed?.project ?? null;
     provenance = session.document?.provenance ?? [];
+    raw = session.document?.raw ?? null;
+    fileErrors = session.parsed?.errors ?? [];
     syncHistory();
   }
 
@@ -139,46 +284,34 @@
     if (controls.undoDisabled) return;
     executeCommand(session, { command: "undo" });
     applyDocumentView();
-    picked = null;
-    const still = banks.some((item) => item.id === selectedBankId);
-    if (!still) {
-      selectedBankId = banks[0]?.id ?? "";
-      bank = null;
-      run = null;
-    }
-    if (selectedBankId) {
-      const got = executeCommand(session, { command: "bank.get", bankId: selectedBankId });
-      bank = got.bank ?? null;
-    }
-    run = null;
+    refreshBank();
   }
 
   function redoEdit() {
     if (controls.redoDisabled) return;
     executeCommand(session, { command: "redo" });
     applyDocumentView();
-    picked = null;
-    if (selectedBankId) {
-      const got = executeCommand(session, { command: "bank.get", bankId: selectedBankId });
-      bank = got.bank ?? null;
-    }
-    run = null;
+    refreshBank();
   }
 
   function newProject() {
-    executeCommand(session, { command: "project.open", project: blankProject() });
+    if (!mayLeave()) return;
+    executeCommand(session, { command: "project.create" });
     fileName = "";
+    handle = null;
+    source = null;
+    readOnly = false;
     loadError = "";
+    status = "";
     issues = [];
-    project = session.parsed?.project ?? null;
-    provenance = session.document?.provenance ?? [];
-    banks = [];
+    placing = null;
     selectedBankId = "";
     bank = null;
     run = null;
     picked = null;
+    applyDocumentView();
+    savedText = JSON.stringify(raw);
     step = "project";
-    syncHistory();
   }
 
   function onKey(event: KeyboardEvent) {
@@ -192,26 +325,20 @@
     });
     if (!action || running) return;
     event.preventDefault();
-    if (action === "undo") undoEdit();
+    if (action === "save") void save(false);
+    else if (action === "undo") undoEdit();
     else redoEdit();
   }
 
   onMount(() => {
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("beforeunload", warnOnClose);
+    void recents.list().then((list) => (recent = list));
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeunload", warnOnClose);
+    };
   });
-
-  function downloadCopy() {
-    const saved = executeCommand(session, { command: "project.save" });
-    if (!saved.ok || saved.saved == null) return;
-    const blob = new Blob([`${JSON.stringify(saved.saved, null, 2)}\n`], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName || "project.dbank.json";
-    link.click();
-    URL.revokeObjectURL(url);
-  }
 
   function chooseConduit(id: string) {
     picked = { kind: "conduit", id };
@@ -219,38 +346,6 @@
 
   function chooseCircuit(id: string) {
     picked = { kind: "circuit", id };
-  }
-
-  function placeSheet(node: HTMLDivElement, ratio: number) {
-    const apply = (value: number) => {
-      node.style.aspectRatio = String(value);
-    };
-    apply(ratio);
-    return { update: apply };
-  }
-
-  function placeConduit(
-    node: HTMLButtonElement,
-    box: { id: string; leftPct: number; topPct: number; widthPct: number; heightPct: number },
-  ) {
-    const apply = (next: typeof box) => {
-      node.style.left = `${next.leftPct}%`;
-      node.style.top = `${next.topPct}%`;
-      node.style.width = `${next.widthPct}%`;
-      node.style.height = `${next.heightPct}%`;
-      node.dataset.conduit = next.id;
-    };
-    apply(box);
-    return { update: apply };
-  }
-
-  function placeBore(node: HTMLSpanElement, borePct: number) {
-    const apply = (value: number) => {
-      node.style.width = `${value}%`;
-      node.style.height = `${value}%`;
-    };
-    apply(borePct);
-    return { update: apply };
   }
 
   function markPressed(node: HTMLButtonElement, on: boolean) {
@@ -280,14 +375,24 @@
     <dl>
       <div><dt>Spec</dt><dd>{spec}</dd></div>
       <div><dt>Licence</dt><dd>{license}</dd></div>
-      <div><dt>File</dt><dd>{fileName || "No file open"}</dd></div>
+      <div><dt>File</dt><dd>{fileName || (project ? "Not saved yet" : "No file open")}{#if unsaved}<span class="unsaved">Unsaved changes</span>{/if}{#if readOnly}<span class="unsaved">Read-only</span>{/if}</dd></div>
     </dl>
-    <label class="open">
-      Open .dbank.json
-      <input type="file" accept=".json,application/json" onchange={onFile} />
-    </label>
+    <input class="file-input" type="file" accept=".json,application/json" aria-label="Open .dbank.json" tabindex="-1" bind:this={fileInput} onchange={onFile} />
     <div class="history">
-      <button type="button" onclick={newProject}>New</button>
+      <FileMenu
+        hasProject={project != null}
+        {readOnly}
+        {unsaved}
+        canRevert={source != null}
+        savesInPlace={canSaveInPlace(host)}
+        {recent}
+        onnew={newProject}
+        onopen={openAny}
+        onrecent={openFromRecent}
+        onsave={() => save(false)}
+        onsaveas={() => save(true)}
+        onrevert={revert}
+      />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
     </div>
@@ -298,27 +403,31 @@
     IEC-style, unverified. No calculation is run for IEC-style.
   </p>
 
+  {#if status}<p class="status" role="status">{status}</p>{/if}
+  {#if loadError}<p class="notice" role="alert">{loadError}</p>{/if}
+  {#if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
+  {#each issues.filter((issue) => issue.code === "SCHEMA_MIGRATED") as issue (issue.message)}<p class="notice" role="status">{issue.message}</p>{/each}
+
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
       <h2>Cross-section</h2>
-      {#if view.drawing}
-        <div class="sheet" use:placeSheet={view.drawing.width / view.drawing.height}>
-          {#each conduitBoxes(view.drawing) as box (box.id)}
-            <button
-              type="button"
-              class="conduit"
-              class:selected={highlight.conduits.includes(box.id)}
-              use:placeConduit={box}
-              onclick={() => chooseConduit(box.id)}
-            >
-              <span class="bore" use:placeBore={box.borePct}></span>
-              <span class="tag">{box.id}</span>
-            </button>
-          {/each}
-        </div>
-        <p class="note">The envelope and the outer edge of each conduit are to scale. That edge is the true outside diameter.</p>
+      {#if layout && (layout.envelope || layout.conduits.length > 0)}
+        <BankDrawing
+          {layout}
+          {units}
+          selected={highlight.conduits}
+          blocked={blockedIds}
+          {placingM}
+          {locked}
+          onselect={chooseConduit}
+          onmove={(id, xM, yM) => (status = edit({ command: "conduit.update", bankId: layout.id, id, conduit: { x: written(xM, units), y: written(yM, units) } }) ?? "")}
+          onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM, units), y: written(yM, units) } }) ?? "")}
+        />
+        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
+        {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
+        {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
       {:else}
-        <p class="empty">Open a .dbank.json file to draw the bank.</p>
+        <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
       {/if}
     </section>
 
@@ -350,70 +459,60 @@
             <p>No project open.</p>
           {/if}
         {:else if step === "geometry"}
-          <h2>Geometry</h2>
-          {#if bank?.envelope}
-            <dl>
-              <div><dt>Width</dt><dd>{formatLength(bank.envelope.widthM, units)}</dd></div>
-              <div><dt>Height</dt><dd>{formatLength(bank.envelope.heightM, units)}</dd></div>
-              <div><dt>Top depth</dt><dd>{formatLength(bank.envelope.topDepthM, units)}</dd></div>
-            </dl>
+          {#if layout && found}
+            <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {edit} />
           {:else}
-            <p>This bank has no envelope.</p>
+            <h2>Geometry</h2>
+            <p>Add or open a bank first.</p>
           {/if}
         {:else if step === "conduits"}
-          <h2>Conduits and cables</h2>
-          {#if bank}
-            <ul class="plain">
-              {#each bank.conduits as conduit (conduit.id)}
-                <li>
-                  <button type="button" class:pressed={highlight.conduits.includes(conduit.id)} use:markPressed={highlight.conduits.includes(conduit.id)} onclick={() => chooseConduit(conduit.id)}>
-                    {conduit.id}
-                  </button>
-                  OD {formatLength(conduit.outerDiameterM, units)}, ID {formatLength(conduit.innerDiameterM, units)}
-                </li>
-              {/each}
-            </ul>
+          {#if layout && found}
+            <ConduitPanel
+              bankId={found.id}
+              conduits={rawList(found.bank.conduits)}
+              {layout}
+              {units}
+              {locked}
+              selectedId={selectedConduitId}
+              {placing}
+              {edit}
+              onselect={(id) => (picked = id ? { kind: "conduit", id } : null)}
+              onplacing={(fields) => (placing = fields)}
+            />
+            <CircuitPanel
+              bankId={found.id}
+              circuits={rawList(found.bank.circuits)}
+              conduitIds={layout.conduits.map((item) => item.id)}
+              conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
+              report={run?.result ?? null}
+              {units}
+              {locked}
+              {edit}
+            />
+          {:else}
+            <h2>Conduits and cables</h2>
+            <p>Add or open a bank first.</p>
           {/if}
-          <CablePicker />
         {:else if step === "soil"}
           <h2>Soil / thermal</h2>
-          {#if bank}
-            <dl>
-              <div>
-                <dt>Ambient</dt>
-                <dd>
-                  {bank.ambientEarthC.toFixed(1)} °C
-                  {#if view.unvalidatedPaths.some((path) => path.endsWith("ambientEarthC") || path.endsWith("ambientC"))}
-                    <span class="flag">EXAMPLE DATA</span>
-                  {/if}
-                </dd>
-              </div>
-              <div>
-                <dt>Earth ρ</dt>
-                <dd>
-                  {formatRho(bank.earthRhoKmPerW)}
-                  {#if view.unvalidatedPaths.some((path) => path.endsWith("earthRho") || path.endsWith("earthRhoKmPerW"))}
-                    <span class="flag">EXAMPLE DATA</span>
-                  {/if}
-                </dd>
-              </div>
-              <div>
-                <dt>Concrete ρ</dt>
-                <dd>
-                  {formatRho(bank.concreteRhoKmPerW)}
-                  {#if view.unvalidatedPaths.some((path) => path.endsWith("concreteRho") || path.endsWith("concreteRhoKmPerW"))}
-                    <span class="flag">EXAMPLE DATA</span>
-                  {/if}
-                </dd>
-              </div>
-            </dl>
+          {#if found}
+            <p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
+            {#each [
+              { key: "ambientEarthC", alias: "ambientC", label: "Ambient earth (°C)", kind: "temperature" },
+              { key: "earthRho", alias: "earthRhoKmPerW", label: "Earth ρ", kind: "rho" },
+              { key: "concreteRho", alias: "concreteRhoKmPerW", label: "Concrete ρ", kind: "rho" },
+            ] as const as item (item.key)}
+              {@const key = found.bank[item.key] == null && found.bank[item.alias] != null ? item.alias : item.key}
+              <Field label={item.label} value={shown(found.bank[key])} disabled={locked} oncommit={setSoil(key, item.kind)}
+                hint={view.unvalidatedPaths.some((path) => path.endsWith(`.${key}`)) ? "EXAMPLE DATA" : ""} />
+            {/each}
           {:else}
-            <p>No bank open.</p>
+            <p>Add or open a bank first.</p>
           {/if}
         {:else if step === "run"}
           <h2>Run</h2>
           <p>{view.methodLabel || "No bank open"}{view.solveMode ? `, solve mode ${view.solveMode}` : ""}</p>
-          {#if selectedBankId && !running}
+          {#if selectedBankId && !locked}
             <button type="button" onclick={runBank}>Run</button>
           {:else}
             <button type="button" disabled>Run</button>
@@ -423,19 +522,15 @@
           <p>The table under the drawing lists one row per circuit. The caption states the method and the solve mode.</p>
         {:else}
           <h2>Save / open</h2>
-          <p>Open uses the file input above. Download copy writes the current project document.</p>
-          {#if project}
-            <button type="button" onclick={downloadCopy}>Download copy</button>
-          {:else}
-            <button type="button" disabled>Download copy</button>
-          {/if}
+          <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
+          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>{/if}
         {/if}
       </div>
 
       <section aria-label="Banks">
         <h2>Banks</h2>
         {#if banks.length === 0}
-          <p>No banks.</p>
+          <p>{project ? "No banks yet." : "No project open."}</p>
         {:else}
           <ul class="plain">
             {#each banks as item (item.id)}
@@ -448,14 +543,22 @@
             {/each}
           </ul>
         {/if}
+        {#if project && !readOnly}
+          <form class="new-bank" onsubmit={createBank}>
+            <h3>Add a bank</h3>
+            <label>Name <input bind:value={newBank.name} /></label>
+            <label>Width ({units === "us" ? "in" : "mm"}) <input bind:value={newBank.width} inputmode="decimal" /></label>
+            <label>Height <input bind:value={newBank.height} inputmode="decimal" /></label>
+            <label>Top depth <input bind:value={newBank.topDepth} inputmode="decimal" /></label>
+            <button type="submit">Add bank</button>
+            {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
+          </form>
+        {/if}
       </section>
     </aside>
 
     <section class="results" aria-label="Results">
       <h2>Results</h2>
-      {#if loadError}
-        <p class="notice">{loadError}</p>
-      {/if}
       {#if view.iec}
         <p class="notice">{IEC_NOTICE}</p>
       {:else if view.rows}
@@ -501,21 +604,20 @@
           </ul>
         {/if}
       {:else}
-        <p class="empty">Results appear here after a bank is opened.</p>
+        {#if found && !run}
+          <p class="empty">The bank has changed or has not been run. <button type="button" disabled={locked} onclick={runBank}>Run</button></p>
+        {:else if !run}
+          <p class="empty">Results appear here after a bank is run.</p>
+        {/if}
       {/if}
-      {#if !view.iec && run && run.errors.length > 0}
-        <ul>
-          {#each run.errors as issue (`${issue.code}:${issue.message}`)}
-            <li>{issue.message}</li>
-          {/each}
-        </ul>
-      {/if}
-      {#if issues.length > 0 && !bank}
-        <ul>
-          {#each issues as issue (`${issue.path ?? ""}:${issue.message}`)}
-            <li>{issue.message}</li>
-          {/each}
-        </ul>
+      {#if !view.iec && run}
+        {#each run.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</p>{/each}
+        {#each run.warnings.filter((issue) => !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
+          <p class="hint">{issue.message}</p>
+        {/each}
+      {:else if fileErrors.length > 0}
+        <h3>What the file still needs</h3>
+        <ul>{#each fileErrors as issue, i (i)}<li>{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</li>{/each}</ul>
       {/if}
     </section>
   </div>
@@ -534,7 +636,7 @@
     font: 16px/1.45 "Segoe UI", sans-serif;
   }
   main {
-    max-width: 72rem;
+    max-width: 88rem;
     margin: 0 auto;
     padding: 1.25rem 1rem 3rem;
   }
@@ -582,10 +684,76 @@
   .offline {
     margin: 1rem 0;
   }
-  .open {
-    display: grid;
-    gap: 0.25rem;
+  .file-input {
+    display: none;
+  }
+  .unsaved {
+    display: inline-block;
+    margin-left: 0.5rem;
     font-weight: 650;
+    color: #8a2b0b;
+  }
+  .new-bank {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .new-bank h3,
+  .new-bank p {
+    grid-column: 1 / -1;
+  }
+  :global(.side h3) {
+    font-size: 1rem;
+    margin: 1rem 0 0.35rem;
+  }
+  :global(.side h4) {
+    font-size: 0.92rem;
+    margin: 0.7rem 0 0.25rem;
+  }
+  :global(.side label:not(.check)) {
+    display: grid;
+    gap: 0.15rem;
+    font-size: 0.9rem;
+  }
+  :global(.side label.check) {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0.35rem 0;
+  }
+  :global(.side input:not([type="checkbox"])),
+  :global(.side select) {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+    border: 1px solid #a99f8f;
+    border-radius: 0.3rem;
+    background: #fff;
+    color: inherit;
+  }
+  :global(.side .note) {
+    font-size: 0.88rem;
+    color: #57514a;
+    margin: 0.35rem 0;
+  }
+  :global(.problem) {
+    color: #a11d1d;
+    margin: 0.35rem 0;
+  }
+  :global(.hint[role="status"]),
+  .results .hint {
+    margin: 0.35rem 0;
+    padding: 0.35rem 0.6rem;
+    background: #fff4d6;
+    border-left: 4px solid #c99a1c;
+  }
+  .error {
+    margin: 0.35rem 0;
+    padding: 0.35rem 0.6rem;
+    background: #fbe3df;
+    border-left: 4px solid #a11d1d;
   }
   .history {
     display: flex;
@@ -594,7 +762,7 @@
   }
   .workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-columns: minmax(0, 1fr) 26rem;
     grid-template-areas:
       "banner banner"
       "canvas side"
@@ -613,44 +781,6 @@
   .side { grid-area: side; }
   .results { grid-area: results; }
   .banner { grid-area: banner; }
-  .sheet {
-    position: relative;
-    width: 100%;
-    background: #e7e1d6;
-    border: 1px solid #1c1915;
-    border-radius: 0.4rem;
-  }
-  .conduit {
-    position: absolute;
-    box-sizing: border-box;
-    border-radius: 50%;
-    border: 1.5px solid #1c1915;
-    background: #f7f4ee;
-    padding: 0;
-    display: grid;
-    place-items: center;
-  }
-  .conduit.selected {
-    border-color: #8a3b12;
-    border-width: 3px;
-    z-index: 1;
-  }
-  .bore {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    box-sizing: border-box;
-    border-radius: 50%;
-    border: 1px solid #8a8175;
-    background: #fff;
-    pointer-events: none;
-  }
-  .tag {
-    position: relative;
-    z-index: 1;
-    font-size: 0.8rem;
-  }
   nav {
     display: flex;
     flex-direction: column;
@@ -662,6 +792,7 @@
   .results {
     background: transparent;
   }
+  :global(.side button),
   button {
     font: inherit;
     color: inherit;
@@ -670,11 +801,13 @@
     border-radius: 0.35rem;
     padding: 0.3rem 0.55rem;
   }
+  :global(.side button.pressed),
   button.pressed {
     background: #1c1915;
     color: #f4f1ea;
     border-color: #1c1915;
   }
+  :global(.side button:disabled),
   button:disabled {
     opacity: 0.55;
   }
@@ -707,10 +840,11 @@
     letter-spacing: 0.04em;
     font-weight: 700;
   }
-  .table-wrap {
+  :global(.table-wrap) {
     overflow-x: auto;
     max-width: 100%;
   }
+  :global(.side table),
   table {
     width: max-content;
     min-width: 100%;
@@ -722,6 +856,8 @@
     font-weight: 650;
     padding: 0.4rem 0;
   }
+  :global(.side th),
+  :global(.side td),
   th,
   td {
     border-bottom: 1px solid #e4ddd2;
@@ -729,6 +865,7 @@
     padding: 0.4rem 0.5rem;
     white-space: nowrap;
   }
+  :global(.side tr.selected),
   tr.selected {
     background: #f3e2d4;
   }

@@ -80,7 +80,7 @@ describe("undo and redo controls", () => {
     executeCommand(session, { command: "document.set", path: "project.number", value: "A", author: "Kevin (UI)" });
     const steps = session.undo.length;
     for (const command of NON_UNDO_COMMANDS) {
-      if (command === "project.open" || command === "undo" || command === "redo") continue;
+      if (command === "project.open" || command === "project.create" || command === "undo" || command === "redo") continue;
       executeCommand(session, { command, bankId: "DB-1" });
       expect(session.undo.length, command).toBe(steps);
     }
@@ -96,7 +96,8 @@ describe("undo and redo controls", () => {
 
     executeCommand(session, { command: "document.set", path: "project.number", value: "B", author: "Kevin (UI)" });
     expect(session.undo.length).toBeGreaterThan(0);
-    executeCommand(session, { command: "project.open", project: blankProject() });
+    executeCommand(session, { command: "project.create" });
+    expect(session.document!.raw).toEqual(blankProject());
     expect(session.undo).toEqual([]);
     expect(session.redo).toEqual([]);
     expect(session.document!.revisionLog).toEqual([]);

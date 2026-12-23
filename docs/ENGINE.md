@@ -193,7 +193,7 @@ I2 / I1 = sqrt( (1 + Yc) / (1 + Yc + Ysc) )
 
 `Ysc` is included for both-ends bonding. Single-point bonding uses `Ysc = 0` and factor 1. Cross-bonded uses `Ysc = imbalance · Ysc,solid` in the full method, and factor 1 in the B.8 check. If `imbalance` is omitted it is taken as 0 and a warning is set; that omits circulating loss and is not conservative.
 
-When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. Cradled cables enter the matrix at the cradle positions above, in the order they are listed, with the second at the bottom. A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
+When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is = −j X Ic`, with `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` is 10⁶ in and cancels for a balanced set. Cradled cables enter the matrix at the cradle positions above, in the order they are listed, with the second at the bottom. In a duct that holds more than one circuit or parallel set, each cable enters the matrix at the position it is drawn at (section 12). A single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
 
 Ducts that are collinear and equally spaced, in any direction, use the flat formula with `S` equal to that pitch. A vertical column is flat. Spacing that is not equal within 5%, or a set that is not within 5% of a straight line, keeps the geometric-mean spacing in the equilateral expression and is flagged approximate.
 
@@ -255,6 +255,8 @@ G = log10(Dins / Dcond)
 Ri = 0.012 · ρi · G
 ```
 
+One duct is modelled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
+
 No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**.
 
 The filler is the pocket region between three mutually touching round cores and the round jacket bore. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The cores touch when `ξ` equals `1 + 2/√3` (about 2.1547). Per total watt, the heat of all three cores together:
@@ -293,6 +295,14 @@ The assembly is read from the cable definition. `cable.coreAssembly` may be `scr
 
 `G2` is IEC-style, unverified. It is **EXAMPLE DATA** on every assembly. The unscreened value is checked against the finite-volume reference only. This build does not match a published worked example of intermediate thermal resistances.
 
+## 12. Cables in the duct, and geometry checks
+
+`src/engine/pack.ts` gives each cable a resting position. The drawing and the shield matrix use the same positions. Three equal cables follow the entered arrangement. With none entered they are cradled when the duct is at least 2.5 cable diameters across, and triangular below that. Anything else is placed one at a time, largest first, at the lowest free spot. Real cables can lie differently, and with both-ends bonding the split of shield loss between cables depends on where they lie. A cable that does not fit is reported and not drawn.
+
+`sets` on a circuit is the number of parallel conductors per phase in one duct. Phases repeat A, B, C. The current is per conductor, and a current-carrying neutral is one conductor per set. Grounds carry 0 A, so they are drawn and counted in the fill figure and are left out of the heat calculation. The fill figure is area only and is not a code check.
+
+`src/engine/geometry.ts` checks the layout before a run. Overlapping conduits and a conduit crossing the concrete face are errors, and the bank is not run. Touching conduits do not overlap. Cover under 3 in at the top or bottom or 2 in at a side, a gap under 1 in, and a conduit outside the concrete are warnings. A bank with a field that cannot be read is not run, so a circuit is never left out of the heat without a message.
+
 ## 7. Solve modes (Core §5)
 
 The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
@@ -308,7 +318,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, fill and jam, heat-source sensitivity, the drawing, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
+The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, fill limits and jam, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 
 ## CLI
 

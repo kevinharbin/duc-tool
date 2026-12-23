@@ -87,6 +87,8 @@ export interface NormalizedCircuit {
   dielectricWPerM: number;
   /** Mode A proportion. Solved current = scale × share. */
   share: number;
+  /** Parallel conductors per phase in the same conduit. currentA is per conductor. */
+  sets?: number;
   bonding: BondingMode;
   runLengthM: number | null;
   /** Fraction of the solid-bonded circulating loss kept when cross-bonded. */

@@ -2,8 +2,10 @@
 import { readFileSync } from "node:fs";
 
 const html = readFileSync("dist/duc-tool.html", "utf8");
+// An XML namespace name, compared as text by the drawing code and never requested. Only this exact quoted string is exempt.
+const checked = html.replace(/(["'`])http:\/\/www\.w3\.org\/1999\/xhtml\1/g, "");
 const banned = [/https?:\/\//i, /\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /unpkg|jsdelivr|cdnjs|googleapis/i];
-const hits = banned.filter((pattern) => pattern.test(html)).map(String);
+const hits = banned.filter((pattern) => pattern.test(checked)).map(String);
 if (hits.length > 0) {
   console.error(`duc-tool.html failed the offline check: ${hits.join(", ")}`);
   process.exit(1);

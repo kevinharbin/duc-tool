@@ -1,0 +1,258 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<script lang="ts">
+  /** Circuits in the selected conduit. Core spec section 9. Every change is one command. */
+  import "../commands/register-cables.ts";
+  import { COMMENT_LIMIT } from "../commands/limits.ts";
+  import type { BankSolveReport } from "../engine/report.ts";
+  import { builtinCables } from "../library/builtin.ts";
+  import { isShieldedRow } from "../library/to-cable.ts";
+  import { isRaw, rawList, type LayoutConduit, type Raw } from "../schema/layout.ts";
+  import CablePicker from "./CablePicker.svelte";
+  import CommentBox from "./CommentBox.svelte";
+  import Field from "./Field.svelte";
+  import { shown, type Edit } from "./edit-types.ts";
+  import { formatResultNumber } from "./model.ts";
+
+  interface Props {
+    bankId: string;
+    circuits: Raw[];
+    conduitIds: string[];
+    conduit: LayoutConduit | null;
+    report: BankSolveReport | null;
+    units: "us" | "si";
+    locked: boolean;
+    edit: Edit;
+  }
+  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit }: Props = $props();
+
+  const GROUND_SIZES = [...new Set(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean);
+
+  let conduitId = $derived(conduit?.id ?? null);
+  let here = $derived(circuits.filter((circuit) => conduit?.circuitIds.includes(shown(circuit.id))));
+
+  /** The cable form: closed, adding a circuit, or changing the cable of one. */
+  let picking = $state<{ circuitId: string | null } | null>(null);
+  let rowId = $state<string | null>(null);
+  let insulationRho = $state("");
+  let jacketRho = $state("");
+  let shieldRdc20 = $state("");
+  let problem = $state("");
+  let groundSize = $state<Record<string, string>>({});
+  let groundBare = $state<Record<string, boolean>>({});
+
+  let row = $derived(builtinCables.find((item) => item.id === rowId) ?? null);
+  let needsShield = $derived(row != null && isShieldedRow(row));
+
+  $effect(() => {
+    // Another conduit starts with the form closed, so a cable is never added to the wrong one.
+    void conduitId;
+    picking = null;
+    problem = "";
+  });
+
+  function applyCable() {
+    if (!conduit || !picking) return;
+    if (!rowId) {
+      problem = "Choose a cable down to one row.";
+      return;
+    }
+    const cableRow = { id: rowId, insulationRho, jacketRho, ...(needsShield ? { shieldRdc20 } : {}) };
+    problem = (picking.circuitId == null
+      ? edit({ command: "circuit.add", bankId, conduitId: conduit.id, cableRow })
+      : edit({ command: "circuit.update", bankId, id: picking.circuitId, cableRow })) ?? "";
+    if (!problem) picking = null;
+  }
+
+  const set = (id: string, key: string) => (text: string) =>
+    edit({ command: "circuit.update", bankId, id, circuit: { [key]: text } });
+  const load = (id: string, key: string) => (text: string) =>
+    edit({ command: "load.set", bankId, id, circuit: { [key]: text } });
+
+  function tell(reason: string | null) {
+    problem = reason ?? "";
+  }
+
+  function choose(event: Event, act: (value: string) => string | null, before: string) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const reason = act(select.value);
+    tell(reason);
+    if (reason) select.value = before;
+  }
+
+  function neutralOf(circuit: Raw): Raw | null {
+    return isRaw(circuit.neutral) ? circuit.neutral : null;
+  }
+
+  function setNeutral(circuit: Raw, neutral: Raw | null) {
+    tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { neutral } }));
+  }
+
+  function addGround(circuit: Raw) {
+    const id = shown(circuit.id);
+    const size = groundSize[id];
+    if (!size) return tell("Choose a ground size.");
+    tell(edit({
+      command: "circuit.update",
+      bankId,
+      id,
+      circuit: { grounds: [...rawList(circuit.grounds), { count: 1, size, material: "Cu", bare: groundBare[id] ?? true }] },
+    }));
+  }
+
+  function removeGround(circuit: Raw, index: number) {
+    tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { grounds: rawList(circuit.grounds).filter((_, i) => i !== index) } }));
+  }
+
+  function shielded(circuit: Raw): boolean {
+    return isRaw(circuit.cable) && (isRaw(circuit.cable.shield) || isRaw(circuit.cable.metallicLayer));
+  }
+
+  function solved(id: string) {
+    const conductors = report?.normal?.conductors.filter((item) => item.circuitId === id && item.kind === "phase") ?? [];
+    const factors = conductors.flatMap((item) => (item.b8 ? [item.b8.factor] : []));
+    const volts = conductors.flatMap((item) => (item.standingVoltageV == null ? [] : [item.standingVoltageV]));
+    return {
+      b8: factors.length ? Math.min(...factors) : null,
+      standing: volts.length ? Math.max(...volts) : null,
+      over: conductors.find((item) => item.overLimit) ?? null,
+    };
+  }
+</script>
+
+{#snippet cableForm()}
+  <div class="form">
+    <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
+    <CablePicker onresolve={(id) => (rowId = id)} />
+    <p class="note">The data sheets do not give thermal resistivity or shield resistance, so they are entered here.</p>
+    <div class="grid">
+      <label>Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"}) <input bind:value={insulationRho} inputmode="decimal" /></label>
+      <label>Jacket ρ <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
+      {#if needsShield}
+        <label>Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"}) <input bind:value={shieldRdc20} inputmode="decimal" /></label>
+      {/if}
+    </div>
+    <button type="button" disabled={locked} onclick={applyCable}>{picking?.circuitId == null ? "Add circuit" : "Use this cable"}</button>
+    <button type="button" onclick={() => { picking = null; problem = ""; }}>Cancel</button>
+  </div>
+{/snippet}
+
+<h2>Circuits{conduit ? ` in ${conduit.id}` : ""}</h2>
+{#if !conduit}
+  <p class="note">Select a conduit to see or add its circuits.</p>
+{:else}
+  {#if here.length === 0}<p class="note">No circuits in this conduit.</p>{/if}
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#each here as circuit (circuit.id)}
+    {@const id = shown(circuit.id)}
+    {@const role = shown(circuit.role) || "solve-for"}
+    {@const hasShield = shielded(circuit)}
+    {@const bonding = shown(circuit.bonding) || "none"}
+    {@const neutral = neutralOf(circuit)}
+    {@const single = circuit.construction !== "3/C"}
+    {@const answer = solved(id)}
+    <section class="circuit" aria-label={`Circuit ${id}`}>
+      <h3>Circuit {id}</h3>
+      <p class="cable">
+        {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
+        <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
+      </p>
+      {#if picking?.circuitId === id}{@render cableForm()}{/if}
+      <div class="grid">
+        <Field label="Id" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
+        {#if single && !Array.isArray(circuit.placements)}
+          <Field label="Sets per phase" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
+        {/if}
+        <label>Load
+          <select value={role} disabled={locked} onchange={(event) => choose(event, load(id, "role"), role)}>
+            <option value="solve-for">Find the ampacity</option>
+            <option value="fixed-current">Fixed current</option>
+            <option value="fixed-temperature">Fixed temperature</option>
+          </select>
+        </label>
+        {#if role === "fixed-temperature"}
+          <Field label="Conductor °C" value={shown(circuit.temperatureC)} disabled={locked} oncommit={load(id, "temperatureC")} />
+        {:else}
+          <Field label="Current (A)" value={shown(circuit.currentA)} disabled={locked} oncommit={load(id, "currentA")} hint="Per conductor" />
+        {/if}
+        <Field label="Load factor" value={shown(circuit.loadFactor)} disabled={locked} oncommit={load(id, "loadFactor")} />
+        <Field label="Loss factor" value={shown(circuit.lossFactor)} disabled={locked} oncommit={load(id, "lossFactor")} hint="Blank: from the load factor" />
+        <label>Shield bonding
+          <select value={bonding} disabled={locked || !hasShield} onchange={(event) => choose(event, set(id, "bonding"), bonding)}>
+            {#if !hasShield}<option value="none">None (no shield)</option>{:else}
+              <option value="single-point">Single-point</option>
+              <option value="both-ends">Both ends</option>
+              <option value="cross-bonded">Cross-bonded</option>
+              <option value="none">None</option>
+            {/if}
+          </select>
+        </label>
+        {#if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
+          <Field label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shown(circuit.runLength)} disabled={locked} oncommit={set(id, "runLength")} />
+        {/if}
+      </div>
+
+      {#if hasShield && bonding === "both-ends"}
+        <p data-b8>{answer.b8 == null ? "Run the bank to see the B.8 factor." : `B.8 factor ${answer.b8.toFixed(4)}`}</p>
+      {:else if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
+        <p data-standing>
+          {answer.standing != null ? `Standing voltage ${formatResultNumber(answer.standing)} V`
+            : circuit.runLength == null ? "Enter the length to see the standing voltage." : "Run the bank to see the standing voltage."}
+        </p>
+      {/if}
+      {#if answer.over}
+        <p class="hint" role="status">Conductor at {formatResultNumber(answer.over.temperatureC)} °C, above its {formatResultNumber(answer.over.limitC)} °C insulation rating [N17].</p>
+      {/if}
+
+      {#if single}
+        <label class="check">
+          <input type="checkbox" checked={neutral != null} disabled={locked} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: false } : null)} />
+          Neutral, same cable as the phases
+        </label>
+        {#if neutral}
+          <label class="check">
+            <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
+            Current-carrying
+          </label>
+          {#if neutral.currentCarrying === true}
+            <Field label="Neutral current, fraction of phase" value={shown(neutral.currentFraction ?? 1)} disabled={locked}
+              oncommit={(text) => edit({ command: "circuit.update", bankId, id, circuit: { neutral: { ...neutral, currentFraction: text } } })} />
+          {/if}
+        {/if}
+      {/if}
+
+      <h4>Grounds</h4>
+      {#each rawList(circuit.grounds) as ground, i (i)}
+        <p class="ground">{shown(ground.count ?? 1)} × {shown(ground.size)} {shown(ground.material)} {ground.bare === false ? "insulated" : "bare"}, 0 A
+          <button type="button" disabled={locked} aria-label={`Remove ground ${i + 1} from ${id}`} onclick={() => removeGround(circuit, i)}>Remove</button>
+        </p>
+      {/each}
+      <p class="ground">
+        <select aria-label={`Ground size for ${id}`} bind:value={groundSize[id]} disabled={locked}>
+          <option value={undefined}>Size</option>
+          {#each GROUND_SIZES as size (size)}<option value={size}>{size}</option>{/each}
+        </select>
+        <label class="check"><input type="checkbox" checked={groundBare[id] ?? true} disabled={locked} onchange={(event) => (groundBare[id] = event.currentTarget.checked)} /> Bare</label>
+        <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>
+      </p>
+
+      <CommentBox label="Circuit comment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
+      <div class="ground">
+        <label>Move to
+          <select value={conduit.id} disabled={locked || conduitIds.length < 2} onchange={(event) => choose(event, (to) => edit({ command: "circuit.move", bankId, id, conduitId: to }), conduit.id)}>
+            {#each conduitIds as other (other)}<option value={other}>{other}</option>{/each}
+          </select>
+        </label>
+        <button type="button" disabled={locked} onclick={() => tell(edit({ command: "circuit.remove", bankId, id }))}>Remove circuit</button>
+      </div>
+    </section>
+  {/each}
+  {#if picking && picking.circuitId == null}{@render cableForm()}
+  {:else}<button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: null }; }}>Add a circuit</button>{/if}
+{/if}
+
+<style>
+  .circuit { border-top: 1px solid #c9c0b2; padding: 0.7rem 0; }
+  .form { border: 1px solid #a99f8f; border-radius: 0.4rem; padding: 0.7rem; margin: 0.6rem 0; background: #faf8f3; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; align-items: start; }
+  .ground { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.35rem 0; }
+</style>

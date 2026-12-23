@@ -9,6 +9,7 @@ import { coreAssemblyForRow } from "../library/core-assembly.ts";
 import { findRow, pickRows, rowLabel, sourceTag } from "../library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
+import { cableFromRow, groundDiameter } from "../library/to-cable.ts";
 import type { CableRow } from "../library/types.ts";
 import {
   COMMAND_INTERFACE_VERSION,
@@ -18,8 +19,16 @@ import {
   type ResolvedCable,
   type Session,
 } from "./dispatch.ts";
+import { registerEditorLibrary } from "./editor.ts";
 
 registerCablePick((session, request) => pickCable(session, request));
+registerEditorLibrary({
+  cable(id, entry) {
+    const row = findRow(builtinCables, id);
+    return row ? cableFromRow(row, entry) : { ok: false, message: `There is no built-in cable '${id}'.` };
+  },
+  ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
+});
 
 function pickCable(session: Session, request: CommandRequest): CommandResponse {
   if (request.library != null && request.library !== "builtin" && request.library !== "placeholder") {
