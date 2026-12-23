@@ -98,17 +98,46 @@
     const type = findConduitType(shown(conduit.typeId), types);
     return type ? `${type.tradeSize} in ${type.materialLabel}` : "Entered size";
   }
+
+  const HEADS = [["id", "Id"], ["type", "Type"], ["x", "x"], ["y", "y"]] as const;
+  type SortKey = (typeof HEADS)[number][0];
+  /** Order of the list only. The bank keeps its own order. */
+  let sort = $state<{ key: SortKey; down: boolean } | null>(null);
+
+  /** Up, down, then back to the order of the bank. */
+  function sortBy(key: SortKey) {
+    sort = sort?.key !== key ? { key, down: false } : sort.down ? null : { key, down: true };
+  }
+
+  let rows = $derived.by(() => {
+    const list = conduits.map((conduit, i) => ({ conduit, i, id: shown(conduit.id), place: layout.conduits.find((item) => item.index === i) }));
+    if (!sort) return list;
+    const { key, down } = sort;
+    const value = ({ place }: (typeof list)[number]) => (key === "x" ? place?.xM : key === "y" ? place?.yM : place?.outerDiameterM);
+    const text = (row: (typeof list)[number]) => (key === "id" ? row.id : key === "type" ? typeLabel(row.conduit) : "");
+    return list.sort((a, b) => {
+      const [m, n] = key === "id" ? [0, 0] : [value(a), value(b)];
+      // A conduit with no place or size yet stays at the end, whichever way the list runs.
+      if (m == null || n == null) return Number(m == null) - Number(n == null);
+      const order = Math.abs(m - n) > 1e-9 ? m - n : text(a).localeCompare(text(b), undefined, { numeric: true });
+      return (down ? -order : order) || a.i - b.i;
+    });
+  });
 </script>
 
 <h2>Conduits</h2>
 {#if conduits.length > 0}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Id</th><th>Type</th><th>x ({unit})</th><th>y ({unit})</th></tr></thead>
+      <thead><tr>
+        {#each HEADS as [key, label] (key)}
+          <th aria-sort={sort?.key !== key ? "none" : sort.down ? "descending" : "ascending"}>
+            <button type="button" class="sort" title="Sort the list" onclick={() => sortBy(key)}>{label}{key === "x" || key === "y" ? ` (${unit})` : ""}{sort?.key !== key ? "" : sort.down ? " ↓" : " ↑"}</button>
+          </th>
+        {/each}
+      </tr></thead>
       <tbody>
-        {#each conduits as conduit, i (i)}
-          {@const id = shown(conduit.id)}
-          {@const place = layout.conduits.find((item) => item.index === i)}
+        {#each rows as { conduit, i, id, place } (i)}
           <tr class:selected={id === selectedId}>
             <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button>{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</td>
             <td>{typeLabel(conduit)}</td>
@@ -119,7 +148,7 @@
       </tbody>
     </table>
   </div>
-  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
+  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre. Click a heading to sort the list.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
 {#if selected && selectedId}
@@ -182,4 +211,6 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.6rem; margin: 0.4rem 0 0.8rem; align-items: start; }
   td :global(.field) { width: 5.2rem; }
   td { white-space: normal; }
+  .sort { font: inherit; font-weight: 650; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; }
+  .sort:hover { text-decoration: underline; }
 </style>
