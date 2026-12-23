@@ -981,6 +981,7 @@
     </div>
   </header>
 
+  <p class="notice"><strong>{ABOUT.alphaText}</strong></p>
   <p class="offline">
     Offline single-file shell. This page does not call the network.
     IEC-style, unverified. No calculation is run for IEC-style.

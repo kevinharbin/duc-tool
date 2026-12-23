@@ -39,6 +39,17 @@ function summary(html: string) {
   return { caption: plain(/<caption>(.*?)<\/caption>/s.exec(table)![1]!), head: cells(rows[0]!, "th"), rows: rows.slice(1).map((row) => cells(row, "td")) };
 }
 
+it("says on the front page and in the header of every page that this is an alpha build", () => {
+  for (const method of ["neher-mcgrath", "iec-style"]) {
+    const session = start();
+    if (method === "iec-style") must(session, { command: "bank.update", bank: { method } });
+    else must(session, { command: "calc.run", bankId: "North" });
+    const { html } = must(session, { command: "report.export", bankId: "North" }).report!;
+    expect(/<thead>.*?<\/thead>/s.exec(html)![0], method).toContain("Alpha build");
+    expect(plain(html)).toContain("Alpha build. This tool is still being tested");
+  }
+});
+
 describe("report summary", () => {
   it("has the same nine columns in every mode, with the headers of that mode", () => {
     const heads: Record<string, string[]> = {

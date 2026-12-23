@@ -12,7 +12,7 @@
   <h2 id="about-title">{ABOUT.name}</h2>
   <p>{ABOUT.expansion}</p>
   <dl>
-    <div><dt>App version</dt><dd>{ABOUT.appVersion}</dd></div>
+    <div><dt>App version</dt><dd>{ABOUT.appVersion} (alpha)</dd></div>
     <div><dt>Spec</dt><dd>{ABOUT.specVersion}</dd></div>
     <div><dt>File schema</dt><dd>{SCHEMA_VERSION}</dd></div>
     <div><dt>Licence</dt><dd>{ABOUT.licence}</dd></div>
@@ -20,6 +20,7 @@
   <p>{ABOUT.offline}</p>
   <p>{ABOUT.notices}</p>
   <h3>Engineering disclaimer</h3>
+  <p><strong>{ABOUT.alphaText}</strong></p>
   <p>{ABOUT.disclaimer}</p>
   <h3>Support / Donate</h3>
   <ul>

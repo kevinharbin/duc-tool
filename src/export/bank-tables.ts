@@ -7,6 +7,7 @@
 
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
+import { ABOUT } from "../library/help.ts";
 import { methodCaption, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import { rawList, type BankLayout, type Raw } from "../schema/layout.ts";
 import type { ProjectHeader } from "../schema/parse.ts";
@@ -96,6 +97,7 @@ function about(input: BankTablesInput): ExportTable {
     caption: `Tables of duct bank ${layout.name}`,
     head: ["Item", "Value", "Note"],
     rows: [
+      [ABOUT.alpha, ABOUT.alphaText, null],
       ["Project", project.name, null],
       ...(project.number ? [["Project number", project.number, null]] : []),
       ["Duct bank", layout.name, null],
@@ -138,7 +140,7 @@ function resultTables(input: BankTablesInput): ExportTable[] {
   const { result, reinforced, summary } = input.run!;
   const { units } = input.project;
   const mode = summary.solveMode;
-  const caption = (what: string) => `${what}. ${summary.caption}${summary.exampleData ? `. ${EXAMPLE}` : ""}`;
+  const caption = (what: string) => `${what}. ${summary.caption}${summary.exampleData ? `. ${EXAMPLE}` : ""}. ${ABOUT.alpha}, results not yet reliable`;
   const out: ExportTable[] = [];
 
   // ---- one row per circuit

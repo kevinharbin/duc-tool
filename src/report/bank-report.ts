@@ -375,17 +375,18 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...(input.override ? ["Replaced standards values in use"] : []),
   ].join(" · ") || "None";
   const front = `<div class="front"><h1>${esc(layout.name)} ${iec ? "duct bank" : "ampacity"} report</h1>
+<p class="notice">${esc(ABOUT.alphaText)}</p>
 <table class="head"><tbody>${[
     ["Project", [project.number, project.name].filter((item) => item.trim()).join(" · ")],
     ["Engineer", project.engineer],
     ["Method", iec ? IEC_LABEL : shown!.caption],
-    ["App version", `${ABOUT.name} ${ABOUT.appVersion}`],
+    ["App version", `${ABOUT.name} ${ABOUT.appVersion} (alpha)`],
     ["Report date", date],
     ["Flags", flagLine],
   ].filter(([, value]) => value!.trim()).map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>
 <div class="figure">${drawing?.svg ?? ""}</div>
 <p class="signoff">Reviewed by: <span class="line"></span>Date: <span class="line short"></span></p></div>`;
-  const running = `<div class="running">${project.number.trim() ? `<span>${esc(project.number)}</span>` : ""}<span>${esc(project.name)}</span><span><strong>${esc(layout.name)}</strong>${iec ? ` · ${IEC_LABEL}` : ""}</span><span class="when">${date}</span></div>`;
+  const running = `<div class="running">${project.number.trim() ? `<span>${esc(project.number)}</span>` : ""}<span>${esc(project.name)}</span><span><strong>${esc(layout.name)}</strong>${iec ? ` · ${IEC_LABEL}` : ""}</span><span class="when">${date}</span></div><p class="alpha">${ABOUT.alpha}: results not yet reliable, not for design without an independent check</p>`;
   const title = [project.number.trim(), layout.name, "report", date].filter(Boolean).join(" ");
   const body = `<div class="duc-report"><table class="duc-sheet"><thead><tr><td>${running}</td></tr></thead><tbody><tr><td>${front}</td></tr>${sections.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${item}</td></tr>`).join("")}${appendix.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${i === 0 ? '<h1 class="appendix">Appendix: Reinforced (road crossing) variant</h1>' : ""}${item}</td></tr>`).join("")}</tbody></table></div>`;
   return { title, html: documentOf(title, body) };

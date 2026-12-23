@@ -125,7 +125,8 @@ describe("the workbook", () => {
     expect(book.About!.some((row) => row[0] === "EXAMPLE DATA")).toBe(true);
     expect(table(book.Conduits!).map((row) => row.Thermal)).toEqual(["EXAMPLE DATA", "EXAMPLE DATA"]);
     expect(table(book.Cables!).map((row) => row.Thermal)).toEqual(["EXAMPLE DATA", "EXAMPLE DATA"]);
-    for (const name of ["Results", "Per conduit", "Per position"]) expect(book[name]![0]![0], name).toContain("EXAMPLE DATA");
+    for (const name of ["Results", "Per conduit", "Per position"]) expect(book[name]![0]![0], name).toMatch(/EXAMPLE DATA\. Alpha build/);
+    expect(book.About![2]![1]).toMatch(/^Alpha build\. /);
   });
 
   it("adds the Reinforced variant with its change from Basic", () => {
