@@ -405,3 +405,37 @@ function assertLabelsInside(svg: string): void {
     expect(inside, `${text[3]} at ${x},${y}`).toBe(true);
   }
 }
+
+describe("Reinforced values and messages from a file", () => {
+  it("blocks values it cannot use instead of taking a default", () => {
+    for (const [key, value] of [["cover", "abc"], ["topDepth", "-5 in"], ["spacing", "0 in"], ["barDiameter", "-1 in"], ["barSize", "#99"]] as const) {
+      const session = start();
+      must(session, { command: "document.set", path: "banks[0].reinforced", value: { enabled: true, [key]: value } });
+      const out = run(session);
+      expect(out.ok, key).toBe(false);
+      expect(out.errors.map((issue) => issue.path), key).toContain(`banks[0].reinforced.${key}`);
+      expect(out.reinforcedResult).toBeUndefined();
+    }
+  });
+
+  it("says which variant is over its limit", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true, solveMode: "C" } });
+    must(session, { command: "load.set", id: "C1", circuit: { currentA: "800" } });
+    const over = run(session).warnings.filter((issue) => issue.code === "OVER_LIMIT").map((issue) => issue.message.startsWith("Reinforced: "));
+    expect(over).toContain(true);
+    expect(over).toContain(false);
+  });
+
+  it("solves a conduit given by depth at the same place as one given by y", () => {
+    const current = (change: Record<string, unknown>) => {
+      const session = start();
+      must(session, { command: "bank.update", bank: { reinforced: { topDepth: "50" } } });
+      const raw = bankOf(session);
+      const { y: _y, ...rest } = (raw.conduits as Raw[])[0]!;
+      must(session, { command: "document.set", path: "banks[0].conduits[0]", value: { ...rest, ...change } });
+      return run(session).reinforcedResult!.normal!.circuits[0]!.currentA!;
+    };
+    expect(current({ depth: "44 in" })).toBeCloseTo(current({ y: "8 in" }), 6);
+  });
+});

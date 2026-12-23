@@ -10,6 +10,7 @@ import {
   drawingItemIssues,
   readBareGrounds,
   readReinforced,
+  reinforcedInputIssues,
   reinforcedIssues,
 } from "./reinforced.ts";
 import type { Issue } from "./types.ts";
@@ -23,6 +24,7 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
   const units = unitsOf(root);
   const raw = found?.bank ?? {};
   const settings = isRaw(raw) ? readReinforced(raw, units, layout.envelope?.topDepthM ?? null) : null;
+  const unusable = isRaw(raw) ? reinforcedInputIssues(raw, units, found?.path ?? layout.id) : [];
   const grounds = isRaw(raw) ? readBareGrounds(raw, units) : [];
 
   const basicItems = drawingItemIssues({
@@ -39,7 +41,7 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
   const derived = deriveReinforced(layout.conduits, settings);
   if (!derived) {
     return {
-      errors: [...basic.errors, ...basicItems.errors],
+      errors: [...basic.errors, ...basicItems.errors, ...unusable],
       warnings: [...basic.warnings, ...basicItems.warnings, { code: "REINFORCED", message: "Add a conduit before the Reinforced envelope can be built.", path: layout.id }],
     };
   }
@@ -51,7 +53,7 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
     grounds: grounds.map((ground) => ({ ...ground, xM: ground.xM + derived.shiftXM, yM: ground.yM + derived.shiftYM })),
   });
   return {
-    errors: uniqueIssues([...basic.errors, ...basicItems.errors, ...cage.errors, ...reinforcedItems.errors]),
+    errors: uniqueIssues([...basic.errors, ...unusable, ...basicItems.errors, ...cage.errors, ...reinforcedItems.errors]),
     warnings: uniqueIssues([...basic.warnings, ...basicItems.warnings, ...cage.warnings, ...reinforcedItems.warnings]),
   };
 }

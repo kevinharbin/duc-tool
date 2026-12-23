@@ -22,7 +22,7 @@ import {
 } from "../schema/document.ts";
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
-import { reinforcedSolverBank } from "../engine/reinforced.ts";
+import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
 import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
@@ -245,7 +245,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       const result = solveBank(bank);
       const reinforcedResult = reinforcedBank ? solveBank(reinforcedBank) : undefined;
       return {
-        ...base(session, command, session.parsed.ok && result.errors.length === 0 && (reinforcedResult?.errors.length ?? 0) === 0, [...session.parsed.errors, ...result.errors, ...(reinforcedResult?.errors ?? [])], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...(reinforcedResult?.warnings ?? [])]),
+        ...base(session, command, session.parsed.ok && result.errors.length === 0 && (reinforcedResult?.errors.length ?? 0) === 0, [...session.parsed.errors, ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])], [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])]),
         assumptions: result.assumptions,
         result,
         reinforcedResult,
@@ -266,8 +266,8 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       interfaceVersion: COMMAND_INTERFACE_VERSION,
       revisionId: session.revisionId,
       units: "si",
-      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...(reinforcedResult?.warnings ?? [])],
-      errors: [...session.parsed.errors, ...result.errors, ...(reinforcedResult?.errors ?? [])],
+      warnings: [...session.parsed.warnings, ...geometry.warnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
+      errors: [...session.parsed.errors, ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
       assumptions: [...session.parsed.assumptions, ...result.assumptions],
       result,
       reinforcedResult,

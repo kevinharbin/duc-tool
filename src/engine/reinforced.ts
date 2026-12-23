@@ -136,6 +136,29 @@ export function readReinforced(bank: Raw, units: "us" | "si", basicTopDepthM: nu
   };
 }
 
+/** Entered values that cannot be used. Without this a default would take their place and no message would say so. */
+export function reinforcedInputIssues(bank: Raw, units: "us" | "si", path: string): Issue[] {
+  if (!isRaw(bank.reinforced) || bank.reinforced.enabled !== true) return [];
+  const raw = bank.reinforced;
+  const rules = { barDiameter: "positive", spacing: "positive", clear: "any", cover: "any", topDepth: "zero-up", minClear: "zero-up", minCover: "zero-up", minTopDepth: "zero-up" } as const;
+  const given = (value: unknown) => value != null && value !== "";
+  const out = Object.entries(rules).flatMap(([key, rule]): Issue[] => {
+    if (!given(raw[key])) return [];
+    const value = readLength(raw[key], units);
+    if (value != null && (rule === "any" || (rule === "positive" ? value > 0 : value >= 0))) return [];
+    return [{ code: "REINFORCED_INPUT", message: `The Reinforced ${key} '${String(raw[key])}' is not a usable length.`, path: `${path}.reinforced.${key}` }];
+  });
+  if (given(raw.barSize) && !given(raw.barDiameter) && barDiameterIn(String(raw.barSize)) == null) {
+    out.push({ code: "REINFORCED_INPUT", message: `There is no bar size '${String(raw.barSize)}'. Enter a size such as #5, or give the bar diameter.`, path: `${path}.reinforced.barSize` });
+  }
+  return out;
+}
+
+/** Marks messages of the Reinforced solve. Both variants name the same circuits and conduits. */
+export function reinforcedLabel(issues: readonly Issue[]): Issue[] {
+  return issues.map((issue) => ({ ...issue, message: `Reinforced: ${issue.message}` }));
+}
+
 export function deriveReinforced(
   conduits: readonly ConduitPlace[],
   settings: ReinforcedSettings,
@@ -178,7 +201,7 @@ export function placeBars(
   spacingM: number,
 ): LayoutBar[] {
   // A tiny spacing would place overlapping bars and can freeze the drawing.
-  const step = Math.max(spacingM, diameterM);
+  const step = Math.max(spacingM, diameterM, 0.005);
   const top = evenAlong(cage.x0M, cage.x1M, step);
   const bottom = evenAlong(cage.x0M, cage.x1M, step);
   const left = evenAlong(cage.y0M, cage.y1M, step);
