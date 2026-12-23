@@ -11,7 +11,8 @@ export type ConduitMaterial = "sch40-pvc" | "sch80-pvc" | "rgs";
 
 export interface ConduitType {
   id: string;
-  material: ConduitMaterial;
+  /** "project" for a row that belongs to one project file. */
+  material: ConduitMaterial | "project";
   materialLabel: string;
   tradeSize: string;
   odIn: number;
@@ -67,6 +68,6 @@ export const CONDUIT_TYPES: ConduitType[] = CONDUIT_MATERIALS.flatMap((material,
   }),
 );
 
-export function findConduitType(id: string): ConduitType | undefined {
-  return CONDUIT_TYPES.find((type) => type.id === id);
+export function findConduitType(id: string, types: readonly ConduitType[] = CONDUIT_TYPES): ConduitType | undefined {
+  return types.find((type) => type.id === id);
 }

@@ -8,6 +8,7 @@
 import { defaultAlpha, scaleResistance } from "../engine/electrical.ts";
 import { coreAssemblyForRow } from "./core-assembly.ts";
 import type { CableRow } from "./types.ts";
+import { cellNumber, cellText, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
 
 export interface CableEntry {
   insulationRho?: unknown;
@@ -30,6 +31,7 @@ export type CableResult = { ok: true; value: CableForCircuit } | { ok: false; me
 const inch = (value: number) => `${Number(value.toFixed(6))} in`;
 
 export function isShieldedRow(row: CableRow): boolean {
+  if (row.vendorRow) return row.shield_type !== "none";
   return (row.cores === 1 && /^M/.test(row.family ?? "")) || coreAssemblyForRow(row) === "screened";
 }
 
@@ -38,7 +40,67 @@ function awgDiameterIn(awg: number): number {
   return 0.005 * 92 ** ((36 - awg) / 39);
 }
 
+/**
+ * The cable of a project row. The row gives every dimension, and also the
+ * shield resistance. A thermal resistivity on the row is used where the entry
+ * is blank, and is never filled in when both are.
+ */
+function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
+  const at = (name: string) => cellNumber(row, name);
+  const text = (name: string) => cellText(row, VENDOR_COLUMNS.find((column) => column.name === name)!);
+  const onRow = (name: string) => (at(name) == null ? undefined : `${at(name)} Ccm/W`);
+  const insulationRho = blank(entry.insulationRho) ? onRow("ins_rho") : entry.insulationRho;
+  if (blank(insulationRho)) return { ok: false, message: "Enter the insulation thermal resistivity. The row does not give it." };
+  const three = text("cores") === "3";
+  const metal = text("cond_material") as "Cu" | "Al";
+  const conductor = at("cond_od_in")!;
+  const shieldType = text("shield_type");
+  const shielded = shieldType !== "none";
+  const thickness = at("shield_thk_in");
+  const mean = at("shield_mean_dia_in");
+  const notes: string[] = [];
+  // Layers between the insulation and the shield are counted as insulation.
+  const insulationOd = shielded ? mean! - thickness! : conductor + 2 * at("ins_thk_in")!;
+  const cable: Record<string, unknown> = {
+    libraryId: text("type_id").trim(),
+    material: metal,
+    rdc20: `${Number((at("rdc_20C_ohm_kft")! * 1000).toPrecision(9))} uOhm/ft`,
+    conductorDiameter: inch(conductor),
+    insulationOuterDiameter: inch(insulationOd),
+    insulationRho,
+    tempNormalC: at("temp_normal_C"),
+  };
+  const jacketRho = blank(entry.jacketRho) ? onRow("jacket_rho") : entry.jacketRho;
+  if (!blank(jacketRho)) cable.jacketRho = jacketRho;
+  if (at("ks") != null) cable.ks = at("ks");
+  if (at("kp") != null) cable.kp = at("kp");
+  const armoured = !["", "none"].includes(text("armor_type"));
+  if (armoured) notes.push("The armor on this cable is counted as part of the jacket. Its loss is left out.");
+  if (three) {
+    const outside = at("jacket_thk_in")! + (at("armor_thk_in") ?? 0);
+    if (outside > 0) cable.jacketThickness = inch(outside);
+  } else cable.jacketOuterDiameter = inch(at("overall_od_in")!);
+  const emergency = at("temp_emerg_C");
+  if (emergency != null) {
+    const source = text("temp_emerg_source");
+    Object.assign(cable, { tempEmergC: emergency, tempEmergSource: source === "datasheet" ? "datasheet" : source === "default standard" ? "default-standard" : "user" });
+  } else if (at("voltage_kV")! <= 2 && text("ins_material") !== "PVC") Object.assign(cable, { tempEmergC: 130, tempEmergSource: "default-standard" });
+  if (shielded) {
+    const wires = shieldType === "wire" || shieldType === "concentric neutral";
+    if (three && wires) return { ok: false, message: "A 3/C cable with wire shields is not calculated. Tape shields on each core are." };
+    cable.shield = {
+      form: wires ? "wires" : "tape",
+      ...(wires ? { wireDiameter: inch(thickness!) } : { thickness: inch(thickness!) }),
+      meanDiameter: inch(mean!),
+      rdc20: blank(entry.shieldRdc20) ? `${Number((at("shield_rdc_ohm_kft")! * 1000).toPrecision(9))} uOhm/ft` : entry.shieldRdc20,
+    };
+  }
+  if (three) cable.coreAssembly = shielded ? "screened" : "unscreened";
+  return { ok: true, value: { cable, construction: three ? "3/C" : "1/C", overallDiameter: three ? inch(at("overall_od_in")!) : null, shielded, notes } };
+}
+
 export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
+  if (row.vendorRow) return cableFromVendorRow(row.vendorRow, entry);
   if (row.cores !== 1 && row.cores !== 3) {
     return { ok: false, message: `${row.id} is a ${row.cores}/C cable. The engine calculates 1/C and 3/C cables only.` };
   }

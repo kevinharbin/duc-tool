@@ -13,7 +13,10 @@ import {
   type ProjectDocument,
   type RevisionEntry,
 } from "../schema/document.ts";
-import { commentProblem, expandEditorCommand, isEditorCommand, type EditorRequest } from "./editor.ts";
+import { unitsOf } from "../schema/layout.ts";
+import { spacerWrites } from "../library/array-layout.ts";
+import { commentProblem, expandEditorCommand, isEditorCommand, written, type EditorRequest } from "./editor.ts";
+import { refuseCapIssue } from "./size.ts";
 
 export interface WriteCommand extends EditorRequest {
   path?: string;
@@ -69,16 +72,30 @@ export function applyWrites(
     if (command != null && isEditorCommand(command.command)) {
       const expanded = expandEditorCommand(doc.raw, command);
       if (!expanded.ok) return expanded;
-      steps = expanded.writes.map((write) => ({ command: "document.set", ...write, provenance: command.provenance }));
+      steps = expanded.writes.map(({ keepTag, ...write }) => ({
+        command: "document.set",
+        ...write,
+        provenance: keepTag ? provenanceAt(doc, write.path) : write.provenance ?? command.provenance,
+      }));
     }
     for (const step of steps) {
       const applied = applyOne(doc, step);
       if (!applied.ok) return applied;
       if (applied.change) changes.push(applied.change);
     }
+    // A vendor spacer holds its conduits, so their positions follow every change.
+    for (const write of spacerWrites(doc.raw, (metres) => written(metres, unitsOf(doc.raw)))) {
+      const applied = applyOne(doc, { command: "document.set", ...write, provenance: "library" });
+      if (!applied.ok) return applied;
+      if (applied.change) changes.push(applied.change);
+    }
   }
   if (changes.length === 0) {
     return { ok: true, changes: [], revisionEntry: null, document: source, committed: false };
+  }
+  const cap = refuseCapIssue(doc.raw);
+  if (cap) {
+    return { ok: false, code: "MODEL_CAP", message: cap.message, path: cap.path };
   }
   const revisionEntry: RevisionEntry = {
     id: meta.nextRevisionId,

@@ -210,10 +210,12 @@ describe("circuits", () => {
     must(session, { command: "circuit.remove", id: "C2" });
     must(session, { command: "circuit.update", id: "C1", circuit: { sets: 2 } });
     const one = run(session).result!.normal!.conductors;
-    // From a separate solve of the same six shields at the packed positions, outside this repo's code.
-    const separate = [0.0663, 0.2462, 0.1718, 0.064, 0.3687, 0.281];
-    two.forEach((item, i) => expect(item.ysc).toBeCloseTo(separate[i]!, 3));
-    one.forEach((item, i) => expect(item.ysc).toBeCloseTo(separate[i]!, 2));
+    // From a separate solve of the same six shields at the packed positions, outside this repo's code,
+    // with one current in all phases of a circuit.
+    const separateTwo = [0.0554, 0.2138, 0.2019, 0.0492, 0.3369, 0.3226];
+    const separateOne = [0.0559, 0.2169, 0.2046, 0.049, 0.3332, 0.3189];
+    two.forEach((item, i) => expect(item.ysc).toBeCloseTo(separateTwo[i]!, 3));
+    one.forEach((item, i) => expect(item.ysc).toBeCloseTo(separateOne[i]!, 3));
   });
 
   it("keeps grounds at 0 A, draws them and counts them for fill", () => {

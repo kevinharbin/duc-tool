@@ -16,12 +16,13 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "@tanstack/table-core": "8.21.3",
     "@types/node": "22.15.21",
     "esbuild": "0.25.5",
-    "svelte": "5.33.0",
+    "svelte": "5.63.0",
     "typescript": "5.8.3",
-    "vite": "6.3.5",
+    "vite": "6.4.6",
     "vite-plugin-singlefile": "2.2.0",
-    "vitest": "3.1.4"
+    "vitest": "4.1.12"
   }
 }

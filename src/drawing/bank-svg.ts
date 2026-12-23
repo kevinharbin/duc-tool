@@ -35,34 +35,65 @@ export function showLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
 }
 
-export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""): BankSvg | null {
+export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null): BankSvg | null {
+  const first = drawSheet(layout, units, projectName);
+  if (!first) return null;
+  if (!below) return first;
+  const second = drawSheet(below, units, projectName);
+  if (!second) return first;
+  const gap = 0.4;
+  const widthIn = Math.max(first.widthIn, second.widthIn);
+  const heightIn = first.heightIn + gap + second.heightIn;
+  const nest = (sheet: BankSvg, y: number) => {
+    const view = /viewBox="([^"]+)"/.exec(sheet.svg)?.[1] ?? `0 0 ${sheet.widthIn} ${sheet.heightIn}`;
+    const body = sheet.svg.replace(/^<svg[^>]*>\n?/, "").replace(/<\/svg>\s*$/, "");
+    return `<svg x="0" y="${n(y)}" width="${n(sheet.widthIn)}" height="${n(sheet.heightIn)}" viewBox="${view}">${body}</svg>`;
+  };
+  const svg = `<svg xmlns="${SVG_NS}" width="${n(widthIn)}in" height="${n(heightIn)}in" viewBox="0 0 ${n(widthIn)} ${n(heightIn)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${nest(first, 0)}\n${nest(second, first.heightIn + gap)}\n</svg>\n`;
+  return { svg, widthIn, heightIn };
+}
+
+function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string): BankSvg | null {
   if (!layout.envelope && layout.conduits.length === 0) return null;
-  const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), 0);
-  const low = Math.max(...layout.conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M), 0);
+  const extras = drawingExtent(layout);
+  const right = Math.max(...layout.conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M), extras.right, 0);
+  const low = Math.max(...layout.conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M), extras.low, 0);
   const width = layout.envelope ? layout.envelope.widthM * IN_PER_M : right;
   const height = layout.envelope ? layout.envelope.heightM * IN_PER_M : low;
   const text = Math.max(width, height) * 0.03;
   const line = text * 0.06;
   // A conduit outside the concrete is still on the page.
-  const minX = Math.min(0, ...layout.conduits.map((c) => (c.xM - c.outerDiameterM / 2) * IN_PER_M));
-  const minY = Math.min(0, ...layout.conduits.map((c) => (c.yM - c.outerDiameterM / 2) * IN_PER_M));
+  const minX = Math.min(0, extras.left, ...layout.conduits.map((c) => (c.xM - c.outerDiameterM / 2) * IN_PER_M));
+  const minY = Math.min(0, extras.top, ...layout.conduits.map((c) => (c.yM - c.outerDiameterM / 2) * IN_PER_M));
   const maxX = Math.max(width, right);
   const maxY = Math.max(height, low);
-  const box = { x: minX - text * 6, y: minY - text * 5, w: maxX - minX + text * 13, h: maxY - minY + text * 14 };
+  const rightPad = text * (layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 ? 22 : 13);
+  const box = { x: minX - text * 6, y: minY - text * 7, w: maxX - minX + rightPad, h: maxY - minY + text * 18 };
   const show = (inches: number) => showLength(inches, units);
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
-  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "") =>
-    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${INK}" stroke-width="${n(line)}"${extra}/>`);
+  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "", colour = INK) =>
+    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${colour}" stroke-width="${n(line)}"${extra}/>`);
   const say = (x: number, y: number, content: string, extra = "", size = text) =>
     out.push(`<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}" fill="${INK}"${extra}>${xml(content)}</text>`);
   const middle = ' text-anchor="middle"';
 
   out.push(`<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" fill="#ffffff"/>`);
-  say(box.x + text, box.y + text * 1.6, `${layout.name} cross-section${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
+  const variant = layout.variant === "reinforced" ? " Reinforced" : "";
+  say(box.x + text, box.y + text * 1.6, `${layout.name}${variant} cross-section${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
   if (layout.envelope) {
     out.push(`<rect id="concrete" x="0" y="0" width="${n(width)}" height="${n(height)}" fill="#e7e1d6" stroke="${INK}" stroke-width="${n(line * 1.5)}"/>`);
     say(box.x + text, box.y + text * 3, `Top at ${show(layout.envelope.topDepthM * IN_PER_M)} ${unit}, concrete ${show(width)} x ${show(height)} ${unit}`);
+  }
+  if (layout.variant === "reinforced" && layout.cage && !layout.hideRebar) {
+    const { x0M, y0M, x1M, y1M } = layout.cage;
+    out.push(`<rect data-rebar-tie="true" x="${n(x0M * IN_PER_M)}" y="${n(y0M * IN_PER_M)}" width="${n((x1M - x0M) * IN_PER_M)}" height="${n((y1M - y0M) * IN_PER_M)}" fill="none" stroke="#5a4632" stroke-width="${n(line * 1.2)}"/>`);
+    for (const bar of layout.bars ?? []) {
+      out.push(`<circle data-bar="${xml(bar.id)}" cx="${n(bar.xM * IN_PER_M)}" cy="${n(bar.yM * IN_PER_M)}" r="${n((bar.diameterM / 2) * IN_PER_M)}" fill="#5a4632" stroke="${INK}" stroke-width="${n(line * 0.6)}"/>`);
+    }
+    if (layout.edgeM != null) {
+      say(box.x + text, box.y + text * 4.2, `Reinforced edge ${show(layout.edgeM * IN_PER_M)} ${unit} from the outermost conduit. Rebar is drawn only.`);
+    }
   }
 
   const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
@@ -102,11 +133,11 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
         : cable.circuitId ? CIRCUIT_COLOURS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLOURS.length]! : "#6a635a";
       out.push(`<circle data-cable="${cable.kind}" cx="${n(x)}" cy="${n(y)}" r="${n(cr)}" fill="${fill}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
       if (cable.kind !== "multiconductor") {
-        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cr)}" text-anchor="middle" fill="${cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
+        out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cableTextSize(cr, cable.label))}" text-anchor="middle" fill="${cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
       }
     }
     // Drawn last, over a halo, so a dimension line never runs through a label.
-    const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}`;
+    const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}`;
     tags.push(() => {
       say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(text * 0.35)}" stroke-linejoin="round" aria-hidden="true"`);
       say(cx, cy - r - text * 0.25, label, `${middle} font-weight="bold"`);
@@ -129,12 +160,25 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
       const from = cover.face === "top" ? 0 : cy + r;
       const x = cx + r * 0.6;
       stroke(x, from, x, from + gap);
-      say(x + text * 0.3, from + gap / 2 + text * 0.35, show(gap));
+      say(x - text * 0.3, from + gap / 2 + text * 0.35, show(gap), ' text-anchor="end"');
     }
   }
 
   for (const tag of tags) tag();
 
+  for (const ground of layout.bareGrounds ?? []) {
+    const cx = ground.xM * IN_PER_M;
+    const cy = ground.yM * IN_PER_M;
+    const r = (ground.diameterM / 2) * IN_PER_M;
+    out.push(`<circle data-bare-ground="${xml(ground.id)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${GROUND_COLOUR}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
+    const labelY = cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45;
+    say(cx, labelY, `${ground.id} 0 A`, middle, text * 0.75);
+  }
+  if (layout.warningTape?.shown && layout.envelope) {
+    const y = -text * 2.4;
+    stroke(0, y, width, y, ' data-warning-tape="true"', "#c45c12");
+    say(0, y - text * 0.35, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.75);
+  }
   const bar = scaleBar(Math.max(width, height), units);
   const barY = below + text * 2.6;
   stroke(0, barY, bar.inches, barY, ' data-scale-bar="true"');
@@ -142,15 +186,41 @@ export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = ""
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
   say(0, barY + text * 1.9, `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
+  if (layout.drawingNotes) say(0, barY + text * 3.1, layout.drawingNotes, "", text * 0.8);
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;
   return { svg, widthIn: box.w, heightIn: box.h };
+}
+
+function drawingExtent(layout: BankLayout): { left: number; right: number; top: number; low: number } {
+  let left = 0;
+  let right = 0;
+  let top = 0;
+  let low = 0;
+  for (const bar of layout.hideRebar ? [] : layout.bars ?? []) {
+    left = Math.min(left, (bar.xM - bar.diameterM / 2) * IN_PER_M);
+    right = Math.max(right, (bar.xM + bar.diameterM / 2) * IN_PER_M);
+    top = Math.min(top, (bar.yM - bar.diameterM / 2) * IN_PER_M);
+    low = Math.max(low, (bar.yM + bar.diameterM / 2) * IN_PER_M);
+  }
+  for (const ground of layout.bareGrounds ?? []) {
+    left = Math.min(left, (ground.xM - ground.diameterM / 2) * IN_PER_M);
+    right = Math.max(right, (ground.xM + ground.diameterM / 2) * IN_PER_M);
+    top = Math.min(top, (ground.yM - ground.diameterM / 2) * IN_PER_M);
+    low = Math.max(low, (ground.yM + ground.diameterM / 2) * IN_PER_M);
+  }
+  return { left, right, top, low };
 }
 
 function scaleBar(spanIn: number, units: "us" | "si"): { inches: number; label: string } {
   const steps = units === "us" ? [1, 2, 3, 6, 12, 24, 36, 60, 120] : [25, 50, 100, 200, 500, 1000, 2000].map((mm) => mm / 25.4);
   const inches = steps.filter((step) => step <= spanIn * 0.5).pop() ?? steps[0]!;
   return { inches, label: units === "us" ? `${inches} in` : `${Math.round(inches * 25.4)} mm` };
+}
+
+/** Letter height that keeps a cable's label inside the cable. */
+export function cableTextSize(radius: number, label: string): number {
+  return Math.min(radius, (radius * 3) / label.length);
 }
 
 function n(value: number): string {

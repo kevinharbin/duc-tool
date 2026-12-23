@@ -6,9 +6,10 @@
    * click. Each drop is one change.
    */
   import { concreteCover } from "../engine/geometry.ts";
-  import { centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
+  import { cableTextSize, centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
+  import type { LayoutCable } from "../schema/layout.ts";
   import { defaultSnap, snapConduit } from "./snap.ts";
 
   interface Props {
@@ -21,14 +22,19 @@
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
     locked: boolean;
-    onselect: (id: string) => void;
+    onselect: (id: string, extend?: boolean) => void;
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
+    /** Why one cable may not go to a conduit, or null when it may. */
+    cableProblem: (cable: LayoutCable, conduitId: string) => string | null;
+    onmovecable: (cable: LayoutCable, conduitId: string) => void;
   }
-  let { layout, units, selected, blocked, warned, placingM, locked, onselect, onmove, onplace }: Props = $props();
+  let { layout, units, selected, blocked, warned, placingM, locked, onselect, onmove, onplace, cableProblem, onmovecable }: Props = $props();
 
   let svg = $state<SVGSVGElement | null>(null);
   let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
+  /** One cable on its way to another conduit, with what each conduit would answer. */
+  let carry = $state<{ cable: LayoutCable; from: string; x: number; y: number; px: number; py: number; startX: number; startY: number; moved: boolean; answers: Record<string, string | null> } | null>(null);
   let ghost = $state<{ x: number; y: number } | null>(null);
 
   let width = $derived((layout.envelope?.widthM ?? 0.6) * IN_PER_M);
@@ -36,6 +42,9 @@
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
   let pad = $derived(span * 0.17);
+  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
+  let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
+  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0) ? 1.8 : 1));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
@@ -59,7 +68,7 @@
 
   function press(event: PointerEvent, id: string) {
     if (placingM != null || event.button !== 0) return;
-    onselect(id);
+    onselect(id, event.shiftKey);
     const point = at(event);
     const conduit = layout.conduits.find((item) => item.id === id);
     if (locked || !point || !conduit) return;
@@ -67,9 +76,33 @@
     drag = { id, dx: conduit.xM - point.x, dy: conduit.yM - point.y, startX: event.clientX, startY: event.clientY, x: conduit.xM, y: conduit.yM, moved: false };
   }
 
+  function pressCable(event: PointerEvent, conduitId: string, cable: LayoutCable) {
+    // A 3/C cable cannot be split, so it moves with its conduit.
+    if (placingM != null || event.button !== 0 || locked || !cable.ref) return;
+    const point = at(event);
+    if (!point) return;
+    event.stopPropagation();
+    onselect(conduitId);
+    svg?.setPointerCapture(event.pointerId);
+    const answers = Object.fromEntries(layout.conduits.filter((item) => item.id !== conduitId).map((item) => [item.id, cableProblem(cable, item.id)]));
+    carry = { cable, from: conduitId, x: point.x, y: point.y, px: event.clientX, py: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, answers };
+  }
+
+  let over = $derived.by(() => {
+    if (!carry?.moved) return null;
+    const { x, y } = carry;
+    return layout.conduits.find((item) => Math.hypot(item.xM - x, item.yM - y) <= item.outerDiameterM / 2)?.id ?? null;
+  });
+  let refusal = $derived(carry && over && over !== carry.from ? carry.answers[over] ?? null : null);
+
   function move(event: PointerEvent) {
     const point = at(event);
     if (!point) return;
+    if (carry) {
+      const moved = carry.moved || Math.hypot(event.clientX - carry.startX, event.clientY - carry.startY) >= 4;
+      carry = { ...carry, x: point.x, y: point.y, px: event.clientX, py: event.clientY, moved };
+      return;
+    }
     if (placingM != null) {
       const spot = snapConduit({ xM: point.x, yM: point.y }, placingM, layout.conduits, defaultSnap(units));
       ghost = { x: spot.xM, y: spot.yM };
@@ -85,6 +118,13 @@
   }
 
   function release() {
+    if (carry) {
+      const { cable, from } = carry;
+      const to = over;
+      carry = null;
+      if (to && to !== from) onmovecable(cable, to);
+      return;
+    }
     const done = drag;
     drag = null;
     if (!done?.moved) return;
@@ -106,7 +146,7 @@
   }
 
   function escape(event: KeyboardEvent) {
-    if (event.key === "Escape") drag = null;
+    if (event.key === "Escape") drag = carry = null;
   }
 </script>
 
@@ -115,20 +155,27 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad} ${-pad * 0.55} ${width + pad * 2} ${height + pad * 1.6}`}
+  viewBox={`${-pad} ${viewTop} ${width + pad + viewRight} ${height + pad * 1.9 - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}`}
   onpointermove={move}
   onpointerup={release}
-  onpointercancel={() => (drag = null)}
+  onpointercancel={() => (drag = carry = null)}
   onpointerdown={place}
   onpointerleave={() => (ghost = null)}
 >
   {#if layout.envelope}
     <rect x="0" y="0" {width} {height} class="concrete" />
     <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
-      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
+      {layout.variant === "reinforced" ? "Reinforced · " : ""}Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
     </text>
+  {/if}
+
+  {#if layout.variant === "reinforced" && layout.cage && !layout.hideRebar}
+    <rect x={layout.cage.x0M * IN_PER_M} y={layout.cage.y0M * IN_PER_M} width={(layout.cage.x1M - layout.cage.x0M) * IN_PER_M} height={(layout.cage.y1M - layout.cage.y0M) * IN_PER_M} class="tie" />
+    {#each layout.bars ?? [] as bar (bar.id)}
+      <circle data-bar={bar.id} cx={bar.xM * IN_PER_M} cy={bar.yM * IN_PER_M} r={(bar.diameterM / 2) * IN_PER_M} class="bar" />
+    {/each}
   {/if}
 
   {#each columns as x, i (x)}
@@ -154,10 +201,12 @@
       role="button"
       tabindex="0"
       data-conduit={conduit.id}
-      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}`}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}`}
       aria-pressed={selected.includes(conduit.id)}
       class="conduit"
       class:selected={selected.includes(conduit.id)}
+      class:allowed={carry?.moved && carry.answers[conduit.id] === null}
+      class:refused={carry?.moved && carry.answers[conduit.id] != null}
       class:warned={warned.includes(conduit.id)}
       class:blocked={blocked.includes(conduit.id)}
       onpointerdown={(event) => press(event, conduit.id)}
@@ -170,13 +219,13 @@
           {@const x = cx + cable.centre.xM * IN_PER_M}
           {@const y = cy + cable.centre.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
-          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} fill={cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" />
+          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
           {#if cable.kind !== "multiconductor"}
-            <text {x} y={y + cr * 0.35} font-size={cr} text-anchor="middle" class:light={cable.kind !== "neutral"}>{cable.label}</text>
+            <text {x} y={y + cr * 0.35} font-size={cableTextSize(cr, cable.label)} text-anchor="middle" class:light={cable.kind !== "neutral"}>{cable.label}</text>
           {/if}
         {/if}
       {/each}
-      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}</text>
+      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}</text>
     </g>
   {/each}
 
@@ -193,15 +242,33 @@
     {:else}
       {@const from = cover.face === "top" ? 0 : cy + r}
       <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
-      <text data-cover={cover.face} x={cx + r * 0.6 + text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text}>{show(gap)}</text>
+      <text data-cover={cover.face} x={cx + r * 0.6 - text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {/if}
   {/each}
 
+  {#each layout.bareGrounds ?? [] as ground (ground.id)}
+    {@const cx = ground.xM * IN_PER_M}
+    {@const cy = ground.yM * IN_PER_M}
+    {@const r = (ground.diameterM / 2) * IN_PER_M}
+    <circle data-bare-ground={ground.id} {cx} {cy} {r} class="bare" />
+    <text x={cx} y={cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45} font-size={text * 0.75} text-anchor="middle">{ground.id} 0 A</text>
+  {/each}
+  {#if tapeY != null}
+    <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
+    <text x="0" y={tapeY - text * 0.35} font-size={text * 0.75}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
+  {/if}
+  {#if layout.drawingNotes}
+    <text x="0" y={height + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
+  {/if}
+  {#if carry?.moved}
+    <circle cx={carry.x * IN_PER_M} cy={carry.y * IN_PER_M} r={(carry.cable.diameterM / 2) * IN_PER_M} class="ghost" />
+  {/if}
   {#if ghost && placingM != null}
     <circle cx={ghost.x * IN_PER_M} cy={ghost.y * IN_PER_M} r={(placingM / 2) * IN_PER_M} class="ghost" />
     <text x={ghost.x * IN_PER_M} y={ghost.y * IN_PER_M} font-size={text} text-anchor="middle">{show(ghost.x * IN_PER_M)}, {show(ghost.y * IN_PER_M)}</text>
   {/if}
 </svg>
+{#if carry && refusal}<div class="refusal" role="status" style:left="{carry.px + 14}px" style:top="{carry.py + 14}px">{refusal}</div>{/if}
 
 <style>
   svg { display: block; width: 100%; max-height: 34rem; background: #faf8f3; border: 1px solid #c9c0b2; border-radius: 0.4rem; user-select: none; }
@@ -216,8 +283,17 @@
   .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
   .warned .wall { fill: #f2cf7a; stroke: #8a5a00; stroke-width: 3; }
   .blocked .wall { fill: #e9b3ab; stroke: #a11d1d; stroke-width: 3; }
+  .loose { cursor: grab; }
+  .loose:hover { stroke-width: 2.5; }
+  .allowed .wall { fill: #bfe0c4; stroke: #1f6a34; stroke-width: 3; }
+  .refused { opacity: 0.45; }
+  .refusal { position: fixed; z-index: 5; max-width: 20rem; padding: 0.45rem 0.6rem; border-radius: 0.3rem; background: #1c1915; color: #fff; font-size: 0.85rem; pointer-events: none; }
   .dimension { stroke: #1c1915; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .ghost { fill: #1f5a7a33; stroke: #1f5a7a; vector-effect: non-scaling-stroke; pointer-events: none; }
   .tag { font-weight: 650; paint-order: stroke; stroke: #e7e1d6; stroke-width: 4; vector-effect: non-scaling-stroke; }
+  .bar { fill: #5a4632; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tie { fill: none; stroke: #5a4632; vector-effect: non-scaling-stroke; }
+  .bare { fill: #4d8b57; stroke: #1c1915; vector-effect: non-scaling-stroke; }
+  .tape { stroke: #c45c12; stroke-width: 2; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; }
 </style>

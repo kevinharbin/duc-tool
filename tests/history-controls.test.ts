@@ -60,9 +60,9 @@ function tiny() {
 }
 
 describe("undo and redo controls", () => {
-  it("disables undo and redo while a run is in progress and when the stacks are empty", () => {
+  it("leaves undo and redo available during a run and disables them only when the stacks are empty", () => {
     expect(historyButtons({ running: false, undoSteps: 0, redoSteps: 0 })).toEqual({ undoDisabled: true, redoDisabled: true });
-    expect(historyButtons({ running: true, undoSteps: 3, redoSteps: 2 })).toEqual({ undoDisabled: true, redoDisabled: true });
+    expect(historyButtons({ running: true, undoSteps: 3, redoSteps: 2 })).toEqual({ undoDisabled: false, redoDisabled: false });
     expect(historyButtons({ running: false, undoSteps: 1, redoSteps: 0 })).toEqual({ undoDisabled: false, redoDisabled: true });
   });
 

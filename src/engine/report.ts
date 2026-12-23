@@ -109,6 +109,8 @@ export interface CircuitReport {
   /** Hottest conductor in the circuit. */
   temperatureC: number | null;
   limitC: number | null;
+  /** The hottest conductor is over its limit. */
+  overLimit: boolean;
   loadFactor: number;
   lossFactor: number;
   bonding: BondingMode;

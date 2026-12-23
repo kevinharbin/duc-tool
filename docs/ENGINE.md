@@ -301,16 +301,24 @@ The assembly is read from the cable definition. `cable.coreAssembly` may be `scr
 
 `sets` on a circuit is the number of parallel conductors per phase in one duct. Phases repeat A, B, C. The current is per conductor, and a current-carrying neutral is one conductor per set. Grounds carry 0 A, so they are drawn and counted in the fill figure and are left out of the heat calculation. The fill figure is area only and is not a code check.
 
-`src/engine/geometry.ts` checks the layout before a run. Overlapping conduits and a conduit crossing the concrete face are errors, and the bank is not run. Touching conduits do not overlap. Cover under 3 in at the top or bottom or 2 in at a side, a gap under 1 in, and a conduit outside the concrete are warnings. A bank with a field that cannot be read is not run, so a circuit is never left out of the heat without a message.
+`src/engine/geometry.ts` checks the layout before a run. Overlapping conduits and a conduit crossing the concrete face are errors, and the bank is not run. Touching conduits do not overlap. Cover under 3 in at the top or bottom or 2 in at a side, a gap under 1 in, and a conduit outside the concrete are warnings. A conduit may give `y` (from the top of the envelope) or `depth` (from grade). `depth` stands in for a missing `y`, in the drawing and in the heat calculation. Both together must name one position.
+
+These also block a run: a negative or zero value that must be positive (resistivities, diameters, resistances, frequency), a fraction outside 0 to 1, insulation no larger than its conductor, two banks, conduits or circuits with one id, a circuit in a conduit that does not exist, a normal temperature at or below ambient, and directly buried cables in the same place.
+
+A bank with a field that cannot be read is not run, so a circuit is never left out of the heat without a message.
 
 ## 7. Solve modes (Core §5)
 
 The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
 
 - **A.** One scale on every solve-for circuit (`I = scale · share`, `share` default 1). Fixed-current circuits stay at the entered load. Fixed-temperature circuits are solved so the conductor stays at the entered temperature. The search keeps the largest scale at which every limited conductor is within its limit.
-- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. This is the AmpCalc Ex1a case (a different ampacity on each row).
+- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. This is the AmpCalc Ex1a case (a different ampacity on each row). One current flows in all phases of a circuit, so the hottest conductor sits at the limit and the others are cooler. This matters when the phases are in different ducts or have different shield loss. A current-carrying neutral that is hotter than its own limit sets the current too.
 - **C.** Currents are fixed, including a solve-for circuit, which must have a load. Temperatures are solved.
 - **D.** Each circuit uses its own role.
+
+A fixed-current circuit needs an entered current, and a blank one blocks the run. 0 A is an idle circuit. With both-ends bonding its shields still carry a little induced current; the solve uses 1 µA in the conductor there, because shield loss is held as a multiple of I², and reports 0 A.
+
+A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbours alone heat a solve-for circuit past its limit (its ampacity is then 0 A). A solve that did not converge shows no numbers in the table.
 
 A fixed-current circuit that is already over its limit at scale 0 is a blocking error and no uniform ampacity is reported. A fixed-current circuit that reaches its limit first is named, with the warning required by Core.
 
