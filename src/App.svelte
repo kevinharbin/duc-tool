@@ -479,7 +479,7 @@
         const held = heldByBank[ticket.bankId] ?? null;
         if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
         syncDisplayed();
-        status = "The run was cancelled. The last good results stay on screen, marked stale.";
+        status = held?.response.result ? "The run was cancelled. The last good results stay on screen, marked stale." : "The run was cancelled.";
         return;
       }
       if (outcome.status === "error") {

@@ -193,7 +193,7 @@ export function shellView(input: {
     exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,
     unvalidatedPaths,
     exampleFlags,
-    methodLabel: input.report?.methodLabel ?? (iec ? "IEC-style, unverified" : ""),
+    methodLabel: input.report?.methodLabel ?? (iec ? "IEC-style, unverified" : input.bank ? "Neher-McGrath" : ""),
     solveMode: input.report?.solveMode ?? input.bank?.solveMode ?? "",
   };
 }
