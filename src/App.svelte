@@ -30,12 +30,16 @@
   import LibraryPanel from "./ui/LibraryPanel.svelte";
   import ReinforcedPanel from "./ui/ReinforcedPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
+  import { overrideLines, overrideOf, valuesFor } from "./standards/values.ts";
+  import type { LibraryChange } from "./commands/data-snapshot.ts";
+  import { checkSaved } from "./commands/results-cache.ts";
+  import DataPanel from "./ui/DataPanel.svelte";
   import RunPanel from "./ui/RunPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { runEstimate } from "./ui/estimate.ts";
   import { debounceLatest, LIVE_DEBOUNCE_MS } from "./ui/live.ts";
   import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
-  import { solveInWorker, type WorkerSolveHandle } from "./ui/solver-client.ts";
+  import { solveApart, solveInWorker, type WorkerSolveHandle } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import ProjectPanel from "./ui/ProjectPanel.svelte";
   import { originIn, shown } from "./ui/edit-types.ts";
@@ -118,7 +122,15 @@
   let drawn = $derived(found && drawVariant === "reinforced" && isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true ? bankLayout(raw, found.id, "reinforced") : layout);
   let geometry = $derived(found ? bankChecks(raw, found.id) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
-  let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
+  let standards = $derived(valuesFor(raw));
+  let override = $derived(overrideOf(raw).override);
+  /** Built-in rows that changed since the file was saved, until they are updated or kept. */
+  let rowChanges = $state.raw<LibraryChange[]>([]);
+  /** What the check of the saved results found on open. */
+  let resultIssues = $state.raw<Issue[]>([]);
+  let checkingSaved = $state(false);
+  let stopChecking = () => undefined as void;
+  let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout, standards) : []);
   let onSpacer = $derived(found != null && spacerSetup(raw, found.bank) != null);
   let spacerNotes = $derived(found ? spacerIssues(raw, found.bank) : []);
   let conduitTypes = $derived(allConduitTypes(raw));
@@ -267,6 +279,8 @@
     picked = null;
     if (banks[0]) selectBank(banks[0].id);
     beginAutosave(restored?.key ?? projectKey(name, project?.name ?? ""), source?.text ?? null);
+    listRowChanges();
+    void checkSavedResults();
     return true;
   }
 
@@ -586,7 +600,7 @@
       }
       const parsed = session.parsed?.warnings ?? [];
       const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
-      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult);
+      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult, bankId);
       heldByBank = {
         ...heldByBank,
         [ticket.bankId]: {
@@ -636,8 +650,53 @@
     else suppressUnrunnable();
   }
 
+  /** Solves the banks with saved results again, in a worker of its own, and lists what differs. Core spec section 8. */
+  async function checkSavedResults() {
+    stopChecking();
+    const root = raw;
+    const first = executeCommand(session, { command: "results.check", dryRun: true });
+    resultIssues = first.warnings;
+    // Taken now, so an edit during the check does not reach it.
+    const jobs = (first.savedResults ?? []).map((bankId) => ({ bankId, ready: executeCommand(session, { command: "calc.run", bankId, dryRun: true }) }));
+    let stopped = false;
+    let cancel = () => undefined as void;
+    stopChecking = () => {
+      stopped = true;
+      checkingSaved = false;
+      cancel();
+    };
+    checkingSaved = jobs.length > 0;
+    for (const { bankId, ready } of jobs) {
+      const solve = ready.ok && ready.bank ? solveApart(ready.bank, ready.reinforcedBank) : null;
+      cancel = () => solve?.cancel();
+      const outcome = await solve?.promise;
+      if (stopped) return;
+      const done = outcome?.status === "done" ? outcome : null;
+      resultIssues = [...resultIssues, ...checkSaved(root, bankId, done?.result ?? null, done?.reinforcedResult)];
+    }
+    checkingSaved = false;
+  }
+
+  /** The open project is gone, or its inputs are no longer the ones the saved results belong to. */
+  function dropSavedCheck() {
+    stopChecking();
+    resultIssues = [];
+  }
+
+  function listRowChanges() {
+    rowChanges = readOnly ? [] : executeCommand(session, { command: "library.changes" }).libraryChanges ?? [];
+  }
+
+  function updateRows(ids?: string[]) {
+    status = edit({ command: "library.update", ids }) ?? "";
+    if (!status) dropSavedCheck();
+    listRowChanges();
+  }
+
   function newProject() {
     if (!mayLeave()) return;
+    rowChanges = [];
+    dropSavedCheck();
     executeCommand(session, { command: "project.create" });
     fileName = "";
     handle = null;
@@ -777,6 +836,25 @@
   {#if shownRun.stale}<p class="banner" role="status">Results are stale.</p>{/if}
   {#each issues.filter((issue) => issue.code === "SCHEMA_MIGRATED") as issue (issue.message)}<p class="notice" role="status">{issue.message}</p>{/each}
 
+  {#if override}
+    <p class="notice" role="status">Standards dataset in use: {override.name} ({override.source}). {overrideLines(override).join("; ") || "Its values equal the built-in ones"}.</p>
+  {/if}
+  {#if checkingSaved}<p class="note" role="status">Checking the saved results against a new calculation…</p>{/if}
+  {#each resultIssues as issue (issue.message)}<p class="notice" role="alert">{issue.message}</p>{/each}
+  {#if rowChanges.length > 0}
+    <section class="notice" aria-label="Built-in data changes">
+      <p>Built-in data used by this file has changed since it was saved. The file keeps its own values unless you update them.</p>
+      {#each rowChanges as change (change.kind + change.id)}
+        <p><strong>{change.id}</strong>, used by {change.uses.map((use) => `${use.bank} ${use.item}`).join(", ")}: {change.available
+          ? change.fields.map((item) => `${item.field} ${item.before ?? "—"} → ${item.after ?? "—"}`).join("; ")
+          : "no longer built in, so the saved values stay"}
+          {#if change.available}<button type="button" disabled={locked} onclick={() => updateRows([change.id])}>Update {change.id}</button>{/if}</p>
+      {/each}
+      {#if rowChanges.filter((change) => change.available).length > 1}<button type="button" disabled={locked} onclick={() => updateRows()}>Update all</button>{/if}
+      <button type="button" onclick={() => (rowChanges = [])}>Keep the saved values</button>
+    </section>
+  {/if}
+
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
       <h2>Cross-section</h2>
@@ -910,7 +988,7 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit} />
+              <SoilPanel defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit} />
             {/key}
           {:else}
             <h2>Soil / thermal</h2>
@@ -941,7 +1019,8 @@
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
-          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>{/if}
+          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>
+            <DataPanel {raw} {locked} {edit} />{/if}
         {/if}
       </div>
 

@@ -11,7 +11,7 @@ export interface Difference {
 }
 
 /** Bookkeeping about the inputs, not inputs. */
-const SKIPPED = new Set(["provenance", "revisionLog", "libraryRefs"]);
+const SKIPPED = new Set(["provenance", "revisionLog", "libraryRefs", "dataSnapshot", "resultsCache"]);
 const ONE: Record<string, string> = { banks: "bank", conduits: "conduit", circuits: "circuit", grounds: "ground", placements: "place" };
 
 export function compareProjects(before: string | null, after: string): Difference[] {

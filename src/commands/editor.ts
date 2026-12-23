@@ -17,6 +17,8 @@ import { cellOf, spacerSetup } from "../library/array-layout.ts";
 import { CUSTOM_SPACER } from "../library/spacers.ts";
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
+import { libraryUpdateWrites } from "./data-snapshot.ts";
+import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { findConduitType } from "../library/conduits.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
 import { tradeSizeOd } from "../library/spacers.ts";
@@ -34,7 +36,7 @@ import {
   type Raw,
 } from "../schema/layout.ts";
 import { circuitPlaces, isNeutralPlace, isSplit, movedCable, phaseCountOf, placesToFields, setCountOf, splitIssues } from "../schema/split.ts";
-import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
+import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
 import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
@@ -78,6 +80,10 @@ export interface EditorRequest {
   resetCable?: string[];
   /** circuit.move: the conduit to move to. Alone it moves the whole circuit. */
   conduitId?: string;
+  /** library.update: the row ids to take over. Without it, every changed row. */
+  ids?: string[];
+  /** standards.load */
+  dataset?: unknown;
   /** circuit.move: move one cable only. A, B, C, N or "ground". */
   phase?: string;
   /** circuit.move with phase: the parallel set, from 1. Default 1. */
@@ -112,6 +118,8 @@ export interface EditorLibrary {
   /** A built-in row, to copy. */
   row(id: string): CableRow | undefined;
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
+  /** The cable a row gives. The row may be the one a project file kept. */
+  build(row: CableRow, entry: CableEntry): CableResult;
 }
 
 let library: EditorLibrary | null = null;
@@ -119,6 +127,10 @@ let library: EditorLibrary | null = null;
 /** The HTML shell and the tests register this. The headless solver does not need it. */
 export function registerEditorLibrary(impl: EditorLibrary): void {
   library = impl;
+}
+
+export function editorLibrary(): EditorLibrary | null {
+  return library;
 }
 
 class Refusal extends Error {
@@ -157,6 +169,9 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
 /** Commands on the project itself. They need no bank. */
 const PROJECT_COMMANDS: Record<string, (root: Raw, request: EditorRequest) => Write[]> = {
   "project.update": projectUpdate,
+  "library.update": libraryRowsUpdate,
+  "standards.load": standardsLoad,
+  "standards.clear": standardsClear,
   "cable.add": cableAdd,
   "cable.update": cableUpdate,
   "conduitType.add": (root, request) => libraryAdd(root, request, "conduitTypes"),
@@ -479,7 +494,7 @@ function soilSet(ctx: Context, request: EditorRequest): Write[] {
       put(item.key, next);
       if (ctx.bank[item.alias] !== undefined) put(item.alias, undefined);
       // The [N4] source belongs to the offered default, not to a value typed over it.
-      if (given[item.source] === undefined && ctx.bank[item.source] === N4_SOURCE) put(item.source, undefined);
+      if (given[item.source] === undefined && String(ctx.bank[item.source] ?? "").endsWith("[N4]")) put(item.source, undefined);
     }
     if (given[item.source] !== undefined) put(item.source, blank(given[item.source]) ? undefined : String(given[item.source]).trim());
   }
@@ -677,6 +692,25 @@ function conduitDelete(ctx: Context, request: EditorRequest): Write[] {
   }
   if (inside.length > 0) writes.push({ path: `${ctx.path}.circuits`, value: ctx.circuits.filter((circuit) => !inside.includes(circuit)) });
   return writes;
+}
+
+// ---- built-in data and standards values
+
+function libraryRowsUpdate(root: Raw, request: EditorRequest): Write[] {
+  const writes = libraryUpdateWrites(root, library, request.ids);
+  if (writes.length === 0) throw new Refusal("NO_CHANGE", "No built-in row used here has changed since this file was saved.");
+  return writes;
+}
+
+function standardsLoad(_root: Raw, request: EditorRequest): Write[] {
+  const read = readOverride(request.dataset);
+  if (!read.ok) throw new Refusal("STANDARDS", read.message);
+  return [{ path: "standardsOverride", value: { fileType: STANDARDS_FILE_TYPE, ...read.value } }];
+}
+
+function standardsClear(root: Raw): Write[] {
+  if (root.standardsOverride == null) throw new Refusal("STANDARDS", "No standards dataset is in use.");
+  return [{ path: "standardsOverride", value: undefined }];
 }
 
 // ---- project library rows

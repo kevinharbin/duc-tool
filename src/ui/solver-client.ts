@@ -107,3 +107,21 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
     },
   };
 }
+
+/** One solve in a worker of its own, so it neither waits for a run nor stops one. */
+export function solveApart(bank: NormalizedBank, reinforced: NormalizedBank | null | undefined): { promise: Promise<WorkerSolveOutcome>; cancel: () => void } {
+  const own = new SolverWorker();
+  let finish: (outcome: WorkerSolveOutcome) => void = () => undefined;
+  const promise = new Promise<WorkerSolveOutcome>((resolve) => {
+    finish = (outcome) => {
+      own.terminate();
+      resolve(outcome);
+    };
+  });
+  own.onmessage = (event: MessageEvent<SolveJobReply>) => {
+    if (event.data.type !== "progress") finish(outcomeFromReply(event.data)!);
+  };
+  own.onerror = (event) => finish({ status: "error", message: event.message || "The solver worker stopped with an error." });
+  own.postMessage({ type: "solve", id: 1, bankId: "", revisionId: 0, bank, reinforced } satisfies SolveJobRequest);
+  return { promise, cancel: () => finish({ status: "cancelled" }) };
+}

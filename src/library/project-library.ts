@@ -40,7 +40,11 @@ export function allConduitTypes(root: unknown): ConduitType[] {
 }
 
 export function projectSpacers(root: unknown): SpacerRow[] {
-  return projectRows(root, "spacers").flatMap((row) => {
+  return readSpacers(projectRows(root, "spacers"));
+}
+
+function readSpacers(rows: Raw[]): SpacerRow[] {
+  return rows.flatMap((row) => {
     if (!text(row.id) || !positive(row.odIn) || !positive(row.separationIn)) return [];
     const optional = (value: unknown) => (positive(value) ? value : null);
     const built = {
@@ -63,6 +67,20 @@ export function projectSpacers(root: unknown): SpacerRow[] {
   });
 }
 
+/** Built-in spacers as this file was made with them. A changed row would move the conduits it holds, so it waits for library.update. */
+function builtinSpacers(root: unknown): readonly SpacerRow[] {
+  const kept = isRaw(root) && isRaw(root.dataSnapshot) ? rawList(root.dataSnapshot.spacers) : [];
+  if (kept.length === 0) return SPACERS;
+  const rows = new Map(readSpacers(kept).map((row) => [row.id, { ...row, builtIn: true }]));
+  return SPACERS.map((row) => {
+    const own = rows.get(row.id);
+    return own && SPACER_VALUES.some((key) => own[key] !== row[key]) ? own : row;
+  });
+}
+
+/** The spacer values that place a conduit or are compared with the catalog. */
+export const SPACER_VALUES = ["vendor", "tradeSize", "odIn", "separationIn", "baseToCentreIn", "catalogPitchH", "catalogPitchV"] as const;
+
 export function allSpacers(root: unknown): SpacerRow[] {
-  return [...SPACERS, ...projectSpacers(root)];
+  return [...builtinSpacers(root), ...projectSpacers(root)];
 }
