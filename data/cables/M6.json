@@ -3,7 +3,7 @@
  "title": "MV-105 TR-XLPE 1/C tape shield",
  "reference_standards": "ICEA S-93-639; UL 1072",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-24",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "SW-46106-2-673734",
@@ -1705,7 +1705,7 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 58,
    "cond_stranding_desc": "per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "TR-XLPE",
    "ins_thk_mil": 320,
    "ins_thk_basis": "nominal (sheet construction text)",
@@ -1738,7 +1738,26 @@
    "temp_emerg_source": "datasheet",
    "nulls": {},
    "notes": [
-    "Stock number printed as TBA on the sheet (not yet assigned)."
+    "Stock number printed as TBA on the sheet (not yet assigned).",
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Kevin Harbin directed on 2026-12-23 that Southwire's written SPEC 10012 correction (1.060 in) be applied to this SPEC 46514 row. Source in cond_od_source; row_text keeps the line as printed."
+   ],
+   "cond_od_source": {
+    "kind": "engineer_direction",
+    "vendor_data": false,
+    "cross_sheet": true,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 46514",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Kevin Harbin direction 2026-12-23, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote to Kevin Harbin on 2026-11-25 that the SPEC 10012 1000 kcmil conductor O.D. should read 1.060 in for a compact 1000 kcmil Al-8000 conductor. That correction named SPEC 10012 only. Kevin Harbin directed on 2026-12-23 that the value be applied to SPEC 46514, taking the same misprint to be repeated there. This replaces the decision of 2026-11-29 to keep 1.117 in. Not a vendor statement about SPEC 46514.",
+    "correction_spec_number": "SPEC 10012",
+    "directed_by": "Kevin Harbin",
+    "directed_date": "2026-12-23",
+    "check": "diameter over insulation - (cond + 2 x insulation): 1.813 - (1.700) = 0.113 in; with the printed 1.117 in it is 0.056 in. The sheet's outer diameters fit 1.117 in; they are kept as printed."
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in, and its outer diameters, which are kept, fit that value."
    ]
   }
  ]

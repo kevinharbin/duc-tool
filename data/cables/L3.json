@@ -2878,11 +2878,11 @@
    "cond_size": "1000 kcmil",
    "cond_strands": 58,
    "cond_stranding_desc": "Class B compact stranded 8000 series aluminum per sheet construction",
-   "cond_od_in": 1.117,
+   "cond_od_in": 1.06,
    "ins_material": "XLPE",
    "ins_thk_mil": 110,
    "ins_thk_basis": "nominal (sheet table)",
-   "ins_od_in": 1.337,
+   "ins_od_in": 1.28,
    "ins_shield_od_in": null,
    "shield_type": "none",
    "shield_tape_thk_mil": null,
@@ -2917,18 +2917,37 @@
     "Unjacketed single conductor; jacket thickness 0.",
     "Stock number printed as TBA on the sheet (not yet assigned).",
     "Rdc from this sheet: Table 2 (\"TBA 1000 6.7 6000 0.017\").",
-    "Conductor diameter 1.117 in as printed. It equals the Cu 1000 kcmil value and the value flagged on SPEC 10012 (#48), but here 1.117 + 2 x 0.110 = 1.337 in matches the printed OD exactly. Kept as printed; not flagged (see GAPS.md)."
+    "Conductor diameter applied by engineer direction: the sheet prints 1.117 in. Kevin Harbin directed on 2026-12-23 that Southwire's written SPEC 10012 correction (1.060 in) be applied to this SPEC 45008 row. Source in cond_od_source; row_text keeps the line as printed."
    ],
    "ins_od_source": {
     "vendor_data": false,
     "cross_sheet": false,
     "kind": "calculated",
     "printed_value_in": null,
-    "calculated_value_in": 1.337,
+    "calculated_value_in": 1.28,
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
-    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
-   }
+    "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.057 in, because the printed overall diameter fits a 1.117 in conductor"
+   },
+   "cond_od_source": {
+    "kind": "engineer_direction",
+    "vendor_data": false,
+    "cross_sheet": true,
+    "vendor": "Southwire",
+    "spec_number": "SPEC 45008",
+    "printed_value_in": 1.117,
+    "corrected_value_in": 1.06,
+    "source": "Kevin Harbin direction 2026-12-23, applying Southwire written correction for SPEC 10012 received by Kevin Harbin 2026-11-25",
+    "basis": "Southwire wrote to Kevin Harbin on 2026-11-25 that the SPEC 10012 1000 kcmil conductor O.D. should read 1.060 in for a compact 1000 kcmil Al-8000 conductor. That correction named SPEC 10012 only. Kevin Harbin directed on 2026-12-23 that the value be applied to SPEC 45008, taking the same misprint to be repeated there. This replaces the decision of 2026-11-29 to keep 1.117 in. Not a vendor statement about SPEC 45008.",
+    "correction_spec_number": "SPEC 10012",
+    "directed_by": "Kevin Harbin",
+    "directed_date": "2026-12-23",
+    "check": "diameter over insulation - (cond + 2 x insulation): 1.337 - (1.280) = 0.057 in; with the printed 1.117 in it is -0.000 in. The sheet's outer diameters fit 1.117 in; they are kept as printed."
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in, and its outer diameters, which are kept, fit that value.",
+    "The diameter over insulation is calculated, 1.280 in. The printed overall diameter is 0.057 in larger."
+   ]
   }
  ]
 }
