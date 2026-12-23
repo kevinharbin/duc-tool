@@ -13,8 +13,10 @@
     onreport: (allPositions: boolean) => void;
     /** Prints the reports of all banks as one document. */
     onreports: (allPositions: boolean) => void;
+    /** Saves the tables of this bank. */
+    ontables: (format: "xlsx" | "csv") => void;
   }
-  let { summary, variant, stale, showHeat, onheat, onreport, onreports }: Props = $props();
+  let { summary, variant, stale, showHeat, onheat, onreport, onreports, ontables }: Props = $props();
   let allPositions = $state(false);
 </script>
 
@@ -39,6 +41,10 @@
   <button type="button" onclick={() => onreport(allPositions)}>Export report (this bank)…</button>
   <button type="button" onclick={() => onreports(allPositions)}>Export reports (all banks, one PDF)…</button>
   <p class="note">Opens the print window. Choose Save as PDF there, on Letter paper.</p>
+  <h3>Tables</h3>
+  <button type="button" onclick={() => ontables("xlsx")}>Export tables (Excel)</button>
+  <button type="button" onclick={() => ontables("csv")}>Export tables (CSV)</button>
+  <p class="note">Positions, conduits, circuits, cables and results of this bank, in the project units.</p>
 {:else if summary && summary.variants.length > 0}
   <p>The last run did not finish, so there are no final results to show.</p>
 {:else}

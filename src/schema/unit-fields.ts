@@ -80,16 +80,25 @@ const SYSTEM: Record<string, UnitSystem> = {
   "uohm/ft": "us", "µohm/ft": "us", "microohm/ft": "us", "ohm/kft": "us", "ohm/1000ft": "us", "ohm/m": "si", "ω/m": "si",
 };
 
+/** The number of a stored value in the project's unit for its kind, whatever unit it was typed in. Null when it cannot be read. */
+export function numberIn(value: unknown, units: UnitSystem, kind: UnitKind): number | null {
+  if (value == null || String(value).trim() === "") return null;
+  if (isBare(value)) return Number(value);
+  const text = String(value);
+  const si = kind === "rho" ? readRho(text, units) : kind === "resistance" ? readResistance(text, units) : readLength(text, units, kind);
+  if (si == null) return null;
+  const scale = units === "si"
+    ? { section: 1000, run: 1, rho: 1, resistance: 1 }[kind]
+    : { section: IN_PER_M, run: IN_PER_M / 12, rho: 100, resistance: 0.3048e6 }[kind];
+  return Number((si * scale).toPrecision(7));
+}
+
 /** A stored value for an entry box: as typed when it is in the project's units, converted when it is not. */
 export function shownIn(value: unknown, units: UnitSystem, kind: UnitKind): string {
   if (value == null) return "";
   const text = String(value);
   const unit = /^[+-]?[\d.]+(?:e[+-]?\d+)?\s*(.+)$/i.exec(text.trim())?.[1]?.toLowerCase().replace(/[·\s]/g, "");
   if (!unit || (SYSTEM[unit] ?? units) === units) return text;
-  const si = kind === "rho" ? readRho(text, units) : kind === "resistance" ? readResistance(text, units) : readLength(text, units, kind);
-  if (si == null) return text;
-  const scale = units === "si"
-    ? { section: 1000, run: 1, rho: 1, resistance: 1 }[kind]
-    : { section: IN_PER_M, run: IN_PER_M / 12, rho: 100, resistance: 0.3048e6 }[kind];
-  return `${Number((si * scale).toPrecision(7))} ${BARE_UNIT[kind][units]}`;
+  const number = numberIn(text, units, kind);
+  return number == null ? text : `${number} ${BARE_UNIT[kind][units]}`;
 }

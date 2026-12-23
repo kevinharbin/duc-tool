@@ -21,6 +21,8 @@
     onreport: () => void;
     /** Prints every bank's report as one document. */
     onreports: () => void;
+    /** Saves the tables of the open bank. */
+    ontables: (format: "xlsx" | "csv") => void;
     hasBanks: boolean;
     hasBank: boolean;
   }
@@ -58,6 +60,8 @@
     <button type="button" onclick={() => pick(p.onautosaves)}>Restore autosave…</button>
     <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(p.onreport)}>Export report (this bank)…</button>
     <button type="button" disabled={!p.hasBanks || p.readOnly} onclick={() => pick(p.onreports)}>Export reports (all banks, one PDF)…</button>
+    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("xlsx"))}>Export tables (this bank, Excel)</button>
+    <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("csv"))}>Export tables (this bank, CSV)</button>
     <p class="heading">Open recent</p>
     {#if p.recent.length === 0}
       <p class="none">No recent files.</p>

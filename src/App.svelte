@@ -525,6 +525,22 @@
     if (done.report) printReport(done.report);
   }
 
+  function exportTables(format: "xlsx" | "csv") {
+    if (!found) return;
+    const done = executeCommand(session, { command: "report.export", bankId: found.id, format });
+    if (!done.tables) {
+      status = done.errors.map((issue) => issue.message).join(" ");
+      return;
+    }
+    const { fileName: name, text, base64 } = done.tables;
+    // The mark at the start makes Excel read the CSV as UTF-8.
+    const file = base64 != null
+      ? new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
+      : new Blob(["\uFEFF", text ?? ""], { type: "text/csv" });
+    host.download(name, file);
+    status = [`Downloaded ${name}.`, ...done.warnings.map((issue) => issue.message)].join(" ");
+  }
+
   /** The export of all banks, while it asks or works. */
   let reports = $state.raw<{ allPositions: boolean; banks: ReportBank[]; busy: string } | null>(null);
   let reportSolve: { cancel: () => void } | null = null;
@@ -954,6 +970,7 @@
         onrevert={revert}
         onautosaves={() => showAutosaves(false)}
         onreport={() => exportReport(false)}
+        ontables={exportTables}
         hasBank={found != null}
         onreports={() => exportReports(false)}
         hasBanks={banks.length > 0}
@@ -1176,8 +1193,8 @@
             onraisecap={raiseCapForRun}
           />
         {:else if step === "results"}
-          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button>
-          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} />{/if}
+          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button> <button type="button" onclick={() => exportTables("xlsx")}>Export tables (Excel)</button> <button type="button" onclick={() => exportTables("csv")}>Export tables (CSV)</button>
+          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} ontables={exportTables} />{/if}
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>

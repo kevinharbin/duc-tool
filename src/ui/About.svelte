@@ -18,6 +18,7 @@
     <div><dt>Licence</dt><dd>{ABOUT.licence}</dd></div>
   </dl>
   <p>{ABOUT.offline}</p>
+  <p>{ABOUT.notices}</p>
   <h3>Engineering disclaimer</h3>
   <p>{ABOUT.disclaimer}</p>
   <h3>Support / Donate</h3>
