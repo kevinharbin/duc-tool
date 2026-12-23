@@ -14,8 +14,9 @@
 import { fillerExampleReason } from "./filler.ts";
 import type { ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
-import { prepare, structuralIssues, type Prepared } from "./prepare.ts";
-import { AMP_TOL_A, safeRelax, type RelaxResult } from "./relax.ts";
+import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
+import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
+import { AMP_TOL_A, safeRelax, type RelaxControl, type RelaxResult } from "./relax.ts";
 import {
   inputHash,
   type B8Report,
@@ -49,7 +50,33 @@ export type {
   RatingReport,
 } from "./report.ts";
 
-export function solveBank(bank: NormalizedBank, options?: { b8Comparison?: boolean }): BankSolveReport {
+export interface SolveProgress {
+  rating: RatingKind;
+  iteration: number;
+  residualC: number;
+  residualA: number;
+  elapsedMs: number;
+}
+
+export interface SolveOptions {
+  b8Comparison?: boolean;
+  maxIterations?: number;
+  timeCapMs?: number;
+  onProgress?: (progress: SolveProgress) => void;
+  shouldCancel?: () => boolean;
+}
+
+interface SolveRuntime {
+  started: number;
+  deadline: number;
+  maxIterations: number;
+  rating: RatingKind;
+  iterationBase: number;
+  onProgress?: (progress: SolveProgress) => void;
+  shouldCancel?: () => boolean;
+}
+
+export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSolveReport {
   const baseWarnings: Issue[] = [];
   const assumptions: string[] = [
     "Dielectric loss is zero (Wd = 0).",
@@ -127,8 +154,12 @@ export function solveBank(bank: NormalizedBank, options?: { b8Comparison?: boole
   prepared.warnings.push(...baseWarnings);
   prepared.assumptions.push(...assumptions);
 
-  const normal = solvePrepared(prepared, bank, "normal", options?.b8Comparison !== false);
-  const emergency = solveEmergency(bank, normal, prepared, options?.b8Comparison !== false);
+  const runtime = makeRuntime(options, "normal");
+  const normal = solvePrepared(prepared, bank, "normal", options?.b8Comparison !== false, runtime);
+  runtime.rating = "emergency";
+  runtime.iterationBase = 0;
+  runtime.deadline = Date.now() + (options?.timeCapMs ?? DEFAULT_TIME_CAP_MS);
+  const emergency = solveEmergency(bank, normal, prepared, options?.b8Comparison !== false, runtime);
 
   const ok = normal.ok && (emergency == null || emergency.ok);
   const final = normal.final && (emergency == null || emergency.final);
@@ -149,11 +180,47 @@ export function solveBank(bank: NormalizedBank, options?: { b8Comparison?: boole
   };
 }
 
+function makeRuntime(options: SolveOptions | undefined, rating: RatingKind): SolveRuntime {
+  return {
+    started: Date.now(),
+    deadline: Date.now() + (options?.timeCapMs ?? DEFAULT_TIME_CAP_MS),
+    maxIterations: options?.maxIterations ?? DEFAULT_MAX_ITERATIONS,
+    rating,
+    iterationBase: 0,
+    onProgress: options?.onProgress,
+    shouldCancel: options?.shouldCancel,
+  };
+}
+
+function relaxControl(runtime: SolveRuntime): RelaxControl {
+  return {
+    deadlineMs: runtime.deadline,
+    maxIterations: runtime.maxIterations,
+    shouldCancel: runtime.shouldCancel,
+    onIteration: (progress) => {
+      runtime.onProgress?.({
+        rating: runtime.rating,
+        iteration: runtime.iterationBase + progress.iterations,
+        residualC: progress.residualC,
+        residualA: progress.residualA,
+        elapsedMs: Date.now() - runtime.started,
+      });
+    },
+  };
+}
+
+function runRelax(prep: Prepared, runtime: SolveRuntime): RelaxResult {
+  const relaxed = safeRelax(prep, relaxControl(runtime));
+  runtime.iterationBase += relaxed.iterations;
+  return relaxed;
+}
+
 function solveEmergency(
   bank: NormalizedBank,
   normal: RatingReport,
   normalPrepared: Prepared,
   b8Comparison: boolean,
+  runtime: SolveRuntime,
 ): RatingReport | null {
   const anyLimit = bank.conductors.some((c) => c.kind !== "ground" && c.tempEmergC != null);
   if (!anyLimit) {
@@ -188,7 +255,7 @@ function solveEmergency(
   prepared.assumptions.push(
     "Conductors with no emergency temperature are held at their normal-run current during the emergency solve and reported as n/a. Steady-state emergency only.",
   );
-  return solvePrepared(prepared, bank, "emergency", b8Comparison);
+  return solvePrepared(prepared, bank, "emergency", b8Comparison, runtime);
 }
 
 function emptyRating(bank: NormalizedBank, rating: RatingKind): RatingReport {
@@ -249,23 +316,23 @@ function nonConvergence(prep: Prepared, bank: NormalizedBank, rating: RatingKind
   return finish(prep, bank, rating, null, relaxed, null);
 }
 
-function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind, b8Comparison: boolean): RatingReport {
+function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind, b8Comparison: boolean, runtime: SolveRuntime): RatingReport {
   if (prep.errors.length > 0) {
     return finish(prep, bank, rating, null, {
       iterations: 0,
       residualC: 0,
       residualA: 0,
       converged: false,
+      cancelled: false,
       snap: new Map(),
       fields: new Map(),
       mutuals: new Map(),
     }, null);
   }
-  const deadline = Date.now() + 60_000;
   if (!prep.scaled) {
-    const relaxed = safeRelax(prep, deadline);
+    const relaxed = runRelax(prep, runtime);
     if (!relaxed.converged) return nonConvergence(prep, bank, rating, relaxed);
-    const noshield = b8Comparison ? solveIgnoringShield(prep, bank, rating, deadline) : null;
+    const noshield = b8Comparison ? solveIgnoringShield(prep, bank, rating, runtime) : null;
     return finish(prep, bank, rating, null, relaxed, noshield);
   }
   // Mode A: bracket the uniform scale on temperature margin, starting low.
@@ -292,7 +359,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       const role = prep.circuits.get(work.src.circuitId)!.src.role;
       if (work.tempC > work.limitC + 0.02) {
         if (role === "fixed-current") fixedCurrent.push(id);
-        else if (scaledIds.includes(id)) scaled.push(id);
+        else if (role === "solve-for" && !work.emergencyNa) scaled.push(id);
       }
       if (work.currentUnknown && work.currentA <= AMP_TOL_A && work.limitC != null) {
         // Held at the setpoint only if current stayed positive. A zero current
@@ -307,7 +374,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   };
 
   applyScale(0);
-  let relaxed = safeRelax(prep, deadline);
+  let relaxed = runRelax(prep, runtime);
   if (!relaxed.converged) return nonConvergence(prep, bank, rating, relaxed);
   const atZero = overLimit();
   if (atZero.fixedCurrent.length > 0) {
@@ -329,7 +396,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   let lo = 0;
   let hi = 1;
   applyScale(hi);
-  relaxed = safeRelax(prep, deadline);
+  relaxed = runRelax(prep, runtime);
   let guard = 0;
   while (acceptable() && hi < SCALE_CAP_A && guard < 24) {
     lo = hi;
@@ -337,7 +404,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
     guard += 1;
     if (hi === lo) break;
     applyScale(hi);
-    relaxed = safeRelax(prep, deadline);
+    relaxed = runRelax(prep, runtime);
   }
   if (acceptable() && hi >= SCALE_CAP_A) {
     prep.errors.push({
@@ -349,12 +416,12 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   for (let i = 0; i < 60 && hi - lo > AMP_TOL_A / 2; i++) {
     const mid = 0.5 * (lo + hi);
     applyScale(mid);
-    relaxed = safeRelax(prep, deadline);
+    relaxed = runRelax(prep, runtime);
     if (acceptable()) lo = mid;
     else hi = mid;
   }
   applyScale(lo);
-  const best = safeRelax(prep, deadline);
+  const best = runRelax(prep, runtime);
   if (!best.converged) return nonConvergence(prep, bank, rating, best);
   relaxed = best;
   const limitingNow = conductorsAtLimit(prep, best);
@@ -374,7 +441,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       path: work.src.circuitId,
     });
   }
-  const noshield = b8Comparison ? solveIgnoringShield(prep, bank, rating, deadline) : null;
+  const noshield = b8Comparison ? solveIgnoringShield(prep, bank, rating, runtime) : null;
   return finish(prep, bank, rating, lo, best, noshield);
 }
 
@@ -403,7 +470,7 @@ function fixedCurrentBlockingMessage(prep: Prepared, ids: string[]): string {
   }).join(" ");
 }
 
-function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: RatingKind, deadline: number): Map<string, number> | null {
+function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: RatingKind, runtime: SolveRuntime): Map<string, number> | null {
   const shielded = prep.order.some((id) => prep.conductors.get(id)!.src.shield && prep.circuits.get(prep.conductors.get(id)!.src.circuitId)!.src.bonding === "both-ends");
   if (!shielded) return null;
   // A second independent prepare keeps the full-method state intact.
@@ -427,7 +494,7 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
       return work.limitC != null && work.tempC > work.limitC + 0.02;
     });
     apply(0);
-    safeRelax(copy, deadline);
+    runRelax(copy, runtime);
     let guard = 0;
     while (guard < 24 && hi < 20000 && !hits()) {
       lo = hi;
@@ -435,19 +502,19 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
       guard += 1;
       if (hi === lo) break;
       apply(hi);
-      safeRelax(copy, deadline);
+      runRelax(copy, runtime);
     }
     for (let i = 0; i < 30 && hi - lo > 0.01; i++) {
       const mid = 0.5 * (lo + hi);
       apply(mid);
-      safeRelax(copy, deadline);
+      runRelax(copy, runtime);
       if (hits()) hi = mid;
       else lo = mid;
     }
     apply(lo);
-    safeRelax(copy, deadline);
+    runRelax(copy, runtime);
   } else {
-    safeRelax(copy, deadline);
+    runRelax(copy, runtime);
   }
   const currents = new Map<string, number>();
   for (const id of copy.order) currents.set(id, copy.conductors.get(id)!.currentA);
@@ -466,7 +533,10 @@ function finish(
   const conductors: ConductorReport[] = [];
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
-    const snap = relaxed.snap.get(id);
+    const reached = relaxed.snap.get(id);
+    // The stand-in for 0 A makes the shield ratios meaningless, so they are left out.
+    const idle = work.currentA <= IDLE_CURRENT_A;
+    const snap = reached && idle ? { ...reached, ysc: 0, ys: 0, yse: 0 } : reached;
     const field = relaxed.fields.get(work.src.conduitId);
     const mutual = relaxed.mutuals.get(work.src.conduitId);
     const circuit = prep.circuits.get(work.src.circuitId)!;
@@ -536,7 +606,7 @@ function finish(
       conduitId: work.src.conduitId,
       kind: work.src.kind,
       phase: work.src.phase,
-      currentA: work.currentA,
+      currentA: idle ? 0 : work.currentA,
       temperatureC: work.tempC,
       limitC: limit,
       overLimit: limit != null && work.tempC > limit + 0.05,
@@ -616,6 +686,7 @@ function finish(
       currentA: phase?.currentA ?? null,
       temperatureC: hottest?.temperatureC ?? null,
       limitC: phase?.limitC ?? null,
+      overLimit: hottest?.overLimit ?? false,
       loadFactor: circuit.loadFactor,
       lossFactor: prep.circuits.get(circuit.id)?.mu ?? lossFactorFromLoadFactor(circuit.loadFactor),
       bonding: circuit.bonding,
@@ -644,12 +715,28 @@ function finish(
 
   noteAirGapValidity(prep, relaxed.fields);
   const final = relaxed.converged && prep.errors.length === 0;
-  if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
+  if (final) {
+    for (const circuit of circuits) {
+      if (!circuit.overLimit) continue;
+      const at = `${rating === "emergency" ? "Emergency rating: c" : "C"}ircuit ${circuit.id} reaches ${circuit.temperatureC!.toFixed(1)} °C, over its ${circuit.limitC} °C limit`;
+      prep.warnings.push({
+        code: "OVER_LIMIT",
+        message: (circuit.currentA ?? 0) > AMP_TOL_A ? `${at}, at ${circuit.currentA!.toFixed(1)} A.` : `${at}, at 0 A. The other circuits already heat it past its limit, so it has no ampacity here.`,
+        path: circuit.id,
+      });
+    }
+  }
+  if (relaxed.cancelled && !prep.errors.some((issue) => issue.code === "CANCELLED")) {
+    prep.errors.push({
+      code: "CANCELLED",
+      message: "The run was cancelled. The last good results stay on screen, marked stale.",
+    });
+  } else if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
     const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";
     const residualA = Number.isFinite(relaxed.residualA) ? relaxed.residualA.toFixed(4) : "not finite";
     prep.errors.push({
       code: "NON_CONVERGENCE",
-      message: `Stopped after ${relaxed.iterations} iterations (residual ${residualC} °C, ${residualA} A). Not a final result.`,
+      message: `Stopped after ${relaxed.iterations} iterations (residual ${residualC} °C, ${residualA} A). ${worstPosition(prep)} Not a final result.`,
     });
   }
   if (prep.gb == null && prep.hasConcrete) {
@@ -686,6 +773,22 @@ function finish(
     conductors,
     circuits,
   };
+}
+
+function worstPosition(prep: Prepared): string {
+  let worstId = "";
+  let worstTemp = -Infinity;
+  for (const id of prep.order) {
+    const work = prep.conductors.get(id);
+    if (!work || !Number.isFinite(work.tempC)) continue;
+    if (work.tempC > worstTemp) {
+      worstTemp = work.tempC;
+      worstId = id;
+    }
+  }
+  if (!worstId) return "The worst position could not be named.";
+  const work = prep.conductors.get(worstId)!;
+  return `Worst position: conductor ${worstId} in conduit ${work.src.conduitId} at ${worstTemp.toFixed(2)} °C.`;
 }
 
 function dedupeIssues(issues: Issue[]): Issue[] {
