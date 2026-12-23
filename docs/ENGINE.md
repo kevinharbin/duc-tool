@@ -318,7 +318,7 @@ The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at mos
 
 A fixed-current circuit needs an entered current, and a blank one blocks the run. 0 A is an idle circuit. With both-ends bonding its shields still carry a little induced current; the solve uses 1 µA in the conductor there, because shield loss is held as a multiple of I², and reports 0 A.
 
-A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbours alone heat a solve-for circuit past its limit (its ampacity is then 0 A). A solve that did not converge shows no numbers in the table.
+A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbours alone heat a solve-for circuit past its limit (its ampacity is then 0 A). The currents are solved together, so a circuit that would need less than 0 A is held at 0 A and the others are solved again without its heat. A solve that did not converge shows no numbers in the table.
 
 A fixed-current circuit that is already over its limit at scale 0 is a blocking error and no uniform ampacity is reported. A fixed-current circuit that reaches its limit first is named, with the warning required by Core.
 

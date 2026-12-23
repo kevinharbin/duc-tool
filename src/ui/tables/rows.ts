@@ -7,7 +7,7 @@
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
-import { isRaw, rawList, type BankLayout, type Raw } from "../../schema/layout.ts";
+import { isRaw, type BankLayout, type Raw } from "../../schema/layout.ts";
 import { shownIn } from "../../schema/unit-fields.ts";
 import { isSplit, placesText } from "../../schema/split.ts";
 import { entryLength, shown } from "../edit-types.ts";
@@ -197,8 +197,4 @@ export function circuitOf(circuits: Raw[], id: string): Raw | undefined {
 
 export function conduitOf(conduits: Raw[], id: string): Raw | undefined {
   return conduits.find((conduit) => shown(conduit.id) === id);
-}
-
-export function groundsOf(circuit: Raw): Raw[] {
-  return rawList(circuit.grounds);
 }

@@ -25,14 +25,6 @@ export function kmPerWToThermalOhmFt(kmPerW: number): number {
   return kmPerW * FT_PER_M;
 }
 
-export function ohmPerFtToOhmPerM(ohmPerFt: number): number {
-  return ohmPerFt / M_PER_FT;
-}
-
-export function ohmPerMToOhmPerFt(ohmPerM: number): number {
-  return ohmPerM * M_PER_FT;
-}
-
 /**
  * Micro-ohm per foot. A branded number so a plain ohm/ft value cannot be
  * passed where a shield-loss formula expects micro-ohm/ft.
@@ -51,14 +43,6 @@ export function ohmPerFtToMicroOhmPerFt(ohmPerFt: number): MicroOhmPerFt {
 
 export function microOhmPerFtToOhmPerM(microOhmPerFt: MicroOhmPerFt | number): number {
   return (microOhmPerFt * 1e-6) / M_PER_FT;
-}
-
-export function ohmPerMToMicroOhmPerFt(ohmPerM: number): number {
-  return (ohmPerM * M_PER_FT) / 1e-6;
-}
-
-export function cToF(c: number): number {
-  return (c * 9) / 5 + 32;
 }
 
 export function fToC(f: number): number {

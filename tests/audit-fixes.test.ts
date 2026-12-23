@@ -224,3 +224,70 @@ describe("document.set paths", () => {
     expect(({} as Raw).polluted).toBeUndefined();
   });
 });
+
+describe("a circuit that its neighbours already heat past its limit", () => {
+  /** Nine circuits, with the middle one held to a lower temperature. */
+  const bank = (middle: Raw | null, more: Raw = {}): Raw => ({
+    earthRho: "150 Ccm/W", concreteRho: "85 Ccm/W",
+    circuits: nine.flatMap((_, i) => (i === 4 ? (middle ? [circuit("C5", "D5", middle)] : []) : [circuit(`C${i + 1}`, `D${i + 1}`)])),
+    ...more,
+  });
+  const amps = (normal: ReturnType<typeof solved>["normal"], id: string) => normal.circuits.find((item) => item.id === id)!.currentA!;
+  const alone = solved(bank(null));
+
+  it.each([80, 75, 60])("gives no heat at 0 A, so the others carry what they carry without it (%i °C)", (tempNormalC) => {
+    const mixed = solved(bank({ cable: { ...cable, tempNormalC, tempEmergC: tempNormalC } }));
+    expect(amps(mixed.normal, "C5")).toBe(0);
+    expect(mixed.report.warnings.some((issue) => issue.code === "OVER_LIMIT" && issue.path === "C5")).toBe(true);
+    for (const id of ["C1", "C2", "C4", "C9"]) expect(amps(mixed.normal, id)).toBeCloseTo(amps(alone.normal, id), 1);
+    for (const id of ["C1", "C2"]) {
+      expect(amps(mixed.report.emergency!, id)).toBeCloseTo(amps(alone.report.emergency!, id), 0);
+    }
+  });
+
+  it("reaches the same temperatures when its currents are entered as loads", () => {
+    const middle = { cable: { ...cable, tempNormalC: 60 } };
+    const found = solved(bank(middle)).normal;
+    const loaded = bank(middle, { solveMode: "C" });
+    for (const item of loaded.circuits as Raw[]) item.currentA = amps(found, item.id as string);
+    const back = solved(loaded).normal;
+    for (const item of nine.map((_, i) => `C${i + 1}`)) expect(hottest(back, item)).toBeCloseTo(hottest(found, item), 1);
+  });
+
+  it("does the same for a fixed-temperature circuit in mode D", () => {
+    const mixed = solved(bank({ role: "fixed-temperature", temperatureC: 60 }, { solveMode: "D" }));
+    expect(amps(mixed.normal, "C5")).toBe(0);
+    expect(amps(mixed.normal, "C1")).toBeCloseTo(amps(alone.normal, "C1"), 1);
+  });
+
+  it("brings back a circuit that has room once another is held at 0 A", () => {
+    const edge = bank({ cable: { ...cable, tempNormalC: 60 } });
+    (edge.circuits as Raw[])[1] = circuit("C2", "D2", { cable: { ...cable, tempNormalC: 75 } });
+    const { normal } = solved(edge);
+    for (const item of normal.circuits) {
+      if (item.currentA! > 0.01) expect(item.temperatureC!).toBeCloseTo(item.limitC!, 1);
+      else expect(item.temperatureC!).toBeGreaterThan(item.limitC! - 0.05);
+    }
+  });
+});
+
+describe("a bank named after the id of another bank", () => {
+  it("is never run, read or reported in place of it", () => {
+    const project = file({});
+    const first = project.banks[0]!;
+    project.banks = [{ ...first, id: "X", name: "NORTH", ambientEarthC: "5 C" }, { ...structuredClone(first), id: "NORTH", name: "SOUTH", ambientEarthC: "30 C" }];
+    const session = createSession();
+    expect(executeCommand(session, { command: "project.open", project }).ok).toBe(true);
+    const amp = (bankId: string) => executeCommand(session, { command: "calc.run", bankId }).result!.normal!.circuits[0]!.currentA!;
+    expect(amp("NORTH")).toBeLessThan(amp("X"));
+    expect(amp("SOUTH")).toBe(amp("NORTH"));
+    expect(executeCommand(session, { command: "bank.get", bankId: "NORTH" }).bank!.name).toBe("SOUTH");
+    expect(executeCommand(session, { command: "report.export", bankId: "NORTH" }).report!.title).toContain("SOUTH");
+  });
+});
+
+it("states the mutual heating method that is used", () => {
+  const text = solved({}).report.assumptions.find((item) => item.startsWith("Mutual heating uses"))!;
+  expect(text).toContain("concrete thermal resistivity");
+  expect(text).toContain("same Gb correction");
+});
