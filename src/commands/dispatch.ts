@@ -32,6 +32,8 @@ import { checkVendorRow, projectCables, readVendorCsv, vendorTemplate, writeVend
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import { unvalidatedThermalPaths } from "../results/example-data.ts";
+import { summarize, type ResultsSummary } from "../results/summary.ts";
 import { overrideOf, valuesFor } from "../standards/values.ts";
 import { dataSnapshot, libraryChanges, type LibraryChange } from "./data-snapshot.ts";
 import { cachedIn, cacheResult, checkSaved, inputHash, resultsCache, type CachedResult } from "./results-cache.ts";
@@ -136,6 +138,8 @@ export interface CommandResponse {
   libraryChanges?: LibraryChange[];
   /** results.check with dryRun: ids of the banks whose saved results are still to be solved again. */
   savedResults?: string[];
+  /** results.get: the last run per conduit, per position and per shielded circuit. */
+  results?: ResultsSummary & { bankId: string; stale: boolean };
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
   libraryVersion?: string;
   libraryRowCount?: number;
@@ -173,6 +177,8 @@ export interface Session {
   redo: DocSnapshot[];
   /** Results worked out since the project was opened, by bank id. */
   results: Map<string, CachedResult>;
+  /** The last run of each bank in full, for results.get. Never saved. */
+  runs: Map<string, { inputHash: string; response: CommandResponse }>;
   now: () => string;
 }
 
@@ -186,6 +192,7 @@ export function createSession(options?: { now?: () => string }): Session {
     undo: [],
     redo: [],
     results: new Map(),
+    runs: new Map(),
     now: options?.now ?? (() => new Date().toISOString()),
   };
 }
@@ -215,6 +222,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     session.undo = [];
     session.redo = [];
     session.results = new Map();
+    session.runs = new Map();
     session.revisionId += 1;
     const { problem } = overrideOf(document.raw);
     if (problem) parsed.warnings.push({ code: "STANDARDS", message: problem, path: "standardsOverride" });
@@ -345,13 +353,36 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   }
   if (command === "results.check") return checkResults(session, request);
   if (command === "drawing.export") return exportDrawing(session, request);
-  if (command === "results.get") {
-    return base(session, command, false, [{ code: "NOT_IMPLEMENTED", message: "results.get needs a previous calc.run held by a host. Use calc.run; it returns the result." }]);
-  }
+  if (command === "results.get") return getResults(session, request);
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.check, library.changes, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.get, results.check, library.changes, drawing.export.`,
   }]);
+}
+
+/** The last run of a bank. Inputs changed since are said, and a run that did not settle has no numbers. */
+function getResults(session: Session, request: CommandRequest): CommandResponse {
+  const raw = session.document?.raw;
+  const banks = rawBanks(raw);
+  const found = request.bankId ? banks.find((item) => item.id === request.bankId || item.name === request.bankId) : banks[0];
+  if (!found) return base(session, "results.get", false, [{ code: "BANK", message: "Bank not found." }]);
+  const run = session.runs.get(found.id);
+  if (!run?.response.result) return base(session, "results.get", false, [{ code: "NO_RESULTS", message: `Bank ${found.name} has not been run since the project was opened. Use calc.run first.`, path: found.name }]);
+  const { response } = run;
+  const stale = run.inputHash !== inputHash(raw, found.bank);
+  const unvalidated = unvalidatedThermalPaths(session.document?.provenance ?? [], banks.indexOf(found)).length > 0;
+  const summary = summarize(response.result!, response.reinforcedResult, unvalidated);
+  return {
+    ...base(session, "results.get", response.ok, response.errors, [
+      ...(stale ? [{ code: "RESULTS_STALE", message: `The inputs of bank ${found.name} changed after this run. Run it again before using the results.`, path: found.name }] : []),
+      ...response.warnings,
+    ]),
+    assumptions: response.assumptions,
+    method: summary.method,
+    verified: summary.verified,
+    conduitChecks: response.conduitChecks,
+    results: { bankId: found.id, stale, ...summary },
+  };
 }
 
 /** Holds a result for the next save, with the inputs as they are now. */
@@ -408,7 +439,7 @@ export function packCalcRun(
 ): CommandResponse {
   if (bankId) keepResult(session, bankId, result, reinforcedResult);
   session.revisionId += 1;
-  return {
+  const response: CommandResponse = {
     ok: result.ok && (reinforcedResult?.ok ?? true),
     command: "calc.run",
     interfaceVersion: COMMAND_INTERFACE_VERSION,
@@ -423,6 +454,9 @@ export function packCalcRun(
     verified: result.verified,
     conduitChecks,
   };
+  const inputs = bankId ? rawBanks(session.document?.raw).find((item) => item.id === bankId) : undefined;
+  if (inputs) session.runs.set(inputs.id, { inputHash: inputHash(session.document?.raw, inputs.bank), response });
+  return response;
 }
 
 /** The project's cable rows as CSV, in project units unless the request names others. */

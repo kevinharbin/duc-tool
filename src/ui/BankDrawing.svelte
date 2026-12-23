@@ -23,6 +23,8 @@
     changed: { conduits: string[]; circuits: string[]; bank: boolean };
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
+    /** Results per conduit: a short label, the full text, and a colour when the heat map is on. */
+    overlay?: { heat: boolean; ducts: Record<string, { label: string[]; text: string; fill: string | null; over: boolean }> } | null;
     locked: boolean;
     onselect: (id: string, extend?: boolean) => void;
     onmove: (id: string, xM: number, yM: number) => void;
@@ -31,7 +33,7 @@
     cableProblem: (cable: LayoutCable, conduitId: string) => string | null;
     onmovecable: (cable: LayoutCable, conduitId: string) => void;
   }
-  let { layout, units, selected, blocked, warned, changed, placingM, locked, onselect, onmove, onplace, cableProblem, onmovecable }: Props = $props();
+  let { layout, units, selected, blocked, warned, changed, placingM, overlay = null, locked, onselect, onmove, onplace, cableProblem, onmovecable }: Props = $props();
 
   let svg = $state<SVGSVGElement | null>(null);
   let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
@@ -43,6 +45,25 @@
   let height = $derived((layout.envelope?.heightM ?? 0.6) * IN_PER_M);
   let span = $derived(Math.max(width, height));
   let text = $derived(span * 0.03);
+
+  /** Lines of a result label: the conduit and its first value together, or the conduit alone on top. */
+  function tagLines(conduit: BankLayout["conduits"][number], oneLine: boolean): string[] {
+    const name = `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`;
+    const [first, ...rest] = overlay?.ducts[conduit.id]?.label ?? [];
+    if (!first) return [name];
+    return oneLine ? [`${name} · ${first}`, ...rest] : [name, first, ...rest];
+  }
+  /** Result labels are longer than names, so they are fitted between neighbours in a row. */
+  let resultTags = $derived.by(() => {
+    if (!overlay) return { oneLine: true, size: text };
+    let pitch = Infinity;
+    conduits.forEach((a, i) => conduits.slice(i + 1).forEach((b) => {
+      if (Math.abs(a.yM - b.yM) < Math.max(a.outerDiameterM, b.outerDiameterM) / 2 && a.xM !== b.xM) pitch = Math.min(pitch, Math.abs(a.xM - b.xM) * IN_PER_M);
+    }));
+    /** Size at which the longest line leaves a gap to the next label. */
+    const fits = (oneLine: boolean) => pitch / (0.64 * Math.max(1, ...conduits.flatMap((item) => tagLines(item, oneLine).map((line) => line.length))));
+    return fits(true) >= text ? { oneLine: true, size: text } : { oneLine: false, size: Math.min(text, fits(false)) };
+  });
   let pad = $derived(span * 0.17);
   let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
   let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
@@ -158,6 +179,18 @@
 
 <svelte:window onkeydown={escape} />
 
+{#snippet resultTag(conduit: BankLayout["conduits"][number], cx: number, top: number)}
+  {@const lines = tagLines(conduit, resultTags.oneLine)}
+  {@const size = resultTags.size}
+  {#each lines as line, i (i)}
+    <text x={cx} y={top - size * (0.25 + 1.1 * (lines.length - 1 - i))} font-size={size} text-anchor="middle" class="tag">{line}</text>
+  {/each}
+{/snippet}
+
+{#snippet tag(conduit: BankLayout["conduits"][number], cx: number, top: number)}
+  <text x={cx} y={top - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}{isChanged(conduit) ? " · AI" : ""}</text>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
@@ -207,7 +240,7 @@
       role="button"
       tabindex="0"
       data-conduit={conduit.id}
-      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}`}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}${overlay?.ducts[conduit.id] ? `. ${overlay.ducts[conduit.id]!.text}` : ""}`}
       aria-pressed={selected.includes(conduit.id)}
       class="conduit"
       class:selected={selected.includes(conduit.id)}
@@ -216,23 +249,25 @@
       class:warned={warned.includes(conduit.id)}
       class:changed={isChanged(conduit)}
       class:blocked={blocked.includes(conduit.id)}
+      class:over={overlay?.ducts[conduit.id]?.over}
       onpointerdown={(event) => press(event, conduit.id)}
       onkeydown={(event) => key(event, conduit.id)}
     >
+      {#if overlay?.ducts[conduit.id]}<title>{overlay.ducts[conduit.id]!.text}</title>{/if}
       <circle {cx} {cy} {r} class="wall" />
-      <circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" />
+      <circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" style:fill={overlay?.ducts[conduit.id]?.fill} />
       {#each conduit.cables as cable (cable.id)}
         {#if cable.centre}
           {@const x = cx + cable.centre.xM * IN_PER_M}
           {@const y = cy + cable.centre.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
-          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
+          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={overlay?.heat ? "#fff" : cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
           {#if cable.kind !== "multiconductor"}
-            <text {x} y={y + cr * 0.35} font-size={cableTextSize(cr, cable.label)} text-anchor="middle" class:light={cable.kind !== "neutral"}>{cable.label}</text>
+            <text {x} y={y + cr * 0.35} font-size={cableTextSize(cr, cable.label)} text-anchor="middle" class:light={cable.kind !== "neutral" && !overlay?.heat}>{cable.label}</text>
           {/if}
         {/if}
       {/each}
-      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}{isChanged(conduit) ? " · AI" : ""}</text>
+      {#if !overlay}{@render tag(conduit, cx, cy - r)}{/if}
       {#if isChanged(conduit)}<circle {cx} {cy} r={r * 1.08} class="change" />{/if}
     </g>
   {/each}
@@ -252,6 +287,10 @@
       <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
       <text data-cover={cover.face} x={cx + r * 0.6 - text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {/if}
+  {/each}
+
+  {#each overlay ? conduits : [] as conduit (conduit.id)}
+    {@render resultTag(conduit, conduit.xM * IN_PER_M, (conduit.yM - conduit.outerDiameterM / 2) * IN_PER_M)}
   {/each}
 
   {#each layout.bareGrounds ?? [] as ground (ground.id)}
@@ -290,6 +329,7 @@
   .cable { stroke: #1c1915; stroke-width: 0.75; vector-effect: non-scaling-stroke; }
   .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
   .warned .wall { fill: #f2cf7a; stroke: #8a5a00; stroke-width: 3; }
+  .over .wall { stroke: #a11d1d; stroke-width: 4; }
   .blocked .wall { fill: #e9b3ab; stroke: #a11d1d; stroke-width: 3; }
   .change { fill: none; stroke: #6b3fa0; stroke-width: 3; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; pointer-events: none; }
   .concrete.changed { stroke: #6b3fa0; stroke-width: 3; stroke-dasharray: 6 3; }

@@ -78,8 +78,9 @@ describe("editor shell", () => {
       expect(row.ampacityA).toBe(circuit.currentA);
       expect(row.temperatureC).toBe(circuit.temperatureC);
       const emergency = ran.result!.emergency!.circuits[index]!;
-      expect(row.emergencyAmpacityA).toBe(emergency.currentA);
-      expect(row.emergencyTemperatureC).toBe(emergency.temperatureC);
+      // Held at its normal current without an emergency limit, which is not a rating.
+      expect(row.emergencyAmpacityA).toBe(emergency.emergencyNotApplicable ? null : emergency.currentA);
+      expect(row.emergencyTemperatureC).toBe(emergency.emergencyNotApplicable ? null : emergency.temperatureC);
       for (const shown of [row.ampacityA, row.temperatureC, row.emergencyAmpacityA, row.emergencyTemperatureC]) {
         const text = formatResultNumber(shown);
         expect(text).toBe(shown == null ? "—" : shown.toFixed(1));

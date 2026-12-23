@@ -40,6 +40,9 @@
   import type { LibraryChange } from "./commands/data-snapshot.ts";
   import { checkSaved } from "./commands/results-cache.ts";
   import DataPanel from "./ui/DataPanel.svelte";
+  import ResultDetails from "./ui/ResultDetails.svelte";
+  import ResultsStep from "./ui/ResultsStep.svelte";
+  import { ductLabel, ductText, heatColour, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
   import RunPanel from "./ui/RunPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { runEstimate } from "./ui/estimate.ts";
@@ -53,6 +56,7 @@
   import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
     circuitRows,
+    type CircuitResultRow,
     formatResultNumber,
     highlightedIds,
     IEC_NOTICE,
@@ -121,6 +125,7 @@
   let changed = $derived(changedIds(review, found?.id ?? ""));
   let origin = $derived(originIn(provenance, found?.path ?? ""));
   let drawVariant = $state<"basic" | "reinforced">("basic");
+  let showHeat = $state(true);
   let hideRebar = $state(false);
   /** Positions as entered. The panels and tables edit these. */
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
@@ -175,11 +180,29 @@
     shellView({
       bank,
       report: shownRun.showNumbers ? shownRun.response?.result ?? null : shownRun.response?.result?.method === "iec-style" ? shownRun.response.result : null,
+      reinforced: shownRun.showNumbers ? shownRun.response?.reinforcedResult ?? null : null,
       method: shownRun.response?.method ?? bank?.method ?? null,
       provenance,
       bankIndex,
     }),
   );
+  let summary = $derived(shownRun.response?.result ? summarize(shownRun.response.result, shownRun.response.reinforcedResult, view.unvalidatedPaths.length > 0) : null);
+  /** The variant on the drawing. Its results are never the other one's. */
+  let overlayVariant = $derived(summary?.variants.find((item) => item.variant === (drawn?.variant === "reinforced" ? "reinforced" : "basic")) ?? null);
+  /** Warnings that are not shown beside the drawing already. */
+  let runWarnings = $derived((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)));
+  let overlay = $derived.by(() => {
+    const variant = overlayVariant;
+    if (step !== "results" || !variant?.normal || (variant.heatMap && !showHeat)) return null;
+    const scale = variant.heatMap ? heatScale(variant.normal, bank?.ambientEarthC ?? 20) : null;
+    const ducts = Object.fromEntries(variant.normal.conduits.map((duct) => [duct.conduitId, {
+      label: ductLabel(duct, variant.heatMap),
+      text: ductText(duct),
+      fill: scale && duct.temperatureC != null ? heatColour(duct.temperatureC, scale) : null,
+      over: duct.overLimit,
+    }]));
+    return { heat: variant.heatMap, scale, ducts };
+  });
   let highlight = $derived.by(() => {
     if (bank) return highlightedIds(bank, picked);
     // A bank that cannot be solved yet still shows what is selected.
@@ -801,7 +824,35 @@
     apply(id);
     return { update: apply };
   }
+
+  function difference(value: number | null, basic: number | null | undefined): string {
+    return value != null && basic != null ? formatResultNumber(value - basic) : "—";
+  }
 </script>
+
+{#snippet ratingHeads()}
+  {#if view.solveMode === "C"}
+    <th><Term tip="enteredLoad">Load (A)</Term></th>
+    <th><Term tip="resultTemperature">Temperature at load (°C)</Term></th>
+    <th><Term tip="emergencyLimitCheck">Emergency limit (°C)</Term></th>
+  {:else}
+    <th><Term tip="ampacity">{view.solveMode === "A" ? "Uniform ampacity (A)" : "Ampacity (A)"}</Term></th>
+    <th><Term tip="resultTemperature">Conductor temperature (°C)</Term></th>
+    <th><Term tip="emergencyAmpacity">{view.solveMode === "A" ? "Uniform emergency ampacity (A)" : "Emergency ampacity (A)"}</Term></th>
+    <th><Term tip="emergencyTemperature">Emergency temperature (°C)</Term></th>
+  {/if}
+{/snippet}
+
+{#snippet ratingCells(row: CircuitResultRow)}
+  <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null && view.solveMode !== "C"}{" "}(entered load){/if}</td>
+  <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
+  {#if view.solveMode === "C"}
+    <td class:over={row.emergencyOverLimitC != null}>{!row.hasEmergency ? "n/a" : row.emergencyLimitC == null ? "—" : `${formatResultNumber(row.emergencyLimitC)}, ${row.emergencyOverLimitC != null ? "over" : "within"}`}</td>
+  {:else}
+    <td>{row.hasEmergency ? formatResultNumber(row.emergencyAmpacityA) : "n/a"}</td>
+    <td class:over={row.emergencyOverLimitC != null}>{row.hasEmergency ? formatResultNumber(row.emergencyTemperatureC) : "n/a"}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
+  {/if}
+{/snippet}
 
 <Tooltips />
 <main>
@@ -895,6 +946,7 @@
           warned={checks.filter((item) => item.messages.length > 0).map((item) => item.conduitId)}
           {changed}
           {placingM}
+          {overlay}
           {locked}
           onselect={chooseConduit}
           {cableProblem}
@@ -902,6 +954,16 @@
           onmove={moveConduit}
           onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
         />
+        {#if overlay && summary}
+          <div class="legend" data-results="legend">
+            <p><strong>{overlayVariant?.variant === "reinforced" ? "Reinforced · " : ""}{summary.caption}</strong>{#if shownRun.stale}<span class="flag">STALE</span>{/if}{#if summary.exampleData}<span class="flag">EXAMPLE DATA</span>{/if}.
+              {overlayVariant?.heatMap ? "Hottest conductor in each conduit, normal rating" : "Ampacity in each conduit, per conductor, normal rating"}.</p>
+            {#if overlay.heat && overlay.scale}
+              <p class="ramp"><span>{overlay.scale.lowC.toFixed(0)} °C ambient</span><span class="bar" style:background={`linear-gradient(to right, ${[0, 1 / 3, 2 / 3, 1].map((part) => heatColour(overlay!.scale!.lowC + part * (overlay!.scale!.highC - overlay!.scale!.lowC), overlay!.scale!)).join(", ")})`}></span><span>{overlay.scale.highC.toFixed(0)} °C, highest limit</span></p>
+            {/if}
+            {#if Object.values(overlay.ducts).some((duct) => duct.over)}<p>{overlay.heat ? `${OVER_MARK} and a red ring: ` : "Red ring: "}over the limit of its hottest conductor.</p>{/if}
+          </div>
+        {/if}
         <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
@@ -1040,8 +1102,8 @@
             onraisecap={raiseCapForRun}
           />
         {:else if step === "results"}
-          <h2>Results</h2>
-          <p>The table under the drawing lists one row per circuit. The caption states the method and the solve mode.</p>
+          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p>
+          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} />{/if}
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
@@ -1104,13 +1166,23 @@
 
     <section class="results" aria-label="Results">
       <h2>Results</h2>
+      {#if !view.iec && shownRun.response}
+        {#if summary && summary.unfinished.length > 0}<p class="error" role="alert">Not final. This run gave no result for: {summary.unfinished.join(", ")}.</p>{/if}
+        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
+        {#if runWarnings.length > 0}
+          <div class="run-warnings" role="status">
+            <strong>{runWarnings.length === 1 ? "1 warning" : `${runWarnings.length} warnings`} from this run</strong>
+            <ul>{#each runWarnings as issue, i (i)}<li>{issue.message}</li>{/each}</ul>
+          </div>
+        {/if}
+      {/if}
       {#if view.iec}
         <p class="notice">{IEC_NOTICE}</p>
       {:else if view.rows}
         <div class="table-wrap">
           <table>
             <caption>
-              <Term tip="method">{view.methodLabel}</Term>, <Term tip="solveMode">solve mode {view.solveMode}</Term>
+              <Term tip="method">{view.methodLabel}</Term> · <Term tip="solveMode">{methodCaption("", view.solveMode)}</Term>
               {#if shownRun.stale}<span class="flag">STALE</span>{/if}
               {#if view.exampleData}<span class="flag"><Term tip="exampleData">EXAMPLE DATA</Term></span>{/if}
             </caption>
@@ -1118,10 +1190,7 @@
               <tr>
                 <th>Circuit</th>
                 <th>Conduit</th>
-                <th><Term tip="ampacity">Ampacity (A)</Term></th>
-                <th><Term tip="resultTemperature">Conductor temperature (°C)</Term></th>
-                <th><Term tip="emergencyAmpacity">Emergency ampacity (A)</Term></th>
-                <th><Term tip="emergencyTemperature">Emergency temperature (°C)</Term></th>
+                {@render ratingHeads()}
               </tr>
             </thead>
             <tbody>
@@ -1133,11 +1202,8 @@
                       {row.circuitId}
                     </button>{#if changed.circuits.includes(row.circuitId)}<span class="ai">AI change</span>{/if}
                   </td>
-                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} <span class="badge">Split</span>{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
-                  <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
-                  <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
-                  <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
-                  <td class:over={row.emergencyOverLimitC != null}>{formatResultNumber(row.emergencyTemperatureC)}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
+                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} <span class="badge">Split</span>{#if row.limitingConduitId}{" "}hottest in {row.limitingConduitId}{/if}{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
+                  {@render ratingCells(row)}
                 </tr>
               {/each}
             </tbody>
@@ -1146,15 +1212,12 @@
         {#if bank && shownRun.response?.reinforcedResult?.normal}
           <div class="table-wrap">
             <table>
-              <caption>Reinforced, {view.methodLabel}, solve mode {view.solveMode}. Rebar is drawn only.{#if shownRun.stale}{" "}<span class="flag">STALE</span>{/if}</caption>
+              <caption>Reinforced · {methodCaption(view.methodLabel, view.solveMode)}. Rebar is drawn only.{#if shownRun.stale}{" "}<span class="flag">STALE</span>{/if}{#if view.exampleData}{" "}<span class="flag">EXAMPLE DATA</span>{/if}</caption>
               <thead>
                 <tr>
                   <th>Circuit</th>
-                  <th>Ampacity (A)</th>
-                  <th>Change vs Basic (A)</th>
-                  <th>Conductor temperature (°C)</th>
-                  <th>Emergency ampacity (A)</th>
-                  <th>Emergency temperature (°C)</th>
+                  {@render ratingHeads()}
+                  <th>{view.solveMode === "C" ? "Change vs Basic (°C)" : "Change vs Basic (A)"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1162,17 +1225,15 @@
                   {@const basic = view.rows.find((item) => item.circuitId === row.circuitId)}
                   <tr>
                     <td>{row.circuitId}</td>
-                    <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null}{" "}(entered load){/if}</td>
-                    <td>{basic?.ampacityA != null && row.ampacityA != null ? formatResultNumber(row.ampacityA - basic.ampacityA) : "—"}</td>
-                    <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
-                    <td>{formatResultNumber(row.emergencyAmpacityA)}</td>
-                    <td class:over={row.emergencyOverLimitC != null}>{formatResultNumber(row.emergencyTemperatureC)}{#if row.emergencyOverLimitC != null}{" "}over its {formatResultNumber(row.emergencyOverLimitC)} limit{/if}</td>
+                    {@render ratingCells(row)}
+                    <td>{view.solveMode === "C" ? difference(row.temperatureC, basic?.temperatureC) : difference(row.ampacityA, basic?.ampacityA)}</td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           </div>
         {/if}
+        {#if summary}<ResultDetails {summary} {units} stale={shownRun.stale} selected={highlight.conduits} onselect={chooseConduit} />{/if}
         {#if view.exampleFlags.length > 0}
           <ul>
             {#each view.exampleFlags as flag (`${flag.where}:${flag.quantity}:${flag.reason}`)}
@@ -1187,12 +1248,7 @@
           <p class="empty">Results appear here after a bank is run.</p>
         {/if}
       {/if}
-      {#if !view.iec && shownRun.response}
-        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
-        {#each shownRun.response.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)) as issue, i (i)}
-          <p class="hint">{issue.message}</p>
-        {/each}
-      {:else if fileErrors.length > 0}
+      {#if !shownRun.response && fileErrors.length > 0}
         <h3>What the file still needs</h3>
         <ul>{#each fileErrors as issue, i (i)}<li>{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</li>{/each}</ul>
       {/if}
@@ -1339,8 +1395,7 @@
     color: #a11d1d;
     margin: 0.35rem 0;
   }
-  :global(.hint[role="status"]),
-  .results .hint {
+  :global(.hint[role="status"]) {
     margin: 0.35rem 0;
     padding: 0.35rem 0.6rem;
     background: #fff4d6;
@@ -1500,5 +1555,11 @@
       width: 100%;
     }
   }
+  .run-warnings { margin: 0.35rem 0; padding: 0.5rem 0.75rem; background: #fff4d6; border-left: 4px solid #c99a1c; }
+  .run-warnings ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
+  .legend { margin: 0.4rem 0; }
+  .legend p { margin: 0.2rem 0; }
+  .ramp { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; }
+  .ramp .bar { flex: 0 1 16rem; height: 0.8rem; border: 1px solid #1c1915; border-radius: 0.2rem; }
   .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
 </style>
