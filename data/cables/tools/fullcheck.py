@@ -1,52 +1,77 @@
-# Full PDF check: every vendor row's row_text must appear verbatim (whitespace-normalized) on the cited page,
-# and every stored diameter/weight must be one of the row_text numbers. row_text may elide standards-derived
-# ampacity columns with OMIT; each segment is then checked on the page in order.
-import json,glob,re,subprocess,functools,sys,os
-B='/workspace/duc-cable-lib/'
-DATA=os.environ.get('CABLE_DATA',B+'data')
+# Full PDF check of every vendor row. Needs pdftotext and the vendor PDFs, which are not in the repository.
+#   CABLE_SHEETS=<folder that holds sheets/*.pdf> python3 -I data/cables/tools/fullcheck.py [--write YYYY-MM-DD]
+# For each row: row_text is on the cited page; every stored diameter, weight, thickness, resistance and temperature
+# is printed on that line or sheet. --write records the rows that pass in checks/verified.json, each with a
+# fingerprint of its values, so that a row changed later is no longer taken as checked.
+# row_text may leave out standards-derived ampacity columns with OMIT; each part is then checked in order.
+import json,glob,re,subprocess,functools,sys,os,hashlib
+DATA=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
+SHEETS=os.environ['CABLE_SHEETS']
 OMIT=' [ampacity columns omitted] '
+# Keep this list the same as in tests/cable-verified.test.ts.
+PRINT=['source_file','page','revision_date','revision_id','row_text','cores','cond_material','cond_size','cond_od_in','ins_thk_mil','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_type','shield_tape_thk_mil','shield_od_in','armor_od_in','jacket_thk_mil','overall_od_in','rdc_25C_ohm_kft','temp_normal_C','temp_emerg_C']
+def fingerprint(r):
+    s='|'.join('' if r.get(k) is None else f'{r[k]:.10g}' if isinstance(r[k],(int,float)) else r[k] for k in PRINT)
+    return hashlib.sha256(s.encode()).hexdigest()[:16]
 @functools.lru_cache(None)
-def page(fn,pg,crop=None):
-    a=['pdftotext','-layout','-f',str(pg),'-l',str(pg)]
+def pdf(fn,pg=None,crop=None):
+    a=['pdftotext','-layout']+(['-f',str(pg),'-l',str(pg)] if pg else [])
     if crop: a+=['-x',str(crop[0]),'-y',str(crop[1]),'-W',str(crop[2]),'-H',str(crop[3])]
-    return re.sub(r'\s+',' ',subprocess.run(a+[B+fn,'-'],capture_output=True,text=True).stdout)
-CROP={'sheets/pry_7500A.pdf':(190,60,422,560),'sheets/pry_7510A.pdf':(0,0,470,792)}
+    out=subprocess.run(a+[os.path.join(SHEETS,fn),'-'],capture_output=True,text=True,check=True).stdout
+    return out
+flat=lambda t: re.sub(r'\s+',' ',t)
+CROP={'sheets/pry_7500A.pdf':(190,60,422,560)}
 def nums(s): return [float(x) for x in re.findall(r'(?<![\d/])\d*\.?\d+(?![\d/])',s)]
+def has(v,ns): return any(abs(v-x)<1e-9 for x in ns)
 def on_page(rt,t):
-    segs=rt.split(OMIT); pos=0
-    for i,s in enumerate(segs):
+    pos=0
+    for i,s in enumerate(rt.split(OMIT)):
         j=t.find(s,pos)
         if j<0: return False
-        if i>0 and len(t[pos:j].split())>6: return False   # elision must be short (the ampacity triplet)
+        if i>0 and len(t[pos:j].split())>6: return False   # the part left out must be short (the ampacity triplet)
         pos=j+len(s)
     return True
-n=0;bad=[];ids=set(json.load(open(sys.argv[1]))) if len(sys.argv)>1 else None;nn=0
-for fp in sorted(glob.glob(DATA+'/*.json')):
+def problems(r):
+    bad=[]
+    fn=r['source_file']; page=flat(pdf(fn,r['page'],CROP.get(fn))); sheet=pdf(fn); whole=flat(sheet)
+    if not on_page(r['row_text'],page): return ['row_text not found on page']
+    for k in ('revision_date','revision_id'):
+        if r.get(k) and r[k].split(' (')[0].lower() not in whole.lower(): bad.append(k)
+    ns=nums(r['row_text'].replace(OMIT,' '))
+    for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
+        v=r.get(k)
+        cs=r.get(k[:-3]+'_source') if k in ('cond_od_in','ins_od_in') else None
+        if cs and cs.get('kind')=='calculated':   # not printed: must equal conductor OD + 2 x insulation
+            if abs(v-round(r['cond_od_in']+2*r['ins_thk_mil']/1000,4))>1e-9: bad.append(k+' (calculated)')
+        elif cs:   # corrected: the printed value is on the line and the stored one is the corrected one
+            if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not has(cs['printed_value_in'],ns): bad.append(k+' (correction)')
+        elif v is not None and not has(v,ns): bad.append(k)
+    for k in ('ins_thk_mil','jacket_thk_mil','shield_tape_thk_mil'):
+        v=r.get(k)
+        if not v or has(v,ns) or has(v/1000,[round(x,6) for x in ns]): continue
+        text=flat(pdf(fn,r['page'])) if 'catalog' in fn else whole
+        near=pdf(fn,r['page']).split('\n') if 'printed once' in (r.get('ins_thk_basis') or '') and k=='ins_thk_mil' else []
+        at=next((i for i,l in enumerate(near) if r['catalog_number'] and r['catalog_number'] in l),None)
+        # A thickness printed once for a size group stands within two lines of the row.
+        if at is not None and any(has(v,nums(l)) for l in near[max(at-2,0):at+3]): continue
+        if not (re.search(rf'\b{v:g}\s*(mils?\b|\()',text,re.I) or re.search(rf'(?<!\d)0?\.{int(v):03d}\b',text)): bad.append(k)
+    v=r.get('rdc_25C_ohm_kft'); q=r.get('rdc_source') or {}
+    if v is not None and q.get('kind')!='engineer_value':
+        table=pdf('sheets/sw_SPEC10015.pdf') if q else sheet
+        i=table.lower().find('table 2'); size=re.sub(r' (AWG|kcmil)$','',r['cond_size'])
+        lines=[l for l in table[max(i,0):].split('\n') if re.match(r'\s*(?:\d{5,6}\S*\s+|TBA\s+|\S+-\S+\s+)?'+re.escape(size)+r'(?:\s|\(|$)',l)]
+        if not any(has(v,nums(l)) for l in lines): bad.append('rdc_25C_ohm_kft')
+    for k in ('temp_normal_C','temp_emerg_C'):
+        if r.get(k) is not None and not re.search(rf'\b{r[k]}\s*(º|°|˚|o)?\s*C\b',whole): bad.append(k)
+    return bad
+done={};wrong=[]
+for fp in sorted(glob.glob(DATA+'/[LM]*.json')):
     for r in json.load(open(fp))['rows']:
-        if r['source_kind']!='vendor': continue
-        n+=1; nn+= bool(ids and r['id'] in ids)
-        t=page(r['source_file'],r['page'],CROP.get(r['source_file']))
-        if not on_page(r['row_text'],t): bad.append((r['id'],'row_text not found on page')); continue
-        ns=nums(r['row_text'].replace(OMIT,' '))
-        for k in ('cond_od_in','ins_od_in','ins_od_min_in','ins_od_max_in','ins_shield_od_in','shield_od_in','overall_od_in','armor_od_in','weight_lb_kft','metal_weight_lb_kft'):
-            v=r.get(k)
-            cs=r.get(k[:-3]+'_source') if k in ('cond_od_in','ins_od_in') else None   # cond_od_source / ins_od_source
-            if cs and cs.get('kind')=='calculated':   # not printed: must equal conductor OD + 2 x insulation
-                if abs(v-round(r['cond_od_in']+2*r['ins_thk_mil']/1000,4))>1e-9: bad.append((r['id'],k+' (calculated)'))
-                continue
-            if cs:   # vendor written correction (or one applied by engineer direction): the printed value must be on the line, the stored value must be the corrected one
-                if cs.get('kind') not in ('vendor_correction','engineer_direction') or abs(v-cs['corrected_value_in'])>1e-9 or not any(abs(cs['printed_value_in']-x)<1e-9 for x in ns): bad.append((r['id'],k+' (correction)'))
-                continue
-            if v is not None and not any(abs(v-x)<1e-9 for x in ns): bad.append((r['id'],k))
-        if ids and r['id'] in ids:   # new rows: thicknesses too (mil or inches x1000), unless basis is header/construction text
-            for k in ('ins_thk_mil','jacket_thk_mil'):
-                v=r.get(k)
-                if not v: continue
-                if k=='ins_thk_mil' and re.search(r'header|construction text|title|size group',r.get('ins_thk_basis') or ''):
-                    g=[re.search(r'group line on page: "(.*?)"',x) for x in r.get('notes',[])]; g=[m.group(1) for m in g if m]
-                    if g: ok=g[0] in t and any(abs(v-x)<1e-9 for x in nums(g[0]))
-                    else: ok=bool(re.search(rf'\b{int(v)}\s*(mils|MILS|Mils)\b',page(r['source_file'],r['page'])))
-                    if not ok: bad.append((r['id'],k+' header'))
-                    continue
-                if not any(abs(v-x)<1e-9 or abs(v-x*1000)<1e-6 for x in ns): bad.append((r['id'],k))
-print('rows',n,'new rows checked',nn,'mismatches',len(bad)); print(bad[:40])
+        bad=problems(r)
+        if bad: wrong.append((r['id'],bad))
+        else: done[r['id']]=fingerprint(r)
+print('rows',len(done)+len(wrong),'pass',len(done),'mismatches',len(wrong)); print(*wrong[:40],sep='\n')
+if '--write' in sys.argv:
+    os.makedirs(DATA+'/checks',exist_ok=True)
+    json.dump({'checked':sys.argv[sys.argv.index('--write')+1],'method':'data/cables/tools/fullcheck.py','rows':done},open(DATA+'/checks/verified.json','w'),indent=0)
+sys.exit(1 if wrong else 0)

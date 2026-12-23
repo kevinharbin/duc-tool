@@ -15,7 +15,8 @@ declare module "*?worker&inline" {
 declare module "virtual:duc-cables" {
   const value: {
     files: { family: string; generated?: string; rows: import("./library/types.ts").CableRow[] }[];
-    checks: string;
+    /** Ids of the rows that match their vendor sheet. */
+    verified: string[];
   };
   export default value;
 }

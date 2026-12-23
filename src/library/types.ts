@@ -45,6 +45,8 @@ export interface CableRow {
   rdc_25C_ohm_kft?: number | null;
   temp_normal_C?: number | null;
   flags?: string[];
+  /** What the user should know about the values, in plain words. */
+  data_warnings?: string[];
   source_url?: string | null;
   /** Page of a project row, which can be text. */
   page_text?: string | null;

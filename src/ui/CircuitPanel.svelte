@@ -191,6 +191,7 @@
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
       </p>
+      {#each builtinCables.find((item) => isRaw(circuit.cable) && item.id === circuit.cable.libraryId)?.data_warnings ?? [] as item (item)}<p class="data-warning">{item}</p>{/each}
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
       <details>
         <summary>Cable values</summary>
@@ -297,6 +298,7 @@
 {/if}
 
 <style>
+  .data-warning { margin: 0.3rem 0; padding: 0.3rem 0.5rem; background: #fff4d6; border-left: 3px solid #c99a1c; }
   .circuit { border-top: 1px solid #c9c0b2; padding: 0.7rem 0; }
   .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.4rem; border: 1px solid #1f5a7a; border-radius: 0.6rem; color: #1f5a7a; }
   .cable-value { margin: 0.4rem 0; }

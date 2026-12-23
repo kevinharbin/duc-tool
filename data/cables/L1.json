@@ -3,7 +3,7 @@
  "title": "LV 600 V THHN/THWN-2",
  "reference_standards": "UL 83; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-25",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "ENC-ALTHHN-8",
@@ -99,7 +99,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = -0.000 in"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance comes from Southwire SPEC 10015. This cable's own sheet does not print one."
+   ]
   },
   {
    "id": "ENC-ALTHHN-3",
@@ -187,7 +190,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance is an engineer value set by Kevin Harbin. The sheet does not print one."
+   ]
   },
   {
    "id": "SW-10000-8",
@@ -3032,7 +3038,7 @@
    "page": 2,
    "revision_date": "Dec. 31, 2024",
    "revision_id": "1.000.024",
-   "row_text": "1000 58 1.117 72 GY 10 1.224 941 1126",
+   "row_text": "1000 58 1.060 72 GY 10 1.224 941 1126",
    "voltage_rating": "600 V",
    "insulation_level_pct": null,
    "cores": 1,
@@ -3076,24 +3082,9 @@
     "temp_emerg_C": "Not stated on this sheet."
    },
    "notes": [
-    "Conductor diameter corrected by the vendor: the sheet prints 1.117 in (the Cu 1000 kcmil value on SPEC 10000); Southwire confirmed in writing to Kevin Harbin on 2026-11-25 that this is a typo and the correct value is 1.060 in (compact Al-8000). Stored 1.060 in; source in cond_od_source. row_text keeps the line as printed. Overall OD 1.224 in kept as printed (#48 item 6).",
+    "The sheet now prints the 1.060 in conductor diameter that Southwire confirmed in writing to Kevin Harbin on 2026-11-25 (read 2026-12-23; the sheet still carries revision 1.000.024). Before that it printed 1.117 in (#48 item 6).",
     "Layer sum check: 1.060 + 2 x 0.072 + 2 x 0.010 = 1.224 in equals the printed OD."
    ],
-   "cond_od_source": {
-    "kind": "vendor_correction",
-    "vendor_data": true,
-    "cross_sheet": false,
-    "vendor": "Southwire",
-    "spec_number": "SPEC 10012",
-    "printed_value_in": 1.117,
-    "corrected_value_in": 1.06,
-    "source": "Southwire written correction received by Kevin Harbin 2026-11-25",
-    "basis": "Southwire wrote that the printed conductor O.D. is a typo and should read 1.060 in for a compact 1000 kcmil Al-8000 conductor (SPEC 10012 uses compact Al-8000 series conductors); Southwire will update the spec.",
-    "received_by": "Kevin Harbin",
-    "received_date": "2026-11-25",
-    "decided_by": "Kevin Harbin, 2026-11-25",
-    "check": "1.060 + 2 x 0.072 + 2 x 0.010 = 1.224 in, equal to the printed overall OD 1.224 in"
-   },
    "ins_od_source": {
     "vendor_data": false,
     "cross_sheet": false,

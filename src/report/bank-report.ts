@@ -212,7 +212,11 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const { row } = cableOf(circuit);
     return row && rowLabel(row, checked) === "Generic" ? [`Circuit ${text(circuit.id)} uses a generic cable row, not a cited vendor product.`] : [];
   }))];
-  const notes = [...hotAtLoad(input.atLoad), ...warnings, ...generic];
+  const aboutData = circuits.flatMap((circuit) => {
+    const { id, row } = cableOf(circuit);
+    return (row?.data_warnings ?? []).map((item) => `Circuit ${text(circuit.id)}, cable ${id}: ${item}`);
+  });
+  const notes = [...hotAtLoad(input.atLoad), ...warnings, ...generic, ...aboutData];
   const flags = shown?.exampleFlags ?? [];
   if (notes.length > 0 || flags.length > 0) section("Warnings",
     notes.length > 0 ? list(notes) : "",

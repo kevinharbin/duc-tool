@@ -3,7 +3,7 @@
  "title": "LV XHHW-2",
  "reference_standards": "UL 44; ICEA S-95-658",
  "schema": "see SCHEMA.md",
- "generated": "2026-11-29",
+ "generated": "2026-12-23",
  "rows": [
   {
    "id": "SW-10005-14",
@@ -75,7 +75,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.004 in"
-   }
+   },
+   "data_warnings": [
+    "The printed layers do not add up to the printed overall diameter within 3%."
+   ]
   },
   {
    "id": "SW-10005-14-r2",
@@ -2788,7 +2791,11 @@
     "directed_by": "Kevin Harbin",
     "directed_date": "2026-11-29",
     "check": "1.060 + 2 x 0.080 = 1.220 in; printed OD 1.228 - 1.220 = 0.008 in (other SPEC 10014 sizes: 0.006-0.010 in)"
-   }
+   },
+   "data_warnings": [
+    "The conductor diameter is 1.060 in by Kevin Harbin's direction. The sheet prints 1.117 in.",
+    "The diameter over insulation is 1.220 in by Kevin Harbin's direction. The sheet prints 1.277 in."
+   ]
   },
   {
    "id": "SW-10014-700",
@@ -3069,7 +3076,10 @@
     "source": "Kevin Harbin, 2026-12-02 (issue #84): calculate from the row's own conductor diameter and insulation thickness",
     "basis": "cond_od_in + 2 x ins_thk_mil / 1000",
     "layer_check": "overall_od_in - (ins_od_in + 2 x jacket) = 0.000 in"
-   }
+   },
+   "data_warnings": [
+    "The DC resistance is an engineer value set by Kevin Harbin. The sheet does not print one."
+   ]
   }
  ]
 }

@@ -104,6 +104,8 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
   if (row.cores !== 1 && row.cores !== 3) {
     return { ok: false, message: `${row.id} is a ${row.cores}/C cable. The engine calculates 1/C and 3/C cables only.` };
   }
+  const typo = row.flags?.some((flag) => flag.startsWith("suspected_vendor_typo:"));
+  if (typo) return { ok: false, message: `${row.id} cannot be calculated. ${row.data_warnings?.[0] ?? "A value on its sheet looks like a misprint."}` };
   const missing = ([
     ["cond_od_in", "conductor diameter"],
     ["ins_od_in", "diameter over insulation"],
