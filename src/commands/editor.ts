@@ -56,6 +56,8 @@ export interface EditorRequest {
   circuit?: Raw;
   /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
   cableRow?: { id: string } & CableEntry;
+  /** circuit.update: new values for the cable already in the circuit. Nothing else about it changes. */
+  cableValues?: CableEntry;
   /** circuit.move */
   conduitId?: string;
   /** conduit.delete: also remove the circuits in it. */
@@ -434,13 +436,24 @@ function envelopeOf(units: "us" | "si", envelope: NonNullable<EditorRequest["env
 
 function geometrySet(ctx: Context, request: EditorRequest): Write[] {
   const next = request.envelope;
+  // Conduits keep their place in the concrete, so an absolute depth would be left behind.
+  const moved = next?.topDepth === undefined ? [] : settleDepths(ctx);
   if (!next) throw new Refusal("ENVELOPE", "Give the envelope width, height or top depth.");
   if (!isRaw(ctx.bank.envelope)) return [{ path: `${ctx.path}.envelope`, value: envelopeOf(ctx.units, next) }];
   const writes: Write[] = [];
   if (next.width !== undefined) writes.push({ path: `${ctx.path}.envelope.width`, value: length(next.width, "width", ctx.units, "positive") });
   if (next.height !== undefined) writes.push({ path: `${ctx.path}.envelope.height`, value: length(next.height, "height", ctx.units, "positive") });
   if (next.topDepth !== undefined) writes.push({ path: `${ctx.path}.envelope.topDepth`, value: length(next.topDepth, "top depth", ctx.units, "zero-up") });
-  return writes;
+  return [...writes, ...moved];
+}
+
+/** Replaces each absolute conduit depth by the y it stands for. */
+function settleDepths(ctx: Context): Write[] {
+  if (!isRaw(ctx.bank.envelope)) return [];
+  return (bankLayout(ctx.root, ctx.bankId)?.conduits ?? []).filter((conduit) => ctx.conduits[conduit.index]?.depth != null).flatMap((conduit) => [
+    { path: `${ctx.path}.conduits[${conduit.index}].y`, value: written(conduit.yM, ctx.units) },
+    { path: `${ctx.path}.conduits[${conduit.index}].depth`, value: undefined },
+  ]);
 }
 
 /** Sizes the envelope to the default cover. The conduits keep their spacing; the top depth stays as entered. */
@@ -512,6 +525,8 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const current = ctx.conduits[index]!;
   const fields = conduitFields(ctx, request.conduit ?? {});
   const writes: Write[] = [];
+  // A new y in the concrete replaces an absolute depth.
+  if (fields.y != null && fields.depth === undefined && current.depth != null && isRaw(ctx.bank.envelope)) fields.depth = undefined;
   // Entered diameters replace a built-in type, so the type name must not stay behind.
   const resized = ["innerDiameter", "outerDiameter", "wallThickness", "metallic", "magnetic"].some((key) => request.conduit?.[key] !== undefined);
   if (resized && !request.conduit?.typeId && current.typeId != null) fields.typeId = undefined;
@@ -640,6 +655,27 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
   if (!shielded && bonding !== "none") throw new Refusal("BONDING", "This cable has no metallic shield, so its bonding stays at none.");
 }
 
+/** Sets the values the sheets do not give, and leaves the rest of the cable as it is. */
+function cableValueWrites(ctx: Context, given: CableEntry, current: Raw, at: string): Write[] {
+  onlyKeys(given as Raw, ["insulationRho", "jacketRho", "shieldRdc20"], "cableValues");
+  if (!isRaw(current.cable)) throw new Refusal("CABLE", "Choose a cable first.");
+  const writes: Write[] = [];
+  if (given.insulationRho !== undefined) {
+    if (blank(given.insulationRho)) throw new Refusal("CABLE", "Enter the insulation thermal resistivity.");
+    writes.push({ path: `${at}.cable.insulationRho`, value: rho(given.insulationRho, "insulation thermal resistivity", ctx.units) });
+  }
+  if (given.jacketRho !== undefined) {
+    writes.push({ path: `${at}.cable.jacketRho`, value: blank(given.jacketRho) ? undefined : rho(given.jacketRho, "jacket thermal resistivity", ctx.units) });
+  }
+  if (given.shieldRdc20 !== undefined) {
+    const key = ["shield", "metallicLayer"].find((name) => isRaw((current.cable as Raw)[name]));
+    if (!key) throw new Refusal("SHIELD", "This cable has no metallic shield.");
+    if (blank(given.shieldRdc20)) throw new Refusal("CABLE", "Enter the DC resistance of the metallic shield at 20 °C.");
+    writes.push({ path: `${at}.cable.${key}.rdc20`, value: resistance(given.shieldRdc20, ctx.units) });
+  }
+  return writes;
+}
+
 function circuitAdd(ctx: Context, request: EditorRequest): Write[] {
   const fields = circuitFields(ctx, request.circuit ?? {});
   const id = newId(ctx.circuits, fields.id, "C", "Circuit");
@@ -658,8 +694,13 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.id !== undefined && fields.id !== current.id) fields.id = newId(ctx.circuits, fields.id, "C", "Circuit");
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
+  if (request.cableRow && request.cableValues) throw new Refusal("CABLE", "Give cableRow or cableValues, not both.");
   withCable(ctx, request, fields, current);
-  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value: value === "" || value === null ? undefined : value }));
+  const at = `${ctx.path}.circuits[${index}]`;
+  return [
+    ...Object.entries(fields).map(([key, value]) => ({ path: `${at}.${key}`, value: value === "" || value === null ? undefined : value })),
+    ...(request.cableValues ? cableValueWrites(ctx, request.cableValues, current, at) : []),
+  ];
 }
 
 function loadSet(ctx: Context, request: EditorRequest): Write[] {

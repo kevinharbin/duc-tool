@@ -21,7 +21,7 @@
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
     locked: boolean;
-    onselect: (id: string) => void;
+    onselect: (id: string, extend?: boolean) => void;
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
   }
@@ -62,7 +62,7 @@
 
   function press(event: PointerEvent, id: string) {
     if (placingM != null || event.button !== 0) return;
-    onselect(id);
+    onselect(id, event.shiftKey);
     const point = at(event);
     const conduit = layout.conduits.find((item) => item.id === id);
     if (locked || !point || !conduit) return;

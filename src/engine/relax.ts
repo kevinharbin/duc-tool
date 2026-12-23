@@ -22,13 +22,37 @@ export interface RelaxResult {
   mutuals: Map<string, MutualRise>;
 }
 
-/** Coupled currents at frozen temperature and gap state. Returns I² for each unknown. */
-function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>): Map<string, number> {
-  const ids = prep.order.filter((id) => prep.conductors.get(id)!.currentUnknown);
-  const index = new Map(ids.map((id, i) => [id, i]));
-  const n = ids.length;
-  const out = new Map<string, number>();
-  if (n === 0) return out;
+/** A circuit whose current is unknown. One current flows in all its phases, so it has one unknown. */
+interface Unknown {
+  circuitId: string;
+  /** Conductors that can set the limit. One of them is held at its setpoint; the others are cooler. */
+  candidates: string[];
+  /** I² of each conductor as a multiple of the circuit's I². A neutral carries its fraction. */
+  weights: Map<string, number>;
+}
+
+function unknownsOf(prep: Prepared): Unknown[] {
+  const out: Unknown[] = [];
+  for (const circuit of prep.circuits.values()) {
+    const members = prep.order.filter((id) => prep.conductors.get(id)!.src.circuitId === circuit.src.id);
+    const phases = members.filter((id) => prep.conductors.get(id)!.currentUnknown);
+    if (phases.length === 0) continue;
+    const neutrals = members.filter((id) => prep.conductors.get(id)!.src.kind === "neutral");
+    out.push({
+      circuitId: circuit.src.id,
+      // The entered temperature of a fixed-temperature circuit is that of its phases.
+      candidates: circuit.src.role === "solve-for" ? [...phases, ...neutrals] : phases,
+      weights: new Map([...phases.map((id) => [id, 1] as const), ...neutrals.map((id) => [id, circuit.neutralFraction ** 2] as const)]),
+    });
+  }
+  return out;
+}
+
+/** Coupled currents at frozen temperature and gap state. Returns I² for each unknown circuit. */
+function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>, unknowns: Unknown[]): number[] {
+  const n = unknowns.length;
+  if (n === 0) return [];
+  const column = new Map(unknowns.flatMap((item, i) => [...item.weights].map(([id, weight]) => [id, { i, weight }] as const)));
   const gapPerP = new Map<string, number>();
   const pipePerP = new Map<string, number>();
   for (const id of prep.order) {
@@ -56,20 +80,18 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
   const matrix = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   const rhs = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) {
-    const iId = ids[i]!;
+    const iId = prep.holders.get(unknowns[i]!.circuitId)!;
     const work = prep.conductors.get(iId)!;
-    let b = work.tempC - prep.ambient - dielectricDrop(prep, snap, fields, iId);
+    let b = work.setpointC - prep.ambient - dielectricDrop(prep, snap, fields, iId);
     for (const jId of prep.order) {
       const c = coef(iId, jId);
-      const column = index.get(jId);
-      if (column != null) matrix[i]![column] += c;
+      const at = column.get(jId);
+      if (at) matrix[i]![at.i] += c * at.weight;
       else b -= c * prep.conductors.get(jId)!.currentA ** 2;
     }
     rhs[i] = b;
   }
-  const solved = linearSolve(matrix, rhs);
-  for (let i = 0; i < n; i++) out.set(ids[i]!, Math.max(0, solved[i] ?? 0));
-  return out;
+  return linearSolve(matrix, rhs).map((value) => Math.max(0, value));
 }
 
 /** Temperature already used by dielectric loss, which does not scale with I². */
@@ -121,10 +143,37 @@ function linearSolve(matrix: number[][], rhs: number[]): number[] {
   return a.map((row) => row[n] ?? 0);
 }
 
+/** Temperature a conductor reaches with the present losses. */
+function reachedC(prep: Prepared, id: string, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>, mutuals: Map<string, MutualRise>): number {
+  const conduitId = prep.conductors.get(id)!.src.conduitId;
+  let othersGap = 0;
+  let othersPipe = 0;
+  for (const hid of prep.conduits.get(conduitId)!.heatIds) {
+    if (hid === id) continue;
+    const o = snap.get(hid);
+    if (!o) continue;
+    othersGap += o.wCond + o.wShield + o.wDielectric;
+    othersPipe += o.wPipe;
+  }
+  return temperatureFrom(snap.get(id)!, fields.get(conduitId)!, mutuals.get(conduitId)?.total ?? 0, prep.ambient, othersGap, othersPipe);
+}
+
+/** Phases this close to the limiting one, °C, are the same cable in the same place and are held with it. */
+const ALIKE_C = 1e-6;
+
+/** Another conductor must be this much hotter, °C, before it takes over as the limiting one. */
+const TAKEOVER_C = 1e-4;
+
 function relax(prep: Prepared, deadlineMs: number): RelaxResult {
+  const unknowns = unknownsOf(prep);
+  for (const item of unknowns) {
+    if (!prep.holders.has(item.circuitId)) prep.holders.set(item.circuitId, item.candidates[0]!);
+    const holder = prep.conductors.get(prep.holders.get(item.circuitId)!)!;
+    holder.tempC = holder.setpointC;
+  }
   let snap = evaluate(prep, false);
   let fields = fieldOf(prep, snap);
-  let mutuals = mutualRise(prep, fields);
+  let mutuals = mutualRise(prep, fields, false);
   let iterations = 0;
   let residualC = Infinity;
   let residualA = Infinity;
@@ -134,38 +183,34 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
     iterations += 1;
     snap = evaluate(prep, false);
     fields = fieldOf(prep, snap);
-    mutuals = mutualRise(prep, fields);
+    mutuals = mutualRise(prep, fields, false);
     residualC = 0;
     residualA = 0;
-    const solvedP = solveUnknownCurrents(prep, snap, fields);
-    for (const [id, p] of solvedP) {
-      const work = prep.conductors.get(id)!;
+    solveUnknownCurrents(prep, snap, fields, unknowns).forEach((p, i) => {
       const iNew = Math.sqrt(p);
-      residualA = Math.max(residualA, Math.abs(iNew - work.currentA));
-      // Full step: the currents are solved together. A short damp keeps the
-      // gap-temperature feedback from stepping over the root.
-      work.currentA = work.currentA + 0.7 * (iNew - work.currentA);
-    }
+      for (const id of unknowns[i]!.weights.keys()) {
+        const work = prep.conductors.get(id)!;
+        if (!work.currentUnknown) continue;
+        residualA = Math.max(residualA, Math.abs(iNew - work.currentA));
+        // Full step: the currents are solved together. A short damp keeps the
+        // gap-temperature feedback from stepping over the root.
+        work.currentA = work.currentA + 0.7 * (iNew - work.currentA);
+      }
+    });
     snap = evaluate(prep, false);
     fields = fieldOf(prep, snap);
-    mutuals = mutualRise(prep, fields);
+    mutuals = mutualRise(prep, fields, false);
+    const held = new Set(prep.holders.values());
+    const reached = new Map<string, number>();
+    const reachedHolder = new Map([...prep.holders].map(([circuitId, id]) => [circuitId, reachedC(prep, id, snap, fields, mutuals)]));
     for (const id of prep.order) {
       const work = prep.conductors.get(id)!;
-      if (!work.tempUnknown) continue;
-      const s = snap.get(id);
-      if (!s) continue;
-      const field = fields.get(work.src.conduitId)!;
-      const mutual = mutuals.get(work.src.conduitId)?.total ?? 0;
-      let othersGap = 0;
-      let othersPipe = 0;
-      for (const hid of prep.conduits.get(work.src.conduitId)!.heatIds) {
-        if (hid === id) continue;
-        const o = snap.get(hid);
-        if (!o) continue;
-        othersGap += o.wCond + o.wShield + o.wDielectric;
-        othersPipe += o.wPipe;
-      }
-      const tNew = temperatureFrom(s, field, mutual, prep.ambient, othersGap, othersPipe);
+      if (!snap.has(id)) continue;
+      const tNew = reachedC(prep, id, snap, fields, mutuals);
+      reached.set(id, tNew);
+      if (held.has(id)) continue;
+      const holder = reachedHolder.get(work.src.circuitId);
+      if (holder != null && work.currentUnknown && work.tempC === work.setpointC && Math.abs(tNew - holder) < ALIKE_C) continue;
       if (!Number.isFinite(tNew) || tNew > 1000) {
         residualC = Number.POSITIVE_INFINITY;
         work.tempC = Math.min(Number.isFinite(work.tempC) ? work.tempC : prep.ambient, 1000);
@@ -176,6 +221,18 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
       work.tempC = work.tempC + DAMP * (tNew - work.tempC);
     }
     if (runaway) break;
+    // The hottest conductor of a circuit sets its current.
+    let changedHolder = false;
+    for (const item of unknowns) {
+      const now = prep.holders.get(item.circuitId)!;
+      const over = (id: string) => reached.get(id)! - prep.conductors.get(id)!.setpointC;
+      const hottest = item.candidates.reduce((best, id) => (over(id) > over(best) + TAKEOVER_C ? id : best), now);
+      if (hottest === now) continue;
+      prep.holders.set(item.circuitId, hottest);
+      const work = prep.conductors.get(hottest)!;
+      work.tempC = work.setpointC;
+      changedHolder = true;
+    }
     for (const [cid, conduit] of prep.conduits) {
       const heats = conduit.heatIds.filter((id) => prep.conductors.has(id));
       let surfaceSum = 0;
@@ -200,7 +257,7 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
         conduit.wallTempC = conduit.wallTempC + DAMP * (tWall - conduit.wallTempC);
       }
     }
-    if (residualC < TEMP_TOL_C && residualA < AMP_TOL_A) {
+    if (!changedHolder && residualC < TEMP_TOL_C && residualA < AMP_TOL_A) {
       converged = true;
       break;
     }
@@ -208,6 +265,11 @@ function relax(prep: Prepared, deadlineMs: number): RelaxResult {
   snap = evaluate(prep, false);
   fields = fieldOf(prep, snap);
   mutuals = mutualRise(prep, fields);
+  // At 0 A a circuit can be hotter than its setpoint, because its neighbours heat it past that.
+  for (const item of unknowns) {
+    const work = prep.conductors.get(prep.holders.get(item.circuitId)!)!;
+    if (work.currentA <= AMP_TOL_A) work.tempC = Math.max(work.tempC, reachedC(prep, work.src.id, snap, fields, mutuals));
+  }
   return { iterations, residualC, residualA, converged, snap, fields, mutuals };
 }
 

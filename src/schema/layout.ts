@@ -19,7 +19,7 @@ import {
 } from "../engine/reinforced.ts";
 import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
-import { readLength, readNumber, readTemperature } from "./parse.ts";
+import { conduitY, readLength, readNumber, readTemperature } from "./parse.ts";
 
 export type Raw = Record<string, unknown>;
 
@@ -114,8 +114,10 @@ export function bankLayout(root: unknown, bankId: string, variant: "basic" | "re
     if (!isRaw(conduit)) return [];
     const size = conduitSize(conduit, units);
     const xM = readLength(conduit.x, units);
-    const yM = readLength(conduit.y ?? 0, units);
-    if (!size || xM == null || yM == null) return [];
+    const depthM = readLength(conduit.depth, units);
+    if (conduit.y != null && readLength(conduit.y, units) == null) return [];
+    const yM = conduitY(readLength(conduit.y, units), depthM, envelope?.topDepthM ?? null);
+    if (!size || xM == null) return [];
     return [conduitLayout(conduit, index, { ...size, xM, yM }, circuits, rawList(bank.conduits), units)];
   });
   const settings = readReinforced(bank, units, envelope?.topDepthM ?? null);
