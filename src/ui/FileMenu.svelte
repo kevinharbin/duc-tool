@@ -16,6 +16,7 @@
     onsave: () => void;
     onsaveas: () => void;
     onrevert: () => void;
+    onautosaves: () => void;
   }
   let p: Props = $props();
   let menu = $state<HTMLDetailsElement | null>(null);
@@ -48,6 +49,7 @@
     </button>
     <button type="button" disabled={!p.hasProject} onclick={() => pick(p.onsaveas)}>{p.savesInPlace ? "Save As…" : "Download copy"}</button>
     <button type="button" disabled={!p.canRevert || !p.unsaved} onclick={() => pick(p.onrevert)}>Revert</button>
+    <button type="button" onclick={() => pick(p.onautosaves)}>Restore autosave…</button>
     <p class="heading">Open recent</p>
     {#if p.recent.length === 0}
       <p class="none">No recent files.</p>
