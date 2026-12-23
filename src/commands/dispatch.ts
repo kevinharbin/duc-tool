@@ -32,7 +32,7 @@ import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTempl
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
-import { bankReport, loadedBank } from "../report/bank-report.ts";
+import { bankReport, loadedBank, projectReport } from "../report/bank-report.ts";
 import { unvalidatedThermalPaths } from "../results/example-data.ts";
 import { summarize, type ResultsSummary } from "../results/summary.ts";
 import { overrideOf, valuesFor } from "../standards/values.ts";
@@ -68,6 +68,8 @@ export interface CommandRequest extends EditorRequest {
   change?: number;
   /** report.export: intermediate values for every position, not only the hottest of each circuit. */
   allPositions?: boolean;
+  /** report.export for scope project: leave out the banks that have no report yet. The response names them. */
+  leaveOutNotReady?: boolean;
   /** drawing.export, report.export */
   scope?: string;
   format?: string;
@@ -142,7 +144,10 @@ export interface CommandResponse {
   /** results.check with dryRun: ids of the banks whose saved results are still to be solved again. */
   savedResults?: string[];
   /** report.export: a complete HTML page laid out for Letter paper. Print it to make the PDF. */
-  report?: { format: "html"; title: string; fileName: string; html: string };
+  /** `reports` is the number of banks in it, for scope project. */
+  report?: { format: "html"; title: string; fileName: string; html: string; reports?: number };
+  /** report.export for scope project: every bank, and why it has no report yet. */
+  reportBanks?: ReportBank[];
   /** results.get: the last run per conduit, per position and per shielded circuit. */
   results?: ResultsSummary & { bankId: string; stale: boolean };
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
@@ -370,12 +375,77 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
 const NOT_IN_REPORT = /^(SPACER_|REDUCER_|LARGE_MODEL|COMMENT_LENGTH|SCHEMA_)/;
 const ofReinforced = (issue: Issue) => /^(REINFORCED|REBAR_)/.test(issue.code) || issue.message.startsWith("Reinforced: ");
 
+export interface ReportBank {
+  bankId: string;
+  name: string;
+  /** Null when the bank is ready. */
+  problem: Issue | null;
+  /** A run may make it ready. */
+  canRun: boolean;
+}
+
+/** Why a bank has no report to give, or null when it has one. The first message names the bank. */
+function reportProblem(session: Session, found: ReturnType<typeof rawBanks>[number]): Issue[] | null {
+  const say = (code: string, message: string, more: Issue[] = []) => [{ code, message, path: found.name }, ...more];
+  const errors = bankInputErrors(session, found.id);
+  const bank = findBank(session, found.id);
+  if (errors.length > 0 || !bank) return say("INPUTS", `Bank ${found.name} has inputs that are missing or cannot be read. Complete them, then export the report.`, errors);
+  if (bank.method === "iec-style") return null;
+  const last = session.runs.get(found.id);
+  const stale = last?.response.result != null && last.inputHash !== inputHash(session.document?.raw, found.bank);
+  if (!last?.response.result || stale) {
+    const ready = executeCommand(session, { command: "calc.run", bankId: found.id, dryRun: true });
+    if (!ready.ok) return say("BLOCKED", `Bank ${found.name} cannot be run: ${ready.errors[0]?.message ?? "it has errors."}`, ready.errors.slice(1));
+    return stale
+      ? say("RESULTS_STALE", `The inputs of bank ${found.name} changed after its last run. Run it again, then export the report.`)
+      : say("NO_RESULTS", `Bank ${found.name} has no results. Run it, then export the report.`);
+  }
+  const { result, reinforcedResult } = last.response;
+  if (!result!.normal?.final) return say("NOT_FINAL", `The last run of bank ${found.name} did not finish, so it has no results to report.`, result!.errors);
+  if (reinforcedResult && !reinforcedResult.normal?.final) return say("NOT_FINAL", `The Reinforced variant of bank ${found.name} did not finish in the last run, so its appendix has no results. Settle it or turn the variant off, then run the bank and export the report.`, reinforcedLabel(reinforcedResult.errors));
+  return null;
+}
+
+/**
+ * Every bank's report in one document, in bank-list order. A bank that has
+ * none stops the export and is named, unless the request leaves it out.
+ */
+function exportReports(session: Session, request: CommandRequest): CommandResponse {
+  const { command } = request;
+  const project = session.parsed?.project;
+  const banks = rawBanks(session.document?.raw);
+  if (!project || banks.length === 0) return base(session, command, false, [{ code: "BANK", message: "The project has no banks to report." }]);
+  const reportBanks: ReportBank[] = banks.map((found) => {
+    const problem = reportProblem(session, found)?.[0] ?? null;
+    return { bankId: found.id, name: found.name, problem, canRun: problem != null && ["NO_RESULTS", "RESULTS_STALE", "NOT_FINAL"].includes(problem.code) };
+  });
+  const waiting = reportBanks.flatMap((item) => item.problem ?? []);
+  const ready = reportBanks.filter((item) => !item.problem);
+  if (ready.length === 0 || (waiting.length > 0 && !request.leaveOutNotReady)) return { ...base(session, command, false, waiting), reportBanks };
+  const leftOut = waiting.map((issue) => ({ ...issue, message: `Left out. ${issue.message}` }));
+  if (request.dryRun) return { ...base(session, command, true, [], leftOut), reportBanks };
+  const pages: string[] = [];
+  for (const { bankId } of ready) {
+    const done = exportReport(session, { command, bankId, allPositions: request.allPositions });
+    if (!done.report) return { ...base(session, command, false, done.errors), reportBanks };
+    pages.push(done.report.html);
+  }
+  return { ...base(session, command, true, [], leftOut), reportBanks, report: joinReports(session, pages) };
+}
+
+/** One document from the reports of single banks. The page makes those one at a time, so that it can show progress. */
+export function joinReports(session: Session, pages: readonly string[]): NonNullable<CommandResponse["report"]> {
+  const page = projectReport(session.parsed!.project!, pages, session.now());
+  return { format: "html", title: page.title, fileName: `${fileSafe(page.title)}.html`, html: page.html, reports: pages.length };
+}
+
 /** One bank's report. It is made only from a finished run of the inputs as they stand, so a signed page never mixes two cases. */
 function exportReport(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   const refuse = (code: string, message: string, errors: Issue[] = []) => base(session, command, false, [{ code, message }, ...errors]);
-  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "This build reports one bank at a time.");
   if ((request.format ?? "html") !== "html") return refuse("FORMAT", "The report is a page for the browser to print to PDF. Ask for html here.");
+  if (request.scope === "project") return exportReports(session, request);
+  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "Give the scope as bank or project.");
   const document = session.document;
   const root = document?.raw;
   const banks = rawBanks(root);
@@ -383,19 +453,13 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
   const project = session.parsed?.project;
   const layout = found ? bankLayout(root, found.id) : null;
   if (!document || !found || !project || !layout) return refuse("BANK", "Bank not found.");
-  const problems = bankInputErrors(session, found.id);
-  const bank = findBank(session, found.id);
-  if (problems.length > 0 || !bank) return refuse("INPUTS", `Bank ${found.name} has inputs that are missing or cannot be read. Complete them, then export the report.`, problems);
+  const problems = reportProblem(session, found);
+  if (problems) return base(session, command, false, problems);
+  if (request.dryRun) return base(session, command, true);
+  const bank = findBank(session, found.id)!;
   const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found));
   const iec = bank.method === "iec-style";
   const last = iec ? undefined : session.runs.get(found.id);
-  if (!iec) {
-    if (!last?.response.result) return refuse("NO_RESULTS", `Bank ${found.name} has no results. Run it, then export the report.`);
-    if (last.inputHash !== inputHash(root, found.bank)) return refuse("RESULTS_STALE", `The inputs of bank ${found.name} changed after its last run. Run it again, then export the report.`);
-    if (!last.response.result.normal?.final) return refuse("NOT_FINAL", `The last run of bank ${found.name} did not finish, so it has no results to report.`, last.response.result.errors);
-    const { reinforcedResult } = last.response;
-    if (reinforcedResult && !reinforcedResult.normal?.final) return refuse("NOT_FINAL", `The Reinforced variant of bank ${found.name} did not finish in the last run, so its appendix has no results. Settle it or turn the variant off, then run the bank and export the report.`, reinforcedLabel(reinforcedResult.errors));
-  }
   const result = last?.response.result;
   const loaded = (of: NormalizedBank | null) => {
     const loads = !of || !result || result.solveMode === "C" ? null : loadedBank(of);

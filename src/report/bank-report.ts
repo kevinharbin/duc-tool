@@ -388,7 +388,16 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const running = `<div class="running">${project.number.trim() ? `<span>${esc(project.number)}</span>` : ""}<span>${esc(project.name)}</span><span><strong>${esc(layout.name)}</strong>${iec ? ` · ${IEC_LABEL}` : ""}</span><span class="when">${date}</span></div>`;
   const title = [project.number.trim(), layout.name, "report", date].filter(Boolean).join(" ");
   const body = `<div class="duc-report"><table class="duc-sheet"><thead><tr><td>${running}</td></tr></thead><tbody><tr><td>${front}</td></tr>${sections.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${item}</td></tr>`).join("")}${appendix.map((item, i) => `<tr${i === 0 ? ' class="new-page"' : ""}><td>${i === 0 ? '<h1 class="appendix">Appendix: Reinforced (road crossing) variant</h1>' : ""}${item}</td></tr>`).join("")}</tbody></table></div>`;
-  return { title, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_STYLE}</style></head><body>${body}</body></html>\n` };
+  return { title, html: documentOf(title, body) };
+}
+
+const documentOf = (title: string, body: string) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_STYLE}</style></head><body>${body}</body></html>\n`;
+
+/** Every bank's report in one document, each unchanged and on its own pages. No cover and no list of banks. */
+export function projectReport(project: ProjectHeader, reports: readonly string[], at: string): { title: string; html: string } {
+  const title = [project.number.trim(), project.name.trim() || "DUC-project", "reports", reportDate(at)].filter(Boolean).join(" ");
+  // Text from the project is escaped, so these tags are only the document's own.
+  return { title, html: documentOf(title, reports.map((html) => html.slice(html.indexOf("<body>") + 6, html.lastIndexOf("</body>"))).join("\n")) };
 }
 
 const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };

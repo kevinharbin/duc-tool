@@ -9,6 +9,7 @@
 export const REPORT_STYLE = `
 @page { size: Letter; margin: 0.5in 0.6in 0.6in; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Arial, Helvetica, sans-serif; color: #1c1915; } }
 .duc-report { font: 9pt/1.35 Arial, Helvetica, sans-serif; color: #1c1915; background: #fff; }
+.duc-report + .duc-report { break-before: page; }
 .duc-report * { box-sizing: border-box; }
 .duc-report table { border-collapse: collapse; width: 100%; background: none; font-variant-numeric: tabular-nums; }
 .duc-report .duc-sheet { table-layout: fixed; }

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createSession, executeCommand, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse } from "./commands/dispatch.ts";
+  import { createSession, executeCommand, joinReports, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse, type ReportBank } from "./commands/dispatch.ts";
   import { bondedShieldCables, rawBankSize } from "./commands/size.ts";
   import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "./engine/limits.ts";
   import type { SolveProgress } from "./engine/solve.ts";
@@ -41,6 +41,7 @@
   import { checkSaved } from "./commands/results-cache.ts";
   import DataPanel from "./ui/DataPanel.svelte";
   import { printReport } from "./ui/print-report.ts";
+  import ReportsDialog from "./ui/ReportsDialog.svelte";
   import ResultDetails from "./ui/ResultDetails.svelte";
   import ResultsStep from "./ui/ResultsStep.svelte";
   import { ductLabel, ductText, heatColour, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
@@ -49,7 +50,7 @@
   import { runEstimate } from "./ui/estimate.ts";
   import { debounceLatest, LIVE_DEBOUNCE_MS } from "./ui/live.ts";
   import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
-  import { solveApart, solveInWorker, type WorkerSolveHandle } from "./ui/solver-client.ts";
+  import { solveApart, solveInWorker, type WorkerSolveHandle, type WorkerSolveOutcome } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import ProjectPanel from "./ui/ProjectPanel.svelte";
   import { originIn, shown } from "./ui/edit-types.ts";
@@ -542,6 +543,90 @@
     if (done.report) printReport(done.report);
   }
 
+  /** The export of all banks, while it asks or works. */
+  let reports = $state.raw<{ allPositions: boolean; banks: ReportBank[]; busy: string } | null>(null);
+  let reportSolve: { cancel: () => void } | null = null;
+
+  function checkReports(): ReportBank[] {
+    return executeCommand(session, { command: "report.export", scope: "project", dryRun: true }).reportBanks ?? [];
+  }
+
+  function exportReports(allPositions: boolean) {
+    const list = checkReports();
+    if (list.length === 0) return;
+    reports = { allPositions, banks: list, busy: "" };
+    if (list.every((item) => !item.problem)) void printReports();
+  }
+
+  /** Shows what is being done, and gives the page time to paint it. False once the user has cancelled. */
+  async function reportStep(job: { live: boolean }, busy: string): Promise<boolean> {
+    if (!job.live || !reports) return false;
+    reports = { ...reports, busy };
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return job.live;
+  }
+
+  /** The job that the Cancel button of the dialog ends. */
+  let reportJob = { live: false };
+
+  function closeReports() {
+    reportJob.live = false;
+    reportSolve?.cancel();
+    reportSolve = null;
+    reports = null;
+    // The run of the open bank gave way to these runs.
+    if (run && stale && bankCanRun()) scheduleLive();
+  }
+
+  async function runForReports() {
+    if (!reports) return;
+    const job = (reportJob = { live: true });
+    // Each run counts as a revision, which a run that is still going would not survive.
+    stopSolve();
+    const waiting = reports.banks.filter((item) => item.canRun);
+    for (const [i, { bankId, name }] of waiting.entries()) {
+      if (!await reportStep(job, `Running bank ${name}, ${i + 1} of ${waiting.length}…`)) return;
+      const ready = executeCommand(session, { command: "calc.run", bankId, dryRun: true });
+      if (!ready.ok || !ready.bank) continue;
+      const solve = solveApart(ready.bank, ready.reinforcedBank, { maxIterations, timeCapMs: timeCapS * 1000 });
+      reportSolve = solve;
+      const outcome = await solve.promise;
+      if (!job.live) return;
+      reportSolve = null;
+      if (outcome.status === "done") keepRun({ bankId, runId: ++runSerial, revisionId: session.revisionId }, ready, outcome);
+      else if (outcome.status === "error") status = `The solve of bank ${name} failed. ${outcome.message}`;
+    }
+    syncDisplayed();
+    syncHistory();
+    reports = { ...reports, banks: checkReports(), busy: "" };
+    if (reports.banks.every((item) => !item.problem)) await printReports();
+  }
+
+  /** Prints the banks that are ready. The others were named, and the user chose to go on without them. */
+  async function printReports() {
+    if (!reports) return;
+    const job = (reportJob = { live: true });
+    const { allPositions, banks: list } = reports;
+    const ready = list.filter((item) => !item.problem);
+    const pages: string[] = [];
+    for (const [i, { bankId, name }] of ready.entries()) {
+      if (!await reportStep(job, `Preparing the report of bank ${name}, ${i + 1} of ${ready.length}…`)) return;
+      const done = executeCommand(session, { command: "report.export", bankId, allPositions });
+      if (!done.report) {
+        closeReports();
+        status = `No report was exported. ${done.errors[0]?.message ?? ""}`;
+        return;
+      }
+      pages.push(done.report.html);
+    }
+    closeReports();
+    const leftOut = list.filter((item) => item.problem).map((item) => item.name);
+    status = `${pages.length === 1 ? "1 report is" : `${pages.length} reports are`} in the print window. Choose Save as PDF there.${leftOut.length > 0 ? ` Left out: ${leftOut.join(", ")}.` : ""}`;
+    // The page without the dialog and with this message comes first, because printing holds it.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    printReport(joinReports(session, pages));
+  }
+
   function syncHistory() {
     undoSteps = session.undo.length;
     redoSteps = session.redo.length;
@@ -579,6 +664,14 @@
     if (!selectedBankId || readOnly) return;
     void runBank({ live: true });
   });
+
+  /** Files a finished run under its bank. */
+  function keepRun(ticket: RunTicket, ready: CommandResponse, outcome: Extract<WorkerSolveOutcome, { status: "done" }>) {
+    const parsed = session.parsed?.warnings ?? [];
+    const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
+    const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult, ticket.bankId);
+    heldByBank = { ...heldByBank, [ticket.bankId]: { ticket, response, stale: false, fingerprint: bankFingerprint(raw, ticket.bankId) } };
+  }
 
   async function runBank(opts: { live?: boolean; timeCapMs?: number } = {}) {
     if (!selectedBankId) return;
@@ -639,18 +732,7 @@
         status = `The solve failed. ${outcome.message}`;
         return;
       }
-      const parsed = session.parsed?.warnings ?? [];
-      const geometryWarnings = ready.warnings.filter((issue) => issue.code !== "DRY_RUN" && !parsed.some((item) => item.code === issue.code && item.message === issue.message));
-      const response = packCalcRun(session, outcome.result, geometryWarnings, ready.conduitChecks, outcome.reinforcedResult, bankId);
-      heldByBank = {
-        ...heldByBank,
-        [ticket.bankId]: {
-          ticket,
-          response,
-          stale: false,
-          fingerprint: bankFingerprint(raw, ticket.bankId),
-        },
-      };
+      keepRun(ticket, ready, outcome);
       syncDisplayed();
     } finally {
       if (activeTicket?.runId === ticket.runId) {
@@ -897,6 +979,8 @@
         onautosaves={() => showAutosaves(false)}
         onreport={() => exportReport(false)}
         hasBank={found != null}
+        onreports={() => exportReports(false)}
+        hasBanks={banks.length > 0}
       />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
@@ -1116,8 +1200,8 @@
             onraisecap={raiseCapForRun}
           />
         {:else if step === "results"}
-          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button>
-          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} />{/if}
+          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button>
+          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} />{/if}
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
@@ -1269,6 +1353,8 @@
     </section>
   </div>
 </main>
+
+{#if reports}<ReportsDialog banks={reports.banks} busy={reports.busy} onrun={() => void runForReports()} onleaveout={() => void printReports()} onclose={closeReports} />{/if}
 
 <style>
   :global(*),
