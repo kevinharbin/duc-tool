@@ -13,6 +13,8 @@
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type Raw } from "./schema/layout.ts";
+  import { spacerIssues, spacerSetup } from "./library/array-layout.ts";
+  import ArrayPanel from "./ui/ArrayPanel.svelte";
   import BankDrawing from "./ui/BankDrawing.svelte";
   import BankTables from "./ui/BankTables.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
@@ -104,6 +106,8 @@
   let geometry = $derived(found ? bankChecks(raw, found.id) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout) : []);
+  let onSpacer = $derived(found != null && spacerSetup(raw, found.bank) != null);
+  let spacerNotes = $derived(found ? spacerIssues(raw, found.bank) : []);
   let conduitTypes = $derived(allConduitTypes(raw));
   let locked = $derived(readOnly);
   let modelSize = $derived(found ? rawBankSize(found.bank) : { conduits: 0, cables: 0 });
@@ -371,6 +375,13 @@
     }
     bankAction = null;
     if (kind === "copy") selectBank(name.trim());
+  }
+
+  function moveConduit(id: string, xM: number, yM: number) {
+    if (!layout) return;
+    const held = onSpacer;
+    status = edit({ command: "conduit.update", bankId: layout.id, id, toCustom: true, conduit: { x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } })
+      ?? (held ? `${id} moved off its spacer, so this bank now has custom spacing. Undo puts it back.` : "");
   }
 
   function applySize(check: DuctCheck) {
@@ -693,12 +704,13 @@
           {placingM}
           {locked}
           onselect={chooseConduit}
-          onmove={(id, xM, yM) => (status = edit({ command: "conduit.update", bankId: layout.id, id, conduit: { x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
+          onmove={moveConduit}
           onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
         />
         <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
+        {#each spacerNotes as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each checks.filter((item) => item.messages.length > 0) as check (check.conduitId)}
           <div class="duct-warning" role="status">
             {#each check.messages as message (message)}<p>{message}</p>{/each}
@@ -762,6 +774,7 @@
         {:else if step === "geometry"}
           {#if layout && found}
             <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {edit} />
+            {#key found.id}<ArrayPanel {raw} bank={found.bank} bankId={found.id} types={conduitTypes} {units} {locked} {edit} />{/key}
             <ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
             <DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
           {:else}
@@ -774,6 +787,7 @@
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
               {checks}
+              fixed={onSpacer}
               types={conduitTypes}
               {layout}
               {units}
@@ -974,7 +988,7 @@
       {/if}
       {#if !view.iec && shownRun.response}
         {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
-        {#each shownRun.response.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message)) as issue, i (i)}
+        {#each shownRun.response.warnings.filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)) as issue, i (i)}
           <p class="hint">{issue.message}</p>
         {/each}
       {:else if fileErrors.length > 0}

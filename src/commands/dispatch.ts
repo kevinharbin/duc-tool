@@ -27,6 +27,7 @@ import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
 import { bankLayout, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
+import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
@@ -103,6 +104,8 @@ export interface CommandResponse {
   verified?: boolean;
   /** validate, calc.run: fill and jam ratio of each conduit. */
   conduitChecks?: DuctCheck[];
+  /** bank.get: centre and saddle drop of each conduit in a vendor spacer. */
+  placements?: SpacerPlacement[];
   /** drawing.export */
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
   /** spacer.list: built-in rows, then the project's own. */
@@ -248,7 +251,9 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "bank.get") {
     const bank = findBank(session, request.bankId);
     if (!bank) return base(session, command, false, [{ code: "BANK", message: "Bank not found." }]);
-    return { ...base(session, command, true), bank };
+    const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
+    const placements = inFile ? spacerPlacements(session.document?.raw, inFile.bank) : [];
+    return { ...base(session, command, true), bank, ...(placements.length ? { placements } : {}) };
   }
   if (command === "validate" || command === "calc.run") {
     if (session.readOnly) return base(session, command, false, [readOnlyIssue(session)]);
@@ -266,6 +271,8 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const geometry = session.document ? bankChecks(session.document.raw, bank.id) : { errors: [], warnings: [] };
     geometry.warnings.push(...(layout?.conduits ?? []).flatMap((conduit) =>
       conduit.hints.map((hint) => ({ code: "DUCT_CONTENTS", message: `Conduit ${conduit.id}: ${hint}`, path: conduit.id }))));
+    const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
+    if (inFile) geometry.warnings.push(...spacerIssues(session.document?.raw, inFile.bank));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout) : [];
     geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank));
     if (rawBank) {

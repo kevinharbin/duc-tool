@@ -13,6 +13,8 @@
     conduits: Raw[];
     layout: BankLayout;
     checks: DuctCheck[];
+    /** True when a vendor spacer sets the positions. */
+    fixed: boolean;
     /** Built-in types and the project's own. */
     types: ConduitType[];
     units: "us" | "si";
@@ -24,7 +26,7 @@
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, checks, types, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
@@ -105,14 +107,14 @@
           <tr class:selected={id === selectedId}>
             <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button></td>
             <td>{typeLabel(conduit)}</td>
-            <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked} oncommit={set(id, "x")} /></td>
-            <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked} oncommit={set(id, "y")} /></td>
+            <td><Field hideLabel label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked || fixed} oncommit={set(id, "x")} /></td>
+            <td><Field hideLabel label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked || fixed} oncommit={set(id, "y")} /></td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre.</p>
+  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
 {#if selected && selectedId}
@@ -137,6 +139,7 @@
   {#if confirming === selectedId}<button type="button" onclick={() => (confirming = "")}>Keep</button>{/if}
 {/if}
 
+{#if !fixed}
 <h3>Add a conduit</h3>
 <div class="grid">
   <label>Type
@@ -166,6 +169,7 @@
 <button type="button" disabled={locked} aria-pressed={placing != null} class:pressed={placing != null} onclick={togglePlacing}>
   {placing ? "Stop placing" : "Place on drawing"}
 </button>
+{/if}
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
