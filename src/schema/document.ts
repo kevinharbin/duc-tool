@@ -62,6 +62,9 @@ type Schema = Record<string, Field>;
 
 const LIBRARY_KEYS = new Set(["libraryId", "libraryRef", "typeId"]);
 
+/** These names reach the program's own objects, not the project. */
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 const PLUS_MINUS_KEY = /plusMinus|plus_minus|uncertaintyBand|uncertainty|±/i;
 
 const SHIELD: Schema = {
@@ -349,6 +352,8 @@ export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry):
 
 export function setInput(doc: ProjectDocument, path: string, value: unknown, tag: ProvenanceTag = "user"): SetInputResult {
   if (parsePath(path).length === 0) return { ok: false, code: "PATH", message: "A document path is required." };
+  const parts = parsePath(path);
+  if (parts.some((part) => UNSAFE_KEYS.has(part.key))) return { ok: false, code: "PATH", message: `The path '${path}' is not a project field.` };
   if (isPlusMinusPath(path)) {
     return {
       ok: false,
