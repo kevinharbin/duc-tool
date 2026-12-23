@@ -313,6 +313,11 @@ export function isProvenanceTag(value: string): value is ProvenanceTag {
   return value === "library" || value === "user" || value === "import" || value === "default" || /^\[N\d+\]$/.test(value);
 }
 
+/** The source of a value in plain words. */
+export function provenanceLabel(tag: ProvenanceTag): string {
+  return { library: "library", user: "entered", import: "imported", default: "default" }[tag as string] ?? `default ${tag}`;
+}
+
 export function isPlusMinusPath(path: string): boolean {
   return path.split(".").some((part) => PLUS_MINUS_KEY.test(part.replace(/\[\d+\]/g, "")));
 }

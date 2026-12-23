@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   import { edgeDistanceM, readReinforced, REINFORCED_DEFAULTS, specLength } from "../engine/reinforced.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
   import { IN_PER_M } from "../engine/units.ts";
   import { BAR_SIZES } from "../library/rebar.ts";
   import { isRaw, type Raw } from "../schema/layout.ts";
@@ -24,7 +25,7 @@
   let enabled = $derived(isRaw(bank.reinforced) && bank.reinforced.enabled === true);
   let stored = $derived(isRaw(bank.reinforced) ? bank.reinforced : {});
   let followsBank = $derived(stored.topDepth == null || stored.topDepth === "");
-  let topDepthShown = $derived(shown(stored.topDepth) || shown(envelope?.topDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units));
+  let topDepthShown = $derived(shownIn(stored.topDepth, units, "section") || shownIn(envelope?.topDepth, units, "section") || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units));
   let edgeM = $derived(settings ? edgeDistanceM(settings) : (REINFORCED_DEFAULTS.clearIn + 0.625 + REINFORCED_DEFAULTS.coverIn) * 0.0254);
   let unit = $derived(units === "us" ? "in" : "mm");
 
@@ -46,13 +47,13 @@
         {#each BAR_SIZES as size (size)}<option value={size}>{size}</option>{/each}
       </select>
     </label>
-    <Field label={`Clear (${unit})`} value={shown(stored.clear) || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
-    <Field label={`Cover (${unit})`} value={shown(stored.cover) || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
-    <Field label={`Spacing (${unit})`} value={shown(stored.spacing) || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
+    <Field label={`Clear (${unit})`} value={shownIn(stored.clear, units, "section") || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
+    <Field label={`Cover (${unit})`} value={shownIn(stored.cover, units, "section") || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
+    <Field label={`Spacing (${unit})`} value={shownIn(stored.spacing, units, "section") || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
     <Field label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
-    <Field label={`Minimum clear (${unit})`} value={shown(stored.minClear) || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
-    <Field label={`Minimum cover (${unit})`} value={shown(stored.minCover) || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
-    <Field label={`Minimum top depth (${unit})`} value={shown(stored.minTopDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
+    <Field label={`Minimum clear (${unit})`} value={shownIn(stored.minClear, units, "section") || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
+    <Field label={`Minimum cover (${unit})`} value={shownIn(stored.minCover, units, "section") || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
+    <Field label={`Minimum top depth (${unit})`} value={shownIn(stored.minTopDepth, units, "section") || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
   </div>
   {#if !followsBank}
     <button type="button" disabled={locked} onclick={() => set({ topDepth: "", enabled: true })}>Follow bank top depth</button>

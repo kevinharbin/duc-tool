@@ -6,6 +6,7 @@
   import { allSpacers } from "../library/project-library.ts";
   import { CUSTOM_SPACER } from "../library/spacers.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit } from "./edit-types.ts";
 
   interface Props {
@@ -34,9 +35,9 @@
     vendor: shown(spacer.vendor) || (spacers[0]?.vendor ?? CUSTOM_SPACER),
     separation: shown(spacer.separation),
     typeId: shown(array.typeId),
-    wallRho: shown(array.wallRho),
-    pitchH: shown(array.pitchH),
-    pitchV: shown(array.pitchV),
+    wallRho: shownIn(array.wallRho, units, "rho"),
+    pitchH: shownIn(array.pitchH, units, "section"),
+    pitchV: shownIn(array.pitchV, units, "section"),
     blank: Array.isArray(array.blank) ? array.blank.join("; ") : "",
     rowCounts: Array.isArray(array.rowCounts) ? array.rowCounts.join(", ") : "",
     stagger: array.stagger === true,

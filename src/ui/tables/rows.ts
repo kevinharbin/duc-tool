@@ -7,6 +7,7 @@
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { findRow } from "../../library/picker.ts";
 import { isRaw, rawList, type BankLayout, type Raw } from "../../schema/layout.ts";
+import { shownIn } from "../../schema/unit-fields.ts";
 import { entryLength, shown } from "../edit-types.ts";
 import { cableSelectionOf, conduitTypeParts, ENTERED_SIZE } from "./cascade.ts";
 
@@ -89,7 +90,7 @@ export function rowsFor(
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
   }
-  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths)));
+  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units)));
 }
 
 function conduitRow(
@@ -121,7 +122,7 @@ function conduitRow(
       id,
       material: parts?.materialLabel ?? ENTERED_SIZE,
       size: parts ? `${parts.size} in` : enteredSize(conduit, place, input.units),
-      wallRho: shown(conduit.wallRho),
+      wallRho: shownIn(conduit.wallRho, input.units, "rho"),
       comment: shown(conduit.comment),
       contents,
     },
@@ -153,7 +154,7 @@ function circuitRow(circuit: Raw): SheetRow {
   };
 }
 
-function cableRow(circuit: Raw, unvalidatedPaths: string[]): SheetRow {
+function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si"): SheetRow {
   const id = shown(circuit.id);
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const libraryId = shown(cable.libraryId);
@@ -173,9 +174,9 @@ function cableRow(circuit: Raw, unvalidatedPaths: string[]): SheetRow {
       cableMaterial: selection.material ?? shown(cable.material),
       configuration: selection.configuration ?? (circuit.construction === "3/C" ? "3/C" : circuit.construction === "1/C" ? "1/C" : ""),
       cableSize: selection.size ?? (cable.sizeKcmil != null ? `${cable.sizeKcmil} kcmil` : shown(cable.size)),
-      insulationRho: shown(cable.insulationRho),
-      jacketRho: shown(cable.jacketRho),
-      shieldRdc20: shown(shield?.rdc20),
+      insulationRho: shownIn(cable.insulationRho, units, "rho"),
+      jacketRho: shownIn(cable.jacketRho, units, "rho"),
+      shieldRdc20: shownIn(shield?.rdc20, units, "resistance"),
       example: example ? "EXAMPLE DATA" : "",
     },
   };

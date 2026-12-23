@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Bank editing commands. Core spec section 6: bank.create, bank.copy,
+ * Editing commands. Core spec section 6: project.update, bank.create, bank.copy,
  * bank.rename, bank.delete, bank.update, soil.set, geometry.set,
  * geometry.fitCover, conduit.add/update/delete, circuit.add/update/move/remove
  * and load.set. Each one is turned into document writes, so the change list,
@@ -32,10 +32,14 @@ import {
   type Raw,
 } from "../schema/layout.ts";
 import { N4_SOURCE, readDiffusivity } from "../schema/soil.ts";
+import { writeOutUnits } from "../schema/unit-fields.ts";
+import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
 export interface EditorRequest {
   command?: string;
+  /** project.update: name, number, engineer, codeEdition, units. */
+  project?: unknown;
   bankId?: string;
   /** Conduit or circuit id the command acts on. */
   id?: string;
@@ -65,8 +69,10 @@ export interface EditorRequest {
   circuit?: Raw;
   /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
   cableRow?: { id: string } & CableEntry;
-  /** circuit.update: new values for the cable already in the circuit. Nothing else about it changes. */
-  cableValues?: CableEntry;
+  /** circuit.update: new values for the cable already in the circuit. Nothing else about it changes. See library/cable-values.ts. */
+  cableValues?: Raw;
+  /** circuit.update: cable values to take from the library row again. */
+  resetCable?: string[];
   /** circuit.move */
   conduitId?: string;
   /** conduitType.add, spacer.add: the library row to copy. */
@@ -80,6 +86,10 @@ export interface EditorRequest {
 export interface Write {
   path: string;
   value: unknown;
+  /** Source tag of this one value. Left out, the command's own tag is used. */
+  provenance?: string;
+  /** The value means the same as before, so it keeps its source tag. */
+  keepTag?: boolean;
 }
 
 export type Expansion = { ok: true; writes: Write[] } | { ok: false; code: string; message: string; path?: string };
@@ -131,6 +141,7 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
 
 /** Commands on the project itself. They need no bank. */
 const PROJECT_COMMANDS: Record<string, (root: Raw, request: EditorRequest) => Write[]> = {
+  "project.update": projectUpdate,
   "conduitType.add": (root, request) => libraryAdd(root, request, "conduitTypes"),
   "conduitType.update": (root, request) => libraryUpdate(root, request, "conduitTypes"),
   "spacer.add": (root, request) => libraryAdd(root, request, "spacers"),
@@ -189,6 +200,27 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
 export function commentProblem(path: string, value: unknown): string | null {
   if (!/(?:conduits|circuits)\[\d+\]\.comment$/.test(path) || typeof value !== "string") return null;
   return value.length > COMMENT_LIMIT ? `A comment can hold ${COMMENT_LIMIT} characters. This one has ${value.length}.` : null;
+}
+
+// ---- project
+
+function projectUpdate(root: Raw, request: EditorRequest): Write[] {
+  const given = isRaw(request.project) ? request.project : {};
+  onlyKeys(given, ["name", "number", "engineer", "codeEdition", "units"], "project.update");
+  if (Object.keys(given).length === 0) throw new Refusal("PROJECT", "Give a project field to set.");
+  const writes: Write[] = [];
+  for (const key of ["name", "number", "engineer", "codeEdition"]) {
+    if (given[key] === undefined) continue;
+    const text = String(given[key] ?? "").trim();
+    if (!text && key === "name") throw new Refusal("PROJECT", "Enter a project name.");
+    writes.push({ path: `project.${key}`, value: text || undefined });
+  }
+  if (given.units !== undefined) {
+    if (given.units !== "us" && given.units !== "si") throw new Refusal("UNITS", "units must be us or si.");
+    if (given.units !== unitsOf(root)) writes.push(...writeOutUnits(root, unitsOf(root)).map((write) => ({ ...write, keepTag: true })));
+    writes.push({ path: "project.units", value: given.units });
+  }
+  return writes;
 }
 
 // ---- banks and geometry
@@ -731,7 +763,7 @@ function circuitFields(ctx: Context, given: Raw): Raw {
     if (sets == null || !Number.isInteger(sets) || sets < 1) throw new Refusal("SETS", "Sets per phase must be a whole number of 1 or more.");
     out.sets = sets;
   }
-  if (!blank(given.currentA)) out.currentA = atLeastZero(given.currentA, "load current");
+  if (!blank(given.currentA)) out.currentA = atLeastZero(String(given.currentA).replace(/\s*(?:A|amps?)$/i, ""), "load current");
   if (!blank(given.temperatureC)) {
     const value = readTemperature(given.temperatureC);
     if (value == null) throw new Refusal("NUMBER", "The conductor temperature is not a number.");
@@ -808,24 +840,60 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
   if (!shielded && bonding !== "none") throw new Refusal("BONDING", "This cable has no metallic shield, so its bonding stays at none.");
 }
 
-/** Sets the values the sheets do not give, and leaves the rest of the cable as it is. */
-function cableValueWrites(ctx: Context, given: CableEntry, current: Raw, at: string): Write[] {
-  onlyKeys(given as Raw, ["insulationRho", "jacketRho", "shieldRdc20"], "cableValues");
-  if (!isRaw(current.cable)) throw new Refusal("CABLE", "Choose a cable first.");
+/** Resistivities and shield resistance, which most sheets leave out. They have no library value to go back to. */
+const SHEET_GAPS = ["insulationRho", "jacketRho", "shieldRdc20"];
+
+/** Single cable values, typed over the library row or taken from it again. The rest of the cable stays as it is. */
+function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at: string): Write[] {
+  const given = request.cableValues ?? {};
+  const reset = request.resetCable ?? [];
+  if (Object.keys(given).length === 0 && reset.length === 0) return [];
+  const known = CABLE_VALUES.map((item) => item.key);
+  onlyKeys(given, [...known, ...SHEET_GAPS], "cableValues");
+  onlyKeys(Object.fromEntries(reset.map((key) => [key, null])), known, "The cable");
+  if (!isRaw(current.cable)) throw new Refusal("CABLE", "This circuit has no cable yet.");
   const writes: Write[] = [];
-  if (given.insulationRho !== undefined) {
-    if (blank(given.insulationRho)) throw new Refusal("CABLE", "Enter the insulation thermal resistivity.");
-    writes.push({ path: `${at}.cable.insulationRho`, value: rho(given.insulationRho, "insulation thermal resistivity", ctx.units) });
+  const next: Raw = { ...current.cable };
+  const put = (key: string, value: unknown, provenance: string) => {
+    next[key] = value;
+    writes.push({ path: `${at}.${key}`, value, provenance });
+  };
+  for (const [key, value] of Object.entries(given)) {
+    if (value === undefined) continue;
+    if (SHEET_GAPS.includes(key)) {
+      if (blank(value) && key !== "jacketRho") throw new Refusal("CABLE", key === "insulationRho" ? "Enter the insulation thermal resistivity." : "Enter the DC resistance of the metallic shield at 20 °C.");
+      if (key === "shieldRdc20") {
+        const layer = ["shield", "metallicLayer"].find((name) => isRaw((current.cable as Raw)[name]));
+        if (!layer) throw new Refusal("SHIELD", "This cable has no metallic shield.");
+        writes.push({ path: `${at}.${layer}.rdc20`, value: resistance(value, ctx.units) });
+      } else writes.push({ path: `${at}.${key}`, value: blank(value) ? undefined : rho(value, key === "insulationRho" ? "insulation thermal resistivity" : "jacket thermal resistivity", ctx.units) });
+      continue;
+    }
+    const item = CABLE_VALUES.find((entry) => entry.key === key)!;
+    if (blank(value) && key === "tempEmergC") {
+      put(key, undefined, "user");
+      put("tempEmergSource", undefined, "user");
+      continue;
+    }
+    if (item.kind === "resistance") put(key, resistance(value, ctx.units, "conductor"), "user");
+    else if (item.kind === "temperature") {
+      const degrees = readTemperature(value);
+      if (degrees == null) throw new Refusal("NUMBER", `The ${item.label.toLowerCase()} is not a number.`);
+      put(key, degrees, "user");
+      if (key === "tempEmergC") put("tempEmergSource", "user", "user");
+    } else put(key, length(value, item.label.toLowerCase(), ctx.units, key === "jacketThickness" ? "zero-up" : "positive"), "user");
   }
-  if (given.jacketRho !== undefined) {
-    writes.push({ path: `${at}.cable.jacketRho`, value: blank(given.jacketRho) ? undefined : rho(given.jacketRho, "jacket thermal resistivity", ctx.units) });
+  if (reset.length > 0) {
+    const row = library ? libraryCable(current.cable, library.cable) : null;
+    if (!row) throw new Refusal("CABLE", "This cable has no library row to go back to.");
+    for (const key of reset) {
+      put(key, row[key], "library");
+      if (key === "tempEmergC") put("tempEmergSource", row.tempEmergSource, "library");
+    }
   }
-  if (given.shieldRdc20 !== undefined) {
-    const key = ["shield", "metallicLayer"].find((name) => isRaw((current.cable as Raw)[name]));
-    if (!key) throw new Refusal("SHIELD", "This cable has no metallic shield.");
-    if (blank(given.shieldRdc20)) throw new Refusal("CABLE", "Enter the DC resistance of the metallic shield at 20 °C.");
-    writes.push({ path: `${at}.cable.${key}.rdc20`, value: resistance(given.shieldRdc20, ctx.units) });
-  }
+  const [core, insulation, outside] = ["conductorDiameter", "insulationOuterDiameter", "jacketOuterDiameter"].map((key) => readLength(next[key], ctx.units));
+  if (core != null && insulation != null && insulation < core) throw new Refusal("CABLE", "The diameter over insulation is smaller than the conductor.");
+  if (outside != null && insulation != null && outside < insulation) throw new Refusal("CABLE", "The overall diameter is smaller than the diameter over insulation.");
   return writes;
 }
 
@@ -847,12 +915,12 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.id !== undefined && fields.id !== current.id) fields.id = newId(ctx.circuits, fields.id, "C", "Circuit");
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
-  if (request.cableRow && request.cableValues) throw new Refusal("CABLE", "Give cableRow or cableValues, not both.");
+  if (request.cableRow && (request.cableValues || request.resetCable)) throw new Refusal("CABLE", "Choose a library row or change single values, not both in one command.");
   withCable(ctx, request, fields, current);
   const at = `${ctx.path}.circuits[${index}]`;
   return [
     ...Object.entries(fields).map(([key, value]) => ({ path: `${at}.${key}`, value: value === "" || value === null ? undefined : value })),
-    ...(request.cableValues ? cableValueWrites(ctx, request.cableValues, current, at) : []),
+    ...cableValueWrites(ctx, request, current, `${at}.cable`),
   ];
 }
 
@@ -947,9 +1015,9 @@ function rho(value: unknown, name: string, units: "us" | "si"): string {
   return withUnit(value, units === "us" ? "Ccm/W" : "K·m/W");
 }
 
-function resistance(value: unknown, units: "us" | "si"): string {
+function resistance(value: unknown, units: "us" | "si", name = "shield"): string {
   const parsed = readResistance(value, units);
-  if (parsed == null || !(parsed > 0)) throw new Refusal("RESISTANCE", "Enter the shield resistance as a number above zero, or with a unit such as '300 uOhm/ft'.");
+  if (parsed == null || !(parsed > 0)) throw new Refusal("RESISTANCE", `Enter the ${name} resistance as a number above zero, or with a unit such as '300 uOhm/ft'.`);
   return withUnit(value, units === "us" ? "uOhm/ft" : "Ohm/m");
 }
 

@@ -6,7 +6,8 @@
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
-  import { entryLength, shown, type Edit } from "./edit-types.ts";
+  import { shownIn } from "../schema/unit-fields.ts";
+  import { entryLength, shown, type Edit, type Origin } from "./edit-types.ts";
 
   interface Props {
     bankId: string;
@@ -22,11 +23,12 @@
     selectedId: string | null;
     /** The conduit fields a click on the drawing will place, or null. */
     placing: Raw | null;
+    origin: Origin;
     edit: Edit;
     onselect: (id: string | null) => void;
     onplacing: (fields: Raw | null) => void;
   }
-  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, edit, onselect, onplacing }: Props = $props();
+  let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, edit, onselect, onplacing }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
   let size = $state("");
@@ -122,9 +124,10 @@
   {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
   <div class="grid">
     <Field label="Id" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
-    <Field label="Wall ρ" value={shown(selected.wallRho)} disabled={locked} oncommit={set(selectedId, "wallRho")}
+    <Field label="Wall ρ" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       hint={selected.metallic === false ? "Needed for PVC. The library gives no value." : "Blank uses the steel default"} />
   </div>
+  <p class="note">{selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
   {#if drawn}
     {#if check && check.cableCount > 0}
       <p>Fill {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.

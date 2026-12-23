@@ -230,8 +230,8 @@ describe("spreadsheet tables", () => {
     expect(cable(session)).toEqual({ ...before, insulationRho: "349 Ccm/W", jacketRho: "400 Ccm/W" });
     // Naming the cable it already has changes nothing.
     expect(commandsForWrites("cables", "C1", { libraryId: LV.id }, ctx)).toEqual({ ok: true, commands: [] });
-    for (const [values, code] of [[{ insulationRho: "" }, "CABLE"], [{ insulationRho: "-1" }, null], [{ shieldRdc20: "5" }, "SHIELD"], [{ tempNormalC: 90 }, null]] as const) {
-      const refused = executeCommand(session, { command: "circuit.update", id: "C1", cableValues: values as object });
+    for (const [values, code] of [[{ insulationRho: "" }, "CABLE"], [{ insulationRho: "-1" }, null], [{ shieldRdc20: "5" }, "SHIELD"], [{ sizeKcmil: 750 }, null]] as const) {
+      const refused = executeCommand(session, { command: "circuit.update", id: "C1", cableValues: values as Record<string, unknown> });
       expect(refused.ok, JSON.stringify(values)).toBe(false);
       if (code) expect(refused.errors[0]!.code).toBe(code);
     }

@@ -72,7 +72,11 @@ export function applyWrites(
     if (command != null && isEditorCommand(command.command)) {
       const expanded = expandEditorCommand(doc.raw, command);
       if (!expanded.ok) return expanded;
-      steps = expanded.writes.map((write) => ({ command: "document.set", ...write, provenance: command.provenance }));
+      steps = expanded.writes.map(({ keepTag, ...write }) => ({
+        command: "document.set",
+        ...write,
+        provenance: keepTag ? provenanceAt(doc, write.path) : write.provenance ?? command.provenance,
+      }));
     }
     for (const step of steps) {
       const applied = applyOne(doc, step);
