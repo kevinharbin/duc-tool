@@ -71,8 +71,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
   const show = (inches: number) => showLength(inches, units);
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
-  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "") =>
-    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${INK}" stroke-width="${n(line)}"${extra}/>`);
+  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "", colour = INK) =>
+    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${colour}" stroke-width="${n(line)}"${extra}/>`);
   const say = (x: number, y: number, content: string, extra = "", size = text) =>
     out.push(`<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}" fill="${INK}"${extra}>${xml(content)}</text>`);
   const middle = ' text-anchor="middle"';
@@ -176,7 +176,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string):
   }
   if (layout.warningTape?.shown && layout.envelope) {
     const y = -text * 1.6;
-    stroke(0, y, width, y, ' data-warning-tape="true" stroke="#c45c12"');
+    stroke(0, y, width, y, ' data-warning-tape="true"', "#c45c12");
     say(width + text * 0.3, y + text * 0.3, `Warning tape ${show(layout.warningTape.depthM * IN_PER_M)} ${unit} below grade`, "", text * 0.8);
   }
   if (layout.drawingNotes) {

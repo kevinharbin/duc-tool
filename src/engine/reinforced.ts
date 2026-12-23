@@ -27,6 +27,11 @@ export const REINFORCED_DEFAULTS = {
 export const WARNING_TAPE_DEFAULT_IN = 6;
 export const BARE_GROUND_DEFAULT = { size: "4/0 AWG", material: "Cu" as const, bare: true };
 
+/** Spec inch defaults written in the project unit system. */
+export function specLength(inches: number, units: "us" | "si"): string {
+  return units === "us" ? `${inches} in` : `${Number((inches * 25.4).toFixed(3))} mm`;
+}
+
 const TOLERANCE_M = 1e-6;
 
 type Raw = Record<string, unknown>;

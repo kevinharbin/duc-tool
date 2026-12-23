@@ -10,7 +10,7 @@
  */
 
 import { COVER_MIN_IN } from "../engine/geometry.ts";
-import { BARE_GROUND_DEFAULT, REINFORCED_DEFAULTS, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+import { BARE_GROUND_DEFAULT, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
@@ -252,33 +252,34 @@ function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
     throw new Refusal("BAR_SIZE", `There is no bar size '${barSize}'. Enter a size such as #5 or #6, or give the bar diameter.`);
   }
   const envelope = isRaw(ctx.bank.envelope) ? ctx.bank.envelope : null;
-  const topDefault = envelope?.topDepth ?? `${REINFORCED_DEFAULTS.minTopDepthIn} in`;
-  const diameter = given.barDiameter ?? (given.barSize !== undefined && named != null ? `${named} in` : current.barDiameter ?? (named != null ? `${named} in` : undefined));
+  const topDefault = envelope?.topDepth ?? specLength(REINFORCED_DEFAULTS.minTopDepthIn, ctx.units);
+  const namedDiameter = named != null ? specLength(named, ctx.units) : undefined;
+  const diameter = given.barDiameter ?? (given.barSize !== undefined && namedDiameter ? namedDiameter : current.barDiameter ?? namedDiameter);
   return dropBlank({
     ...current,
     enabled: given.enabled === undefined ? true : Boolean(given.enabled),
     barSize,
     barDiameter: diameter == null ? undefined : length(diameter, "bar diameter", ctx.units, "positive"),
-    spacing: length(given.spacing ?? current.spacing ?? REINFORCED_DEFAULTS.spacingIn, "bar spacing", ctx.units, "positive"),
-    clear: length(given.clear ?? current.clear ?? REINFORCED_DEFAULTS.clearIn, "rebar clear", ctx.units, "any"),
-    cover: length(given.cover ?? current.cover ?? REINFORCED_DEFAULTS.coverIn, "concrete cover", ctx.units, "any"),
+    spacing: length(given.spacing ?? current.spacing ?? specLength(REINFORCED_DEFAULTS.spacingIn, ctx.units), "bar spacing", ctx.units, "positive"),
+    clear: length(given.clear ?? current.clear ?? specLength(REINFORCED_DEFAULTS.clearIn, ctx.units), "rebar clear", ctx.units, "any"),
+    cover: length(given.cover ?? current.cover ?? specLength(REINFORCED_DEFAULTS.coverIn, ctx.units), "concrete cover", ctx.units, "any"),
     topDepth: length(given.topDepth ?? current.topDepth ?? topDefault, "reinforced top depth", ctx.units, "zero-up"),
     extent: String(given.extent ?? current.extent ?? REINFORCED_DEFAULTS.extent).trim(),
-    minClear: length(given.minClear ?? current.minClear ?? REINFORCED_DEFAULTS.minClearIn, "minimum clear", ctx.units, "zero-up"),
-    minCover: length(given.minCover ?? current.minCover ?? REINFORCED_DEFAULTS.minCoverIn, "minimum cover", ctx.units, "zero-up"),
-    minTopDepth: length(given.minTopDepth ?? current.minTopDepth ?? REINFORCED_DEFAULTS.minTopDepthIn, "minimum top depth", ctx.units, "zero-up"),
+    minClear: length(given.minClear ?? current.minClear ?? specLength(REINFORCED_DEFAULTS.minClearIn, ctx.units), "minimum clear", ctx.units, "zero-up"),
+    minCover: length(given.minCover ?? current.minCover ?? specLength(REINFORCED_DEFAULTS.minCoverIn, ctx.units), "minimum cover", ctx.units, "zero-up"),
+    minTopDepth: length(given.minTopDepth ?? current.minTopDepth ?? specLength(REINFORCED_DEFAULTS.minTopDepthIn, ctx.units), "minimum top depth", ctx.units, "zero-up"),
   });
 }
 
 function warningTapeOf(ctx: Context, given: unknown): Raw | undefined {
-  if (given === false || given == null) return { shown: false, depth: `${WARNING_TAPE_DEFAULT_IN} in` };
+  if (given === false || given == null) return { shown: false, depth: specLength(WARNING_TAPE_DEFAULT_IN, ctx.units) };
   if (given === true) given = { shown: true };
   if (!isRaw(given)) throw new Refusal("WARNING_TAPE", "Give the warning tape as an object, or true to show it.");
   onlyKeys(given, ["shown", "depth"], "warningTape");
   const current = isRaw(ctx.bank.warningTape) ? ctx.bank.warningTape : {};
   return {
     shown: given.shown === undefined ? true : Boolean(given.shown),
-    depth: length(given.depth ?? current.depth ?? WARNING_TAPE_DEFAULT_IN, "warning tape depth", ctx.units, "zero-up"),
+    depth: length(given.depth ?? current.depth ?? specLength(WARNING_TAPE_DEFAULT_IN, ctx.units), "warning tape depth", ctx.units, "zero-up"),
   };
 }
 

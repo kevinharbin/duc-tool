@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  import { edgeDistanceM, readReinforced, REINFORCED_DEFAULTS } from "../engine/reinforced.ts";
+  import { edgeDistanceM, readReinforced, REINFORCED_DEFAULTS, specLength } from "../engine/reinforced.ts";
   import { IN_PER_M } from "../engine/units.ts";
   import { BAR_SIZES } from "../library/rebar.ts";
   import { isRaw, type Raw } from "../schema/layout.ts";
@@ -20,7 +20,8 @@
   let settings = $derived(readReinforced({ ...bank, reinforced: isRaw(bank.reinforced) ? { ...bank.reinforced, enabled: true } : { enabled: true } }, units, null));
   let enabled = $derived(isRaw(bank.reinforced) && bank.reinforced.enabled === true);
   let stored = $derived(isRaw(bank.reinforced) ? bank.reinforced : {});
-  let edgeIn = $derived(settings ? edgeDistanceM(settings) * IN_PER_M : REINFORCED_DEFAULTS.clearIn + 0.625 + REINFORCED_DEFAULTS.coverIn);
+  let edgeM = $derived(settings ? edgeDistanceM(settings) : (REINFORCED_DEFAULTS.clearIn + 0.625 + REINFORCED_DEFAULTS.coverIn) * 0.0254);
+  let unit = $derived(units === "us" ? "in" : "mm");
 
   const set = (fields: Raw) => edit({ command: "bank.update", bankId, bank: { reinforced: { ...fields } } });
   const lengthField = (key: string) => (text: string) => set({ [key]: text, enabled: true });
@@ -33,20 +34,20 @@
 </label>
 <p class="note">Rebar is drawn only and never enters the calculation. The envelope is built from clear, bar diameter and cover. Both Basic and Reinforced are solved.</p>
 {#if enabled}
-  <p class="note">Per-side edge distance is {edgeIn.toFixed(3)} in (clear + bar diameter + cover). Default #5 with 1.5 in clear and 3 in cover is 5.125 in.</p>
+  <p class="note">Per-side edge distance is {units === "us" ? `${(edgeM * IN_PER_M).toFixed(3)} in` : `${(edgeM * 1000).toFixed(1)} mm`} (clear + bar diameter + cover). Default #5 with {specLength(1.5, units)} clear and {specLength(3, units)} cover is {specLength(5.125, units)}.</p>
   <div class="grid">
     <label>Bar size
       <select value={shown(stored.barSize) || REINFORCED_DEFAULTS.barSize} disabled={locked} onchange={(event) => set({ barSize: (event.currentTarget as HTMLSelectElement).value, enabled: true })}>
         {#each BAR_SIZES as size (size)}<option value={size}>{size}</option>{/each}
       </select>
     </label>
-    <Field label="Clear" value={shown(stored.clear) || `${REINFORCED_DEFAULTS.clearIn} in`} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
-    <Field label="Cover" value={shown(stored.cover) || `${REINFORCED_DEFAULTS.coverIn} in`} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
-    <Field label="Spacing" value={shown(stored.spacing) || `${REINFORCED_DEFAULTS.spacingIn} in`} disabled={locked} oncommit={lengthField("spacing")} hint="On centre, never wider" />
-    <Field label="Top depth" value={shown(stored.topDepth)} disabled={locked} oncommit={lengthField("topDepth")} hint="Grade to top of reinforced concrete" />
-    <Field label="Minimum clear" value={shown(stored.minClear) || `${REINFORCED_DEFAULTS.minClearIn} in`} disabled={locked} oncommit={lengthField("minClear")} />
-    <Field label="Minimum cover" value={shown(stored.minCover) || `${REINFORCED_DEFAULTS.minCoverIn} in`} disabled={locked} oncommit={lengthField("minCover")} />
-    <Field label="Minimum top depth" value={shown(stored.minTopDepth) || `${REINFORCED_DEFAULTS.minTopDepthIn} in`} disabled={locked} oncommit={lengthField("minTopDepth")} />
+    <Field label={`Clear (${unit})`} value={shown(stored.clear) || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
+    <Field label={`Cover (${unit})`} value={shown(stored.cover) || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
+    <Field label={`Spacing (${unit})`} value={shown(stored.spacing) || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint="On centre, never wider" />
+    <Field label={`Top depth (${unit})`} value={shown(stored.topDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("topDepth")} hint="Grade to top of reinforced concrete" />
+    <Field label={`Minimum clear (${unit})`} value={shown(stored.minClear) || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
+    <Field label={`Minimum cover (${unit})`} value={shown(stored.minCover) || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
+    <Field label={`Minimum top depth (${unit})`} value={shown(stored.minTopDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
   </div>
   <Field label="Extent note" value={shown(stored.extent) || REINFORCED_DEFAULTS.extent} disabled={locked} numeric={false} oncommit={(text) => set({ extent: text, enabled: true })} />
   {#if settings}

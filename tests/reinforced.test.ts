@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
-import { deriveReinforced, edgeDistanceM, readReinforced, reinforcedSolverBank } from "../src/engine/reinforced.ts";
+import { deriveReinforced, edgeDistanceM, readReinforced, readWarningTape, reinforcedSolverBank, specLength } from "../src/engine/reinforced.ts";
 import { M_PER_IN } from "../src/engine/units.ts";
 import { parseProject } from "../src/schema/parse.ts";
 import { bankLayout, type Raw } from "../src/schema/layout.ts";
@@ -174,5 +174,118 @@ describe("bare ground checks and export", () => {
     expect(drawn.drawing!.svg).toContain("data-bare-ground=");
     expect(drawn.drawing!.svg).toContain("data-warning-tape=");
     expect(drawn.drawing!.svg).toContain("backfill as specified");
+    assertSvgXml(drawn.drawing!.svg);
+  });
+
+  it("exports valid SVG XML with warning tape, bare ground, rebar and notes", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true, warningTape: true, drawingNotes: "4000 psi concrete" } });
+    must(session, { command: "bareGround.add", ground: { size: "4/0", material: "Cu" } });
+    const drawn = executeCommand(session, { command: "drawing.export", format: "svg" });
+    expect(drawn.ok).toBe(true);
+    expect(drawn.drawing!.svg).toContain("data-warning-tape=");
+    expect(drawn.drawing!.svg).toContain("data-bare-ground=");
+    expect(drawn.drawing!.svg).toContain("data-bar=");
+    expect(drawn.drawing!.svg).toContain("4000 psi concrete");
+    assertSvgXml(drawn.drawing!.svg);
+    const tape = drawn.drawing!.svg.split("\n").find((line) => line.includes("data-warning-tape=")) ?? "";
+    expect(tape.match(/\sstroke=/g)?.length).toBe(1);
   });
 });
+
+describe("SI defaults", () => {
+  function startSi(): Session {
+    const session = createSession();
+    must(session, { command: "project.create", units: "si" });
+    must(session, { command: "bank.create", name: "B", envelope: { width: "762", height: "609.6", topDepth: "914.4" } });
+    must(session, { command: "conduit.add", conduit: { typeId: "sch40-pvc-5", wallRho: "480 Ccm/W", x: "203.2", y: "203.2" } });
+    must(session, { command: "conduit.add", conduit: { typeId: "sch40-pvc-5", wallRho: "480 Ccm/W", x: "406.4", y: "203.2" } });
+    must(session, { command: "circuit.add", conduitId: "D1", cableRow: LV });
+    must(session, { command: "batch", commands: [
+      { command: "document.set", path: "banks[0].ambientEarthC", value: 20 },
+      { command: "document.set", path: "banks[0].earthRho", value: "0.9 K·m/W" },
+      { command: "document.set", path: "banks[0].concreteRho", value: "0.55 K·m/W" },
+    ] });
+    return session;
+  }
+
+  it("stores and reads the spec defaults in millimetres", () => {
+    const session = startSi();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    must(session, { command: "bank.update", bank: { warningTape: true } });
+    must(session, { command: "bareGround.add", ground: { size: "4/0", material: "Cu" } });
+    const reinforced = bankOf(session).reinforced as Raw;
+    expect(reinforced.clear).toBe(specLength(1.5, "si"));
+    expect(reinforced.cover).toBe(specLength(3, "si"));
+    expect(reinforced.spacing).toBe(specLength(12, "si"));
+    expect(reinforced.barDiameter).toBe(specLength(0.625, "si"));
+    expect(reinforced.minClear).toBe(specLength(1.5, "si"));
+    expect(reinforced.minCover).toBe(specLength(3, "si"));
+    expect(reinforced.minTopDepth).toBe(specLength(36, "si"));
+    expect(reinforced.topDepth).toBe("914.4 mm");
+    expect(String(reinforced.clear)).not.toMatch(/^1\.5/);
+    const settings = readReinforced(bankOf(session), "si", 0.9144)!;
+    expect(edgeDistanceM(settings) / M_PER_IN).toBeCloseTo(5.125, 6);
+    expect(settings.clearM / M_PER_IN).toBeCloseTo(1.5, 6);
+    expect(settings.topDepthM / M_PER_IN).toBeCloseTo(36, 6);
+    const tape = readWarningTape(bankOf(session), "si")!;
+    expect(tape.depthM / M_PER_IN).toBeCloseTo(6, 6);
+    expect((bankOf(session).warningTape as Raw).depth).toBe(specLength(6, "si"));
+    const ground = (bankOf(session).bareGrounds as Raw[])[0]!;
+    expect(String(ground.outerDiameter)).toMatch(/in$/);
+    expect(readLengthIn(ground.outerDiameter, "si")).toBeCloseTo(0.512, 3);
+    const checked = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(checked.warnings.filter((issue) => issue.code.startsWith("REINFORCED_"))).toEqual([]);
+    expect(run(session).ok).toBe(true);
+  });
+
+  it("warns on the same physical minima in an SI project", () => {
+    const session = startSi();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    must(session, { command: "bank.update", bank: { reinforced: { clear: specLength(1.4, "si"), enabled: true } } });
+    const checked = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(checked.ok).toBe(true);
+    expect(checked.warnings.some((issue) => issue.code === "REINFORCED_CLEAR" && /1\.400 in/.test(issue.message))).toBe(true);
+    must(session, { command: "bank.update", bank: { warningTape: { shown: true, depth: specLength(6, "si") } } });
+    expect(readWarningTape(bankOf(session), "si")!.depthM / M_PER_IN).toBeCloseTo(6, 6);
+  });
+});
+
+function readLengthIn(value: unknown, units: "us" | "si"): number {
+  const layout = { value, units };
+  const text = String(layout.value);
+  if (text.endsWith(" in")) return Number(text.slice(0, -3));
+  if (text.endsWith(" mm")) return Number(text.slice(0, -3)) / 25.4;
+  return Number(text) / (units === "us" ? 1 : 25.4);
+}
+
+/** Fails on malformed SVG XML or a repeated attribute on any tag. */
+function assertSvgXml(svg: string): void {
+  const stack: string[] = [];
+  const tagRe = /<\/?([A-Za-z][\w:.-]*)([^>]*)>/g;
+  let match: RegExpExecArray | null;
+  let found = 0;
+  while ((match = tagRe.exec(svg))) {
+    found += 1;
+    const [raw, name, body] = match;
+    if (raw.startsWith("</")) {
+      expect(stack.pop(), raw).toBe(name);
+      continue;
+    }
+    const names: string[] = [];
+    const attrRe = /([A-Za-z_:][\w:.-]*)\s*=\s*("[^"]*"|'[^']*')/g;
+    let attr: RegExpExecArray | null;
+    let consumed = body.replace(/\/\s*$/, "");
+    while ((attr = attrRe.exec(body))) {
+      expect(names, `${name} repeats ${attr[1]}`).not.toContain(attr[1]);
+      names.push(attr[1]!);
+      consumed = consumed.replace(attr[0], "");
+    }
+    expect(consumed.trim(), `${name} has an unparsed attribute`).toBe("");
+    if (!raw.endsWith("/>")) stack.push(name!);
+  }
+  expect(found).toBeGreaterThan(0);
+  expect(stack).toEqual([]);
+  expect(svg).toMatch(/^<svg[\s>]/);
+  expect(svg.trimEnd().endsWith("</svg>")).toBe(true);
+}

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  import { BARE_GROUND_DEFAULT, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+  import { BARE_GROUND_DEFAULT, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
@@ -38,10 +38,10 @@
 
 <h4>Warning tape</h4>
 <label class="check">
-  <input type="checkbox" checked={tape?.shown === true} disabled={locked} onchange={(event) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: (event.currentTarget as HTMLInputElement).checked, depth: shown(tape?.depth) || WARNING_TAPE_DEFAULT_IN } } })} />
+  <input type="checkbox" checked={tape?.shown === true} disabled={locked} onchange={(event) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: (event.currentTarget as HTMLInputElement).checked, depth: shown(tape?.depth) || specLength(WARNING_TAPE_DEFAULT_IN, units) } } })} />
   Show warning tape
 </label>
-<Field label="Depth below grade" value={shown(tape?.depth) || `${WARNING_TAPE_DEFAULT_IN} in`} disabled={locked} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: true, depth: text } } })} />
+<Field label={`Depth below grade (${unit})`} value={shown(tape?.depth) || specLength(WARNING_TAPE_DEFAULT_IN, units)} disabled={locked} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: true, depth: text } } })} />
 
 <h4>Drawing notes</h4>
 <Field label="Notes" value={notes} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { drawingNotes: text } })} hint="Concrete strength, backfill type, and similar notes" />
