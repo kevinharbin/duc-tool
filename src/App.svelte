@@ -24,6 +24,7 @@
   import ConduitPanel from "./ui/ConduitPanel.svelte";
   import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
   import AutosavePanel from "./ui/AutosavePanel.svelte";
+  import DrawingExport from "./ui/DrawingExport.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import DrawingItemsPanel from "./ui/DrawingItemsPanel.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
@@ -495,6 +496,13 @@
   function applySize(check: DuctCheck) {
     if (!layout || !check.suggestedSize) return;
     status = edit({ command: "conduit.update", bankId: layout.id, id: check.conduitId, conduit: { typeId: check.suggestedSize.typeId } }) ?? "";
+  }
+
+  function exportDxf(layers: string[]) {
+    if (!found) return;
+    const done = executeCommand(session, { command: "drawing.export", bankId: found.id, format: "dxf", layers });
+    if (done.dxf) host.download(done.dxf.fileName, new Blob([done.dxf.text], { type: "application/dxf" }));
+    status = [...(done.dxf ? [`Downloaded ${done.dxf.fileName}.`] : []), ...done.errors.map((issue) => issue.message), ...done.warnings.map((issue) => issue.message)].join(" ");
   }
 
   async function exportDrawing(format: "svg" | "png") {
@@ -971,6 +979,7 @@
         onautosaves={() => showAutosaves(false)}
         onreport={() => exportReport(false)}
         ontables={exportTables}
+        ondxf={() => exportDxf([])}
         hasBank={found != null}
         onreports={() => exportReports(false)}
         hasBanks={banks.length > 0}
@@ -1069,10 +1078,7 @@
             {:else}<p>{check.suggestedSizeReason}</p>{/if}
           </div>
         {/each}
-        <p class="export">Export drawing (this bank):
-          <button type="button" onclick={() => exportDrawing("svg")}>SVG</button>
-          <button type="button" onclick={() => exportDrawing("png")}>PNG</button>
-        </p>
+        <DrawingExport iec={view.iec} heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} />
         {#if found}
           <BankTables
             bankId={found.id}

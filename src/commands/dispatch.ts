@@ -24,7 +24,7 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
-import { bankLayout, bankOf, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { bankLayout, bankOf, rawBanks, rawList, unitsOf, type BankLayout } from "../schema/layout.ts";
 import { allConduitTypes, allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
@@ -32,6 +32,7 @@ import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTempl
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import { bankBlocks, blocksDxf, DXF_OPTIONS, type BankDxfInput, type DxfOption } from "../drawing/bank-dxf.ts";
 import type { BankTablesInput } from "../export/bank-tables.ts";
 import { bankReport, loadedBank, projectReport } from "../report/bank-report.ts";
 import { unvalidatedThermalPaths } from "../results/example-data.ts";
@@ -128,6 +129,8 @@ export interface CommandResponse {
   placements?: SpacerPlacement[];
   /** drawing.export */
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
+  /** drawing.export with format dxf: the text of the file, in UTF-8, and the blocks in it. */
+  dxf?: { fileName: string; text: string; blocks: string[]; layers: string[] };
   /** spacer.list: built-in rows, then the project's own. */
   spacers?: SpacerRow[];
   /** cable.export */
@@ -442,6 +445,14 @@ export function joinReports(session: Session, pages: readonly string[]): NonNull
   return { format: "html", title: page.title, fileName: `${fileSafe(page.title)}.html`, html: page.html, reports: pages.length };
 }
 
+/** Why a file that can also be made without results has none. */
+const NO_RESULTS_REASON: Record<string, string> = {
+  INPUTS: "Some inputs are missing or cannot be read.",
+  NO_RESULTS: "The bank has not been run.",
+  RESULTS_STALE: "The inputs changed after the last run. Run the bank again to add its results.",
+  NOT_FINAL: "The last run did not finish.",
+};
+
 /** What the tables of a bank are made from. */
 type TableExport = (input: BankTablesInput, format: "csv" | "xlsx", title: string) => { names: string[]; text?: string; base64?: string };
 let tableExportImpl: TableExport | null = null;
@@ -472,13 +483,7 @@ function exportTables(session: Session, request: CommandRequest, format: "csv" |
   const problem = iec ? null : reportProblem(session, found)?.[0] ?? null;
   const last = iec || problem ? undefined : session.runs.get(found.id)?.response;
   const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found));
-  const reasons: Record<string, string> = {
-    INPUTS: "Some inputs are missing or cannot be read.",
-    NO_RESULTS: "The bank has not been run.",
-    RESULTS_STALE: "The inputs changed after the last run. Run the bank again to add its results.",
-    NOT_FINAL: "The last run did not finish.",
-  };
-  const noResults = problem ? reasons[problem.code] ?? problem.message : null;
+  const noResults = problem ? NO_RESULTS_REASON[problem.code] ?? problem.message : null;
   const warnings = noResults ? [{ code: "NO_RESULTS", message: `The file has no results. ${noResults}`, path: found.name }] : [];
   if (request.dryRun) return base(session, command, true, [], warnings);
   const title = [project.number, layout.name, "tables", session.now().slice(0, 10)].filter(Boolean).join(" ");
@@ -687,29 +692,76 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
   if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "This build exports one bank at a time.");
   const format = request.format ?? "svg";
   if (format === "png") return refuse("FORMAT", "PNG is made in the app window. Ask for svg here.");
-  if (format !== "svg") return refuse("FORMAT", `'${format}' is not in this build. Ask for svg.`);
+  if (format !== "svg" && format !== "dxf") return refuse("FORMAT", `'${format}' is not a drawing format. Ask for svg or dxf.`);
   const banks = rawBanks(session.document?.raw);
   const found = request.bankId ? bankOf(banks, request.bankId) : banks[0];
   const layout = found ? bankLayout(session.document?.raw, found.id) : null;
   const summary = summaries(session).find((item) => item.id === found?.id);
   if (!layout || !summary) return refuse("BANK", "Bank not found.");
+  const options = new Set<DxfOption>();
   for (const layer of request.layers ?? []) {
-    if (layer !== "heat-map") return refuse("LAYER", `There is no layer '${layer}'.`);
-    return refuse("HEAT_MAP", summary.solveMode === "B" ? "A mode B bank has no heat map, so it cannot be exported." : "The heat map is not in this build.");
+    const known = DXF_OPTIONS.find((item) => item === layer);
+    if (!known) return refuse("LAYER", `There is no layer '${layer}'. Ask for ${DXF_OPTIONS.join(", ")}.`);
+    if (known === "heat-map" && summary.solveMode === "B") return refuse("HEAT_MAP", "A mode B bank has no heat map, so it cannot be exported.");
+    if (format !== "dxf") return refuse(known === "heat-map" ? "HEAT_MAP" : "LAYER", `The ${known} layer is only in a DXF drawing. Ask for dxf.`);
+    if (known !== "comments" && summary.method === "iec-style") return refuse(known === "heat-map" ? "HEAT_MAP" : "NO_RESULTS", "IEC-style, unverified. No calculation is run for this method, so there are no results to draw.");
+    options.add(known);
   }
   const units = session.parsed?.project?.units === "si" ? "si" : "us";
+  const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
+  const notDrawn = missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : [];
+  if (format === "dxf") return exportDxf(session, request, found!, layout, options, summary, notDrawn);
   const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "");
   if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
   const reinforcedLayout = bankLayout(session.document?.raw, found!.id, "reinforced");
   const stacked = reinforcedLayout?.variant === "reinforced" && reinforcedLayout.envelope
     ? bankSvg(layout, units, session.parsed?.project?.name ?? "", reinforcedLayout)
     : drawn;
-  const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
   return {
-    ...base(session, command, true, [], missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : []),
+    ...base(session, command, true, [], notDrawn),
     method: summary.method,
     verified: summary.method === "neher-mcgrath",
     drawing: { format: "svg", fileName: `${fileSafe(layout.name)}.svg`, ...(stacked ?? drawn) },
+  };
+}
+
+/** The bank as DXF. Results go in only from a finished run of the inputs as they stand. */
+function exportDxf(session: Session, request: CommandRequest, found: ReturnType<typeof rawBanks>[number], layout: BankLayout, options: ReadonlySet<DxfOption>, summary: BankSummary, warnings: Issue[]): CommandResponse {
+  const { command } = request;
+  const document = session.document!;
+  let run: BankDxfInput["run"] = null;
+  if (options.has("results") || options.has("heat-map")) {
+    const problem = reportProblem(session, found)?.[0];
+    const last = session.runs.get(found.id)?.response;
+    const bank = findBank(session, found.id);
+    if (problem || !last?.result || !bank) {
+      return base(session, command, false, [{ code: problem?.code ?? "NO_RESULTS", message: `The drawing cannot show results. ${NO_RESULTS_REASON[problem?.code ?? "NO_RESULTS"] ?? problem!.message}` }]);
+    }
+    const unvalidated = unvalidatedThermalPaths(document.provenance, found.index).length > 0;
+    run = { summary: summarize(last.result, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC };
+  }
+  const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.centre).length;
+  const said = [...warnings, ...(loose ? [{ code: "NOT_DRAWN", message: `${loose} of the cables do not fit in their conduit and are not drawn.` }] : [])];
+  const iec = summary.method === "iec-style";
+  const blocks = bankBlocks({
+    layout,
+    reinforced: bankLayout(document.raw, found.id, "reinforced"),
+    units: session.parsed?.project?.units === "si" ? "si" : "us",
+    projectName: session.parsed?.project?.name ?? "",
+    method: iec ? "IEC-style, unverified" : "Neher-McGrath",
+    buried: String(found.bank.installation ?? "").startsWith("direct-buried"),
+    options,
+    circuitComments: rawList(found.bank.circuits).map((circuit) => ({ id: String(circuit.id ?? ""), comment: String(circuit.comment ?? "") })),
+    run,
+  });
+  const text = blocksDxf(blocks);
+  if (!text) return base(session, command, false, [{ code: "EMPTY", message: "The bank has nothing to draw yet." }]);
+  const layers = [...new Set(blocks.flatMap((block) => block.items.map((item) => item.layer)))];
+  return {
+    ...base(session, command, true, [], said),
+    method: summary.method,
+    verified: !iec,
+    ...(request.dryRun ? {} : { dxf: { fileName: `${fileSafe(layout.name)}.dxf`, text, blocks: blocks.map((block) => block.name), layers } }),
   };
 }
 
