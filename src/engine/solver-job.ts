@@ -10,6 +10,8 @@ import { solveBank, type BankSolveReport, type SolveOptions, type SolveProgress 
 export interface SolveJobRequest {
   type: "solve";
   id: number;
+  bankId: string;
+  revisionId: number;
   bank: NormalizedBank;
   options?: {
     b8Comparison?: boolean;
@@ -28,18 +30,24 @@ export type SolveJobMessage = SolveJobRequest | SolveJobCancel;
 export interface SolveJobProgress {
   type: "progress";
   id: number;
+  bankId: string;
+  revisionId: number;
   progress: SolveProgress;
 }
 
 export interface SolveJobDone {
   type: "done";
   id: number;
+  bankId: string;
+  revisionId: number;
   result: BankSolveReport;
 }
 
 export interface SolveJobCancelled {
   type: "cancelled";
   id: number;
+  bankId: string;
+  revisionId: number;
 }
 
 export type SolveJobReply = SolveJobProgress | SolveJobDone | SolveJobCancelled;
@@ -52,13 +60,13 @@ export function runSolveJob(
   const options: SolveOptions = {
     ...request.options,
     shouldCancel,
-    onProgress: (progress) => post({ type: "progress", id: request.id, progress }),
+    onProgress: (progress) => post({ type: "progress", id: request.id, bankId: request.bankId, revisionId: request.revisionId, progress }),
   };
   const result = solveBank(request.bank, options);
   if (shouldCancel() || result.errors.some((issue) => issue.code === "CANCELLED")) {
-    post({ type: "cancelled", id: request.id });
+    post({ type: "cancelled", id: request.id, bankId: request.bankId, revisionId: request.revisionId });
   } else {
-    post({ type: "done", id: request.id, result });
+    post({ type: "done", id: request.id, bankId: request.bankId, revisionId: request.revisionId, result });
   }
   return result;
 }

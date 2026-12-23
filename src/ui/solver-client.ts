@@ -10,6 +10,8 @@ import type { BankSolveReport, SolveProgress } from "../engine/solve.ts";
 import type { SolveJobReply, SolveJobRequest } from "../engine/solver-job.ts";
 
 export interface WorkerSolveOptions {
+  bankId: string;
+  revisionId: number;
   maxIterations?: number;
   timeCapMs?: number;
   onProgress?: (progress: SolveProgress) => void;
@@ -25,6 +27,8 @@ let worker: Worker | null = null;
 let nextId = 1;
 let pending: {
   id: number;
+  bankId: string;
+  revisionId: number;
   resolve: (value: { status: "done"; result: BankSolveReport } | { status: "cancelled" }) => void;
   onProgress?: (progress: SolveProgress) => void;
 } | null = null;
@@ -35,6 +39,7 @@ function ensureWorker(): Worker {
   worker.onmessage = (event: MessageEvent<SolveJobReply>) => {
     const reply = event.data;
     if (!pending || reply.id !== pending.id) return;
+    if (reply.bankId !== pending.bankId || reply.revisionId !== pending.revisionId) return;
     if (reply.type === "progress") {
       pending.onProgress?.(reply.progress);
       return;
@@ -53,7 +58,7 @@ function ensureWorker(): Worker {
   return worker;
 }
 
-export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions = {}): WorkerSolveHandle {
+export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions): WorkerSolveHandle {
   const host = ensureWorker();
   if (pending) {
     host.postMessage({ type: "cancel", id: pending.id });
@@ -62,11 +67,13 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions 
   }
   const id = nextId++;
   const promise = new Promise<{ status: "done"; result: BankSolveReport } | { status: "cancelled" }>((resolve) => {
-    pending = { id, resolve, onProgress: options.onProgress };
+    pending = { id, bankId: options.bankId, revisionId: options.revisionId, resolve, onProgress: options.onProgress };
   });
   const request: SolveJobRequest = {
     type: "solve",
     id,
+    bankId: options.bankId,
+    revisionId: options.revisionId,
     bank,
     options: { maxIterations: options.maxIterations, timeCapMs: options.timeCapMs },
   };

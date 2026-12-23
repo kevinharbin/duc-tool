@@ -120,7 +120,7 @@ describe("worker identity", () => {
   it.each(goldenBanks())("matches the main-thread solve on $name", ({ bank }) => {
     const main = solveBank(bank);
     let worker: ReturnType<typeof solveBank> | null = null;
-    runSolveJob({ type: "solve", id: 1, bank }, (reply) => {
+    runSolveJob({ type: "solve", id: 1, bankId: bank.id, revisionId: 1, bank }, (reply) => {
       if (reply.type === "done") worker = reply.result;
     }, () => false);
     expect(worker).toEqual(main);
