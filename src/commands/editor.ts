@@ -251,10 +251,12 @@ function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
   if (given.barSize !== undefined && named == null && given.barDiameter == null && current.barDiameter == null) {
     throw new Refusal("BAR_SIZE", `There is no bar size '${barSize}'. Enter a size such as #5 or #6, or give the bar diameter.`);
   }
-  const envelope = isRaw(ctx.bank.envelope) ? ctx.bank.envelope : null;
-  const topDefault = envelope?.topDepth ?? specLength(REINFORCED_DEFAULTS.minTopDepthIn, ctx.units);
   const namedDiameter = named != null ? specLength(named, ctx.units) : undefined;
   const diameter = given.barDiameter ?? (given.barSize !== undefined && namedDiameter ? namedDiameter : current.barDiameter ?? namedDiameter);
+  // Omit topDepth to follow the bank. An empty value clears an override.
+  const topDepth = given.topDepth !== undefined
+    ? (blank(given.topDepth) ? undefined : length(given.topDepth, "reinforced top depth", ctx.units, "zero-up"))
+    : current.topDepth;
   return dropBlank({
     ...current,
     enabled: given.enabled === undefined ? true : Boolean(given.enabled),
@@ -263,7 +265,7 @@ function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
     spacing: length(given.spacing ?? current.spacing ?? specLength(REINFORCED_DEFAULTS.spacingIn, ctx.units), "bar spacing", ctx.units, "positive"),
     clear: length(given.clear ?? current.clear ?? specLength(REINFORCED_DEFAULTS.clearIn, ctx.units), "rebar clear", ctx.units, "any"),
     cover: length(given.cover ?? current.cover ?? specLength(REINFORCED_DEFAULTS.coverIn, ctx.units), "concrete cover", ctx.units, "any"),
-    topDepth: length(given.topDepth ?? current.topDepth ?? topDefault, "reinforced top depth", ctx.units, "zero-up"),
+    topDepth,
     extent: String(given.extent ?? current.extent ?? REINFORCED_DEFAULTS.extent).trim(),
     minClear: length(given.minClear ?? current.minClear ?? specLength(REINFORCED_DEFAULTS.minClearIn, ctx.units), "minimum clear", ctx.units, "zero-up"),
     minCover: length(given.minCover ?? current.minCover ?? specLength(REINFORCED_DEFAULTS.minCoverIn, ctx.units), "minimum cover", ctx.units, "zero-up"),

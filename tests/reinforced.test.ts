@@ -69,6 +69,42 @@ describe("reinforced geometry", () => {
     expect((reinforcedDepth - basicDepth) / M_PER_IN).toBeCloseTo(2.125, 3);
     expect(reinforced.envelope!.widthM).toBeGreaterThan(basic.envelope!.widthM);
   });
+
+  it("follows the bank top depth until an override is set", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    expect((bankOf(session).reinforced as Raw).topDepth).toBeUndefined();
+    const before = run(session);
+    expect(before.ok).toBe(true);
+    const beforeDepth = reinforcedSolverBank(parsed(session), bankOf(session), "us")!;
+
+    must(session, { command: "geometry.set", envelope: { topDepth: "48" } });
+    const followed = readReinforced(bankOf(session), "us", 48 * M_PER_IN)!;
+    expect(followed.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    const afterLayout = bankLayout(session.document!.raw, "B", "reinforced")!;
+    expect(afterLayout.envelope!.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    const afterBank = reinforcedSolverBank(parsed(session), bankOf(session), "us")!;
+    expect(afterBank.envelope!.topDepthM / M_PER_IN).toBeCloseTo(48, 6);
+    expect(afterBank.conduits[0]!.yM).toBeCloseTo(beforeDepth.conduits[0]!.yM, 9);
+    const after = run(session);
+    expect(after.ok).toBe(true);
+    expect(after.reinforcedResult!.normal!.circuits[0]!.currentA).not.toBe(before.reinforcedResult!.normal!.circuits[0]!.currentA);
+
+    must(session, { command: "geometry.set", envelope: { topDepth: "30" } });
+    const shallow = executeCommand(session, { command: "validate", bankId: "B" });
+    expect(shallow.warnings.some((issue) => issue.code === "REINFORCED_DEPTH" && /30\.000 in/.test(issue.message))).toBe(true);
+    expect(readReinforced(bankOf(session), "us", 30 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(30, 6);
+
+    must(session, { command: "bank.update", bank: { reinforced: { topDepth: "42", enabled: true } } });
+    must(session, { command: "geometry.set", envelope: { topDepth: "40" } });
+    expect((bankOf(session).reinforced as Raw).topDepth).toBe("42 in");
+    expect(readReinforced(bankOf(session), "us", 40 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(42, 6);
+    expect(bankLayout(session.document!.raw, "B", "reinforced")!.envelope!.topDepthM / M_PER_IN).toBeCloseTo(42, 6);
+
+    must(session, { command: "bank.update", bank: { reinforced: { topDepth: "", enabled: true } } });
+    expect((bankOf(session).reinforced as Raw).topDepth).toBeUndefined();
+    expect(readReinforced(bankOf(session), "us", 40 * M_PER_IN)!.topDepthM / M_PER_IN).toBeCloseTo(40, 6);
+  });
 });
 
 describe("drawing-only items and the solver", () => {
@@ -222,7 +258,7 @@ describe("SI defaults", () => {
     expect(reinforced.minClear).toBe(specLength(1.5, "si"));
     expect(reinforced.minCover).toBe(specLength(3, "si"));
     expect(reinforced.minTopDepth).toBe(specLength(36, "si"));
-    expect(reinforced.topDepth).toBe("914.4 mm");
+    expect(reinforced.topDepth).toBeUndefined();
     expect(String(reinforced.clear)).not.toMatch(/^1\.5/);
     const settings = readReinforced(bankOf(session), "si", 0.9144)!;
     expect(edgeDistanceM(settings) / M_PER_IN).toBeCloseTo(5.125, 6);

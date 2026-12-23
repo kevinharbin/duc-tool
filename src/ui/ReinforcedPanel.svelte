@@ -4,6 +4,7 @@
   import { IN_PER_M } from "../engine/units.ts";
   import { BAR_SIZES } from "../library/rebar.ts";
   import { isRaw, type Raw } from "../schema/layout.ts";
+  import { readLength } from "../schema/parse.ts";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatLength } from "./model.ts";
@@ -17,9 +18,13 @@
   }
   let { bankId, bank, units, locked, edit }: Props = $props();
 
-  let settings = $derived(readReinforced({ ...bank, reinforced: isRaw(bank.reinforced) ? { ...bank.reinforced, enabled: true } : { enabled: true } }, units, null));
+  let envelope = $derived(isRaw(bank.envelope) ? bank.envelope : null);
+  let bankTopM = $derived(envelope ? readLength(envelope.topDepth, units) : null);
+  let settings = $derived(readReinforced({ ...bank, reinforced: isRaw(bank.reinforced) ? { ...bank.reinforced, enabled: true } : { enabled: true } }, units, bankTopM));
   let enabled = $derived(isRaw(bank.reinforced) && bank.reinforced.enabled === true);
   let stored = $derived(isRaw(bank.reinforced) ? bank.reinforced : {});
+  let followsBank = $derived(stored.topDepth == null || stored.topDepth === "");
+  let topDepthShown = $derived(shown(stored.topDepth) || shown(envelope?.topDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units));
   let edgeM = $derived(settings ? edgeDistanceM(settings) : (REINFORCED_DEFAULTS.clearIn + 0.625 + REINFORCED_DEFAULTS.coverIn) * 0.0254);
   let unit = $derived(units === "us" ? "in" : "mm");
 
@@ -44,11 +49,14 @@
     <Field label={`Clear (${unit})`} value={shown(stored.clear) || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
     <Field label={`Cover (${unit})`} value={shown(stored.cover) || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
     <Field label={`Spacing (${unit})`} value={shown(stored.spacing) || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint="On centre, never wider" />
-    <Field label={`Top depth (${unit})`} value={shown(stored.topDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("topDepth")} hint="Grade to top of reinforced concrete" />
+    <Field label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
     <Field label={`Minimum clear (${unit})`} value={shown(stored.minClear) || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
     <Field label={`Minimum cover (${unit})`} value={shown(stored.minCover) || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
     <Field label={`Minimum top depth (${unit})`} value={shown(stored.minTopDepth) || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
   </div>
+  {#if !followsBank}
+    <button type="button" disabled={locked} onclick={() => set({ topDepth: "", enabled: true })}>Follow bank top depth</button>
+  {/if}
   <Field label="Extent note" value={shown(stored.extent) || REINFORCED_DEFAULTS.extent} disabled={locked} numeric={false} oncommit={(text) => set({ extent: text, enabled: true })} />
   {#if settings}
     <p class="note">Cage on all four sides, {settings.barSize} at {formatLength(settings.spacingM, units)} on centre. {settings.extent}.</p>
