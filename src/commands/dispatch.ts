@@ -189,6 +189,8 @@ export interface ResolvedCable {
   rac: RacComputation;
   /** Null unless the row is a three-core cable. */
   coreAssembly: CoreAssembly | null;
+  /** Why the engine refuses this row, or null. */
+  problem: string | null;
 }
 
 export interface Session {
@@ -829,7 +831,8 @@ function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number]
   if (options.has("results") || options.has("heat-map")) {
     const last = session.runs.get(found.id)!.response;
     const unvalidated = unvalidatedThermalPaths(provenance, found.index).length > 0;
-    run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: findBank(session, found.id)!.ambientEarthC };
+    const bank = findBank(session, found.id)!;
+    run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC, threeCore: bank.circuits.some((circuit) => circuit.construction === "3/C") };
   }
   const missing = rawList(found.bank.conduits).length - layout.conduits.length;
   const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.centre).length;

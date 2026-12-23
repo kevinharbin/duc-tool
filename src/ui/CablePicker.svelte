@@ -62,10 +62,11 @@
   }
 
   /** "500 kcmil (4 rows, 2 EXAMPLE DATA)" */
-  function choiceText(level: PickerLevel, { value, count, exampleDataCount }: PickerChoice): string {
+  function choiceText(level: PickerLevel, { value, count, exampleDataCount, unusableCount }: PickerChoice): string {
     const name = level === "family" && FAMILY_NAMES[value] ? `${value} · ${FAMILY_NAMES[value]}` : value;
     const example = exampleDataCount === 0 ? "" : exampleDataCount === count ? ", EXAMPLE DATA" : `, ${exampleDataCount} EXAMPLE DATA`;
-    return `${name} (${count} ${count === 1 ? "row" : "rows"}${example})`;
+    const unusable = unusableCount === 0 ? "" : unusableCount === count ? ", cannot be calculated" : `, ${unusableCount} cannot be calculated`;
+    return `${name} (${count} ${count === 1 ? "row" : "rows"}${example}${unusable})`;
   }
 
   function resetPicker() {
@@ -125,6 +126,7 @@
         {#if cable.label !== "vendor"}
           <p class="flag-line">{cable.label}</p>
         {/if}
+        {#if cable.problem}<p class="problem">{cable.problem}</p>{/if}
         <p><span class="label">Source</span> {cable.sourceTag}</p>
         <p><span class="label">OD</span> {cable.odIn == null ? "not on the row" : `${cable.odIn} in`}</p>
         {#if cable.coreAssembly}

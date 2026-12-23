@@ -46,7 +46,7 @@ export interface BankDxfInput {
   options: ReadonlySet<DxfOption>;
   circuitComments: readonly { id: string; comment: string }[];
   /** A finished run of the inputs as they stand. Needed for results and heat-map. */
-  run: { summary: ResultsSummary; ambientC: number } | null;
+  run: { summary: ResultsSummary; ambientC: number; threeCore: boolean } | null;
 }
 
 /** The blocks of one bank, Basic first. `taken` holds the names of blocks already in the file. */
@@ -211,7 +211,8 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   if (rating && (heat || results)) {
     const { summary } = input.run!;
     // On both layers, because either one can be turned off in the CAD program.
-    const flag = summary.exampleData ? " EXAMPLE DATA: a value used here has no cited source." : "";
+    let flag = summary.exampleData ? " EXAMPLE DATA: a value used here has no cited source." : "";
+    if (input.run!.threeCore) flag += " Ratings of 3/C cables may read high.";
     if (results) lines("RESULTS", `Results: ${summary.caption}, normal rating, amperes per conductor, hottest conductor in each conduit.${flag}`);
     if (heat) lines("HEAT-MAP", `Heat map: hottest conductor in each conduit, normal rating, ${heat.lowC.toFixed(1)} to ${heat.highC.toFixed(1)} °C.${flag}`);
   }

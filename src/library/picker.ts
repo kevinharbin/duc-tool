@@ -7,6 +7,7 @@
  * row remains, and only a level that still distinguishes those rows.
  */
 
+import { rowProblem } from "./to-cable.ts";
 import type { CableRow, RowLabel } from "./types.ts";
 
 export const SPEC_LEVELS = ["family", "voltageLevel", "material", "configuration", "size"] as const;
@@ -50,6 +51,8 @@ export interface PickerChoice {
   value: string;
   count: number;
   exampleDataCount: number;
+  /** Rows the engine refuses, because data is missing or the construction is not covered. */
+  unusableCount: number;
 }
 
 export interface PickerLevelView {
@@ -157,16 +160,17 @@ function finish(levels: PickerLevelView[], nextLevel: PickerLevel | null, subset
 }
 
 function group(rows: readonly CableRow[], level: PickerLevel, checkedIds: ReadonlySet<string>): PickerChoice[] {
-  const counts = new Map<string, { count: number; exampleDataCount: number }>();
+  const counts = new Map<string, { count: number; exampleDataCount: number; unusableCount: number }>();
   for (const row of rows) {
     const value = levelValue(row, level);
-    const current = counts.get(value) ?? { count: 0, exampleDataCount: 0 };
+    const current = counts.get(value) ?? { count: 0, exampleDataCount: 0, unusableCount: 0 };
     current.count += 1;
     if (rowLabel(row, checkedIds) !== "vendor") current.exampleDataCount += 1;
+    if (rowProblem(row) != null) current.unusableCount += 1;
     counts.set(value, current);
   }
   return [...counts.entries()]
-    .map(([value, stats]) => ({ value, count: stats.count, exampleDataCount: stats.exampleDataCount }))
+    .map(([value, stats]) => ({ value, ...stats }))
     .sort((a, b) => compareValues(level, a.value, b.value));
 }
 

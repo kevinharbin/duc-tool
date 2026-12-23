@@ -9,7 +9,7 @@ import { coreAssemblyForRow } from "../library/core-assembly.ts";
 import { findRow, pickRows, rowLabel, sourceTag } from "../library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
-import { cableFromRow, groundDiameter } from "../library/to-cable.ts";
+import { cableFromRow, groundDiameter, rowProblem } from "../library/to-cable.ts";
 import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
 import type { CableRow } from "../library/types.ts";
 import {
@@ -90,5 +90,6 @@ function resolveCable(row: CableRow, checked: ReadonlySet<string>, request: Comm
     flags: label === "vendor" ? rac.flags : [label, ...rac.flags],
     rac,
     coreAssembly: coreAssemblyForRow(row),
+    problem: rowProblem(row),
   };
 }

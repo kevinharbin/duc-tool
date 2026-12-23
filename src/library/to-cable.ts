@@ -188,3 +188,15 @@ export function groundDiameter(rows: readonly CableRow[], size: string, material
 function blank(value: unknown): boolean {
   return value == null || (typeof value === "string" && value.trim() === "");
 }
+
+const problems = new WeakMap<CableRow, { message: string | null }>();
+
+/** Why a row can never be calculated, or null when it can. Values the user enters with the cable are taken as given. */
+export function rowProblem(row: CableRow): string | null {
+  let known = problems.get(row);
+  if (!known) {
+    const made = cableFromRow(row, { insulationRho: "1", shieldRdc20: "1" });
+    problems.set(row, (known = { message: made.ok ? null : made.message }));
+  }
+  return known.message;
+}

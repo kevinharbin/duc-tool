@@ -15,6 +15,7 @@ import { ABOUT } from "../library/help.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
 import type { ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
+import { groupMessages } from "../results/group-messages.ts";
 import { ductLabel, heatColour, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
@@ -206,7 +207,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   if (run && rating) section("Summary", summaryTable({ result: run.result, atLoad: input.atLoad, atLoadNote: input.atLoadNote, rating }, bank, circuits, caption + mark, cableText, conduitsText));
 
   // ---- 3. Warnings
-  const warnings = run?.warnings.map((issue) => issue.message) ?? [];
+  const warnings = groupMessages(run?.warnings.map((issue) => issue.message) ?? []);
   const generic = [...new Set(circuits.flatMap((circuit) => {
     const { row } = cableOf(circuit);
     return row && rowLabel(row, checked) === "Generic" ? [`Circuit ${text(circuit.id)} uses a generic cable row, not a cited vendor product.`] : [];
@@ -338,7 +339,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
         { result: run.result, atLoad: input.atLoad }));
       if (variant.heatMap) put("Heat map", heatFigure({ ...extra.layout, hideRebar: true }, variant.normal, bank.ambientEarthC, units, `<strong>${esc(label)}</strong>${tag}`, "duc-heat-reinforced"));
     }
-    extraNotes.push(...hotAtLoad(extra.atLoad), ...groupBars(extra.warnings.map((issue) => issue.message.replace(/^Reinforced: /, ""))));
+    extraNotes.push(...hotAtLoad(extra.atLoad), ...groupMessages(extra.warnings.map((issue) => issue.message.replace(/^Reinforced: /, ""))));
     if (extraNotes.length > 0) put("Warnings, Reinforced only", list(extraNotes));
   }
 
@@ -442,24 +443,6 @@ function hotAtLoad(report: BankSolveReport | null): string[] {
 }
 
 /** The same cover on many bars is one line. */
-function groupBars(messages: string[]): string[] {
-  const bars = new Map<string, string[]>();
-  const out: (string | { rest: string })[] = [];
-  for (const message of messages) {
-    const [, bar, rest] = /^Bar (\S+) (cover is .*)$/.exec(message) ?? [];
-    if (!bar || !rest) out.push(message);
-    else if (bars.has(rest)) bars.get(rest)!.push(bar);
-    else {
-      bars.set(rest, [bar]);
-      out.push({ rest });
-    }
-  }
-  return out.map((item) => {
-    if (typeof item === "string") return item;
-    const names = bars.get(item.rest)!;
-    return names.length === 1 ? `Bar ${names[0]} ${item.rest}` : `Bars ${names.join(", ")}: ${item.rest}`;
-  });
-}
 
 function heatFigure(layout: BankLayout, rating: RatingSummary, ambientC: number, units: "us" | "si", caption: string, id: string): string {
   const scale = heatScale(rating, ambientC);

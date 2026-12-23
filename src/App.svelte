@@ -26,6 +26,8 @@
   import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
   import AutosavePanel from "./ui/AutosavePanel.svelte";
   import DrawingExport from "./ui/DrawingExport.svelte";
+  import { groupMessages } from "./results/group-messages.ts";
+  import { issueText } from "./ui/issue-text.ts";
   import CommandPalette from "./ui/CommandPalette.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import type { PageCommand } from "./ui/page-commands.ts";
@@ -202,7 +204,7 @@
   /** The variant on the drawing. Its results are never the other one's. */
   let overlayVariant = $derived(summary?.variants.find((item) => item.variant === (drawn?.variant === "reinforced" ? "reinforced" : "basic")) ?? null);
   /** Warnings that are not shown beside the drawing already. */
-  let runWarnings = $derived((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)));
+  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
   let overlay = $derived.by(() => {
     const variant = overlayVariant;
     if (step !== "results" || !variant?.normal || (variant.heatMap && !showHeat)) return null;
@@ -1126,7 +1128,7 @@
         <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
-        {#each spacerNotes as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
+        {#each groupMessages(spacerNotes.map((issue) => issue.message)) as message (message)}<p class="hint" role="status">{message}</p>{/each}
         {#each checks.filter((item) => item.messages.length > 0) as check (check.conduitId)}
           <div class="duct-warning" role="status">
             {#each check.messages as message (message)}<p>{message}</p>{/each}
@@ -1329,11 +1331,11 @@
       <h2>Results</h2>
       {#if !view.iec && shownRun.response}
         {#if summary && summary.unfinished.length > 0}<p class="error" role="alert">Not final. This run gave no result for: {summary.unfinished.join(", ")}.</p>{/if}
-        {#each shownRun.response.errors as issue, i (i)}<p class="error">{#if issue.path}<code>{issue.path}</code>: {/if}{issue.message}</p>{/each}
+        {#each shownRun.response.errors as issue, i (i)}<p class="error">{issueText(issue, raw)}</p>{/each}
         {#if runWarnings.length > 0}
           <div class="run-warnings" role="status">
             <strong>{runWarnings.length === 1 ? "1 warning" : `${runWarnings.length} warnings`} from this run</strong>
-            <ul>{#each runWarnings as issue, i (i)}<li>{issue.message}</li>{/each}</ul>
+            <ul>{#each runWarnings as message (message)}<li>{message}</li>{/each}</ul>
           </div>
         {/if}
       {/if}
@@ -1411,7 +1413,7 @@
       {/if}
       {#if !shownRun.response && fileErrors.length > 0}
         <h3>What the file still needs</h3>
-        <ul>{#each fileErrors as issue, i (i)}<li>{#if issue.path}<code>{issue.path}</code> {/if}{issue.message}</li>{/each}</ul>
+        <ul>{#each fileErrors as issue, i (i)}<li>{issueText(issue, raw)}</li>{/each}</ul>
       {/if}
     </section>
   </div>
@@ -1734,6 +1736,10 @@
     :global(.workspace textarea) {
       font-size: 16px;
     }
+  }
+  /* The panel scrolls by itself, so the drawing stays in view beside it. */
+  @media (min-width: 901px) {
+    .side { position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); overflow-y: auto; padding: 0 0.4rem 0.5rem 0.2rem; }
   }
   .step:focus { outline: none; }
   .skip { position: absolute; left: 1rem; top: 0.3rem; z-index: 6; }
