@@ -13,6 +13,8 @@ import {
   type ProjectDocument,
   type RevisionEntry,
 } from "../schema/document.ts";
+import { applyReview, documentChanges, followRenames, REVIEW_COMMANDS, type ReviewRequest } from "./review.ts";
+import { rawRevisionLog } from "./history.ts";
 import { commentProblem, expandEditorCommand, isEditorCommand, type EditorRequest } from "./editor.ts";
 
 export interface WriteCommand extends EditorRequest {
@@ -77,6 +79,9 @@ export function applyWrites(
       if (applied.change) changes.push(applied.change);
     }
   }
+  if (!sameJson(rawRevisionLog(source.raw), rawRevisionLog(doc.raw))) {
+    return { ok: false, code: "LOCKED", message: "The revision log is kept by the tool and cannot be set.", path: "project.revisionLog" };
+  }
   if (changes.length === 0) {
     return { ok: true, changes: [], revisionEntry: null, document: source, committed: false };
   }
@@ -87,8 +92,34 @@ export function applyWrites(
     reviewStatus: reviewStatusFor(meta.author),
     at: meta.at,
   };
+  const difference = documentChanges(source.raw, doc.raw);
+  followRenames(doc.raw, difference.renames);
+  if (revisionEntry.reviewStatus) revisionEntry.changes = difference.changes;
   appendRevisionEntry(doc, revisionEntry);
   return { ok: true, changes, revisionEntry, document: doc, committed: true };
+}
+
+/** Accepts, reverts or closes AI changes. One undo step, like any other write. */
+export function applyReviewCommand(source: ProjectDocument, command: WriteCommand, meta: { author: string; nextRevisionId: string; at: string }): WriteSuccess | WriteFailure {
+  if (reviewStatusFor(meta.author) != null) return { ok: false, code: "REVIEW_LOCKED", message: "AI changes are reviewed by a person in the app." };
+  const doc = cloneDocument(source);
+  const done = applyReview(doc.raw, command as ReviewRequest);
+  if (!done.ok) return done;
+  const changes: FieldChange[] = [];
+  for (const write of done.writes) {
+    const applied = applyOne(doc, { command: "document.set", ...write });
+    if (!applied.ok) return applied;
+    if (applied.change) changes.push(applied.change);
+  }
+  followRenames(doc.raw, documentChanges(source.raw, doc.raw).renames);
+  const revisionEntry = changes.length > 0 ? { id: meta.nextRevisionId, author: meta.author, summary: done.summary, reviewStatus: null, at: meta.at } : null;
+  if (revisionEntry) appendRevisionEntry(doc, revisionEntry);
+  else refresh(doc);
+  return { ok: true, changes, revisionEntry, document: doc, committed: true };
+}
+
+export function isReviewCommand(command: unknown): boolean {
+  return typeof command === "string" && REVIEW_COMMANDS.includes(command);
 }
 
 function applyOne(doc: ProjectDocument, request: WriteCommand): { ok: true; change: FieldChange | null } | WriteFailure {

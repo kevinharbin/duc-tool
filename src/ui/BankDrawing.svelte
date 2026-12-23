@@ -18,6 +18,8 @@
     blocked: string[];
     /** Conduits that fail the fill or jam check. */
     warned: string[];
+    /** What an AI client changed and nobody has reviewed. */
+    changed: { conduits: string[]; circuits: string[]; bank: boolean };
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
     locked: boolean;
@@ -25,7 +27,7 @@
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
   }
-  let { layout, units, selected, blocked, warned, placingM, locked, onselect, onmove, onplace }: Props = $props();
+  let { layout, units, selected, blocked, warned, changed, placingM, locked, onselect, onmove, onplace }: Props = $props();
 
   let svg = $state<SVGSVGElement | null>(null);
   let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
@@ -41,6 +43,10 @@
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
+
+  function isChanged(conduit: { id: string; circuitIds: string[] }): boolean {
+    return changed.conduits.includes(conduit.id) || conduit.circuitIds.some((id) => changed.circuits.includes(id));
+  }
 
   function show(inches: number): string {
     return showLength(inches, units);
@@ -125,9 +131,9 @@
   onpointerleave={() => (ghost = null)}
 >
   {#if layout.envelope}
-    <rect x="0" y="0" {width} {height} class="concrete" />
+    <rect x="0" y="0" {width} {height} class="concrete" class:changed={changed.bank} />
     <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
-      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}
+      Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}{changed.bank ? " · AI" : ""}
     </text>
   {/if}
 
@@ -154,11 +160,12 @@
       role="button"
       tabindex="0"
       data-conduit={conduit.id}
-      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}`}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.circuitIds.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}`}
       aria-pressed={selected.includes(conduit.id)}
       class="conduit"
       class:selected={selected.includes(conduit.id)}
       class:warned={warned.includes(conduit.id)}
+      class:changed={isChanged(conduit)}
       class:blocked={blocked.includes(conduit.id)}
       onpointerdown={(event) => press(event, conduit.id)}
       onkeydown={(event) => key(event, conduit.id)}
@@ -176,7 +183,8 @@
           {/if}
         {/if}
       {/each}
-      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}</text>
+      <text x={cx} y={cy - r - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.circuitIds.join(", ")}` : ""}{isChanged(conduit) ? " · AI" : ""}</text>
+      {#if isChanged(conduit)}<circle {cx} {cy} r={r * 1.08} class="change" />{/if}
     </g>
   {/each}
 
@@ -216,6 +224,8 @@
   .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
   .warned .wall { fill: #f2cf7a; stroke: #8a5a00; stroke-width: 3; }
   .blocked .wall { fill: #e9b3ab; stroke: #a11d1d; stroke-width: 3; }
+  .change { fill: none; stroke: #6b3fa0; stroke-width: 3; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .concrete.changed { stroke: #6b3fa0; stroke-width: 3; stroke-dasharray: 6 3; }
   .dimension { stroke: #1c1915; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .extension { stroke: #8a8175; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .ghost { fill: #1f5a7a33; stroke: #1f5a7a; vector-effect: non-scaling-stroke; pointer-events: none; }

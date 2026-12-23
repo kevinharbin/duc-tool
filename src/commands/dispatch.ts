@@ -26,7 +26,8 @@ import { bankLayout, rawBanks, rawList } from "../schema/layout.ts";
 import { soilWarnings } from "../schema/soil.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
-import { applyWrites, authorOf } from "./edit.ts";
+import { applyReviewCommand, applyWrites, authorOf, isReviewCommand } from "./edit.ts";
+import { REVIEW_COMMANDS, reviewList, type ReviewEntry } from "./review.ts";
 import { EDITOR_COMMANDS, isEditorCommand, type EditorRequest } from "./editor.ts";
 import { migrateProject } from "./migrate.ts";
 import { diffRevisionLog, installSnapshot, rawRevisionLog, snapshot, trimStack, type DocSnapshot } from "./history.ts";
@@ -49,6 +50,9 @@ export interface CommandRequest extends EditorRequest {
   path?: string;
   value?: unknown;
   provenance?: string;
+  /** review.accept, review.revert, review.done: place of the revision in the log, and of the change in it. */
+  entry?: number;
+  change?: number;
   /** drawing.export */
   scope?: string;
   format?: string;
@@ -94,6 +98,8 @@ export interface CommandResponse {
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
   libraryRefs?: LibraryRef[];
+  /** review.list: AI revisions that no person has reviewed. */
+  review?: ReviewEntry[];
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
   libraryVersion?: string;
   libraryRowCount?: number;
@@ -193,7 +199,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       libraryRefs: session.document.libraryRefs,
     };
   }
-  if (command === "document.set" || command === "batch" || isEditorCommand(command)) {
+  if (command === "document.set" || command === "batch" || isEditorCommand(command) || isReviewCommand(command)) {
     return writeCommand(session, request);
   }
   if (command === "undo" || command === "redo") {
@@ -267,13 +273,14 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
       conduitChecks,
     };
   }
+  if (command === "review.list") return { ...base(session, command, true), review: reviewList(session.document?.raw) };
   if (command === "drawing.export") return exportDrawing(session, request);
   if (command === "results.get") {
     return base(session, command, false, [{ code: "NOT_IMPLEMENTED", message: "results.get needs a previous calc.run held by a host. Use calc.run; it returns the result." }]);
   }
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, bank.list, bank.get, validate, calc.run, drawing.export.`,
   }]);
 }
 
@@ -321,12 +328,8 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
     : undefined;
   const removed = target ? { removed: { conduits: target.conduitCount, circuits: target.circuitCount } } : {};
   const commands = command === "batch" ? request.commands ?? [] : [request];
-  const outcome = applyWrites(session.document, commands, {
-    author: authorOf(request),
-    summary: request.summary,
-    nextRevisionId: String(session.revisionId + 1),
-    at: session.now(),
-  });
+  const meta = { author: authorOf(request), summary: request.summary, nextRevisionId: String(session.revisionId + 1), at: session.now() };
+  const outcome = isReviewCommand(command) ? applyReviewCommand(session.document, request, meta) : applyWrites(session.document, commands, meta);
   if (!outcome.ok) {
     return base(session, command, false, [{ code: outcome.code, message: outcome.message, path: outcome.path }]);
   }

@@ -29,6 +29,8 @@ export interface RevisionEntry {
   summary: string;
   reviewStatus: string | null;
   at: string | null;
+  /** The fields an unreviewed revision changed, for review. See commands/review.ts. */
+  changes?: unknown[];
 }
 
 export interface LibraryRef {
@@ -247,6 +249,7 @@ const REVISION: Schema = {
   summary: { input: true },
   reviewStatus: { input: true },
   at: { input: true },
+  changes: { array: "opaque" },
   provenance: {},
 };
 
@@ -290,12 +293,18 @@ export function loadDocument(input: unknown): ProjectDocument {
   return doc;
 }
 
+/** The newest entries. A revision that waits for review is never dropped. */
+function capLog(log: unknown[], limit: number): unknown[] {
+  let over = log.length - limit;
+  return log.filter((entry) => over <= 0 || (isRecord(entry) && entry.reviewStatus === "unreviewed" && Array.isArray(entry.changes)) || (over--, false));
+}
+
 /** Drops the oldest authored revisions until the log is within the cap. */
 export function trimRevisionLog(doc: ProjectDocument, limit: number): void {
   if (!isRecord(doc.raw) || !isRecord(doc.raw.project) || !Array.isArray(doc.raw.project.revisionLog)) return;
   const log = doc.raw.project.revisionLog;
   if (log.length <= limit) return;
-  doc.raw.project.revisionLog = log.slice(log.length - limit);
+  doc.raw.project.revisionLog = capLog(log, limit);
   refresh(doc);
 }
 
@@ -342,8 +351,9 @@ export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry):
     summary: entry.summary,
     reviewStatus: entry.reviewStatus,
     at: entry.at,
+    ...(entry.changes ? { changes: entry.changes } : {}),
   });
-  project.revisionLog = prior.length > REVISION_LOG_LIMIT ? prior.slice(prior.length - REVISION_LOG_LIMIT) : prior;
+  project.revisionLog = capLog(prior, REVISION_LOG_LIMIT);
   refresh(doc);
 }
 

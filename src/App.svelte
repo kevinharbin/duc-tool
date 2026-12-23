@@ -15,6 +15,8 @@
   import FileMenu from "./ui/FileMenu.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import MethodPanel from "./ui/MethodPanel.svelte";
+  import { changedIds, reviewList, type Target } from "./commands/review.ts";
+  import AiChanges from "./ui/AiChanges.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import { shown } from "./ui/edit-types.ts";
@@ -73,6 +75,8 @@
 
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
+  let review = $derived(readOnly ? [] : reviewList(raw));
+  let changed = $derived(changedIds(review, found?.id ?? ""));
   let layout = $derived(found ? bankLayout(raw, found.id) : null);
   let geometry = $derived(layout ? geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }) : { errors: [], warnings: [] });
   let blockedIds = $derived(layout ? layout.conduits.map((item) => item.id).filter((id) => geometry.errors.some((issue) => issue.path === id || issue.message.includes(` ${id} `))) : []);
@@ -396,6 +400,18 @@
     picked = { kind: "circuit", id };
   }
 
+  /** Goes to where a changed value is entered. */
+  function editChange(target: Target) {
+    if (target.bank && target.bank !== selectedBankId) selectBank(target.bank);
+    if (!target.kind) {
+      step = target.bank ? "geometry" : "project";
+      return;
+    }
+    step = "conduits";
+    const home = layout?.conduits.find((item) => (target.kind === "conduits" ? item.id === target.id : item.circuitIds.includes(target.id!)));
+    picked = home ? { kind: "conduit", id: home.id } : null;
+  }
+
   function markPressed(node: HTMLButtonElement, on: boolean) {
     const apply = (value: boolean) => {
       node.setAttribute("aria-pressed", value ? "true" : "false");
@@ -456,6 +472,8 @@
   {#if readOnly}<p class="notice" role="status">This file was written by a newer version of the tool. It is open for reading only.</p>{/if}
   {#each issues.filter((issue) => issue.code === "SCHEMA_MIGRATED") as issue (issue.message)}<p class="notice" role="status">{issue.message}</p>{/each}
 
+  {#if review.length > 0}<AiChanges {review} {locked} {edit} onedit={editChange} />{/if}
+
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
       <h2>Cross-section</h2>
@@ -466,6 +484,7 @@
           selected={highlight.conduits}
           blocked={blockedIds}
           warned={checks.filter((item) => item.messages.length > 0).map((item) => item.conduitId)}
+          {changed}
           {placingM}
           {locked}
           onselect={chooseConduit}
@@ -538,6 +557,7 @@
               {locked}
               selectedId={selectedConduitId}
               {placing}
+              changed={changed.conduits}
               {edit}
               onselect={(id) => (picked = id ? { kind: "conduit", id } : null)}
               onplacing={(fields) => (placing = fields)}
@@ -550,6 +570,7 @@
               report={run?.result ?? null}
               {units}
               {locked}
+              changed={changed.circuits}
               {edit}
             />
           {:else}
@@ -595,6 +616,7 @@
                   {item.name}
                 </button>
                 <span class="meta">{item.method}, mode {item.solveMode}, {item.conduitCount} conduits, {item.circuitCount} circuits</span>
+                {#if review.some((entry) => entry.changes?.some((change) => change.target.bank === item.id && change.state !== "reverted" && change.state !== "gone"))}<span class="ai">AI change</span>{/if}
               </li>
             {/each}
           </ul>
@@ -661,7 +683,7 @@
                   <td>
                     <button type="button" class:pressed={highlight.circuits.includes(row.circuitId)} use:markPressed={highlight.circuits.includes(row.circuitId)} onclick={() => chooseCircuit(row.circuitId)}>
                       {row.circuitId}
-                    </button>
+                    </button>{#if changed.circuits.includes(row.circuitId)}<span class="ai">AI change</span>{/if}
                   </td>
                   <td>{row.conduitIds.join(", ") || "—"}</td>
                   <td>{formatResultNumber(row.ampacityA)}</td>
@@ -934,6 +956,16 @@
     margin-left: 0.35rem;
     font-size: 0.75rem;
     letter-spacing: 0.04em;
+    font-weight: 700;
+  }
+  :global(.ai) {
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0 0.35rem;
+    border: 1px dashed #6b3fa0;
+    border-radius: 0.25rem;
+    color: #53307d;
+    font-size: 0.75rem;
     font-weight: 700;
   }
   :global(.table-wrap) {

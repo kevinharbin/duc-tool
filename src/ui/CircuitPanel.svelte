@@ -21,9 +21,11 @@
     report: BankSolveReport | null;
     units: "us" | "si";
     locked: boolean;
+    /** Circuits with an AI change nobody has reviewed. */
+    changed: string[];
     edit: Edit;
   }
-  let { bankId, circuits, conduitIds, conduit, report, units, locked, edit }: Props = $props();
+  let { bankId, circuits, conduitIds, conduit, report, units, locked, changed, edit }: Props = $props();
 
   const GROUND_SIZES = [...new Set(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean);
 
@@ -151,7 +153,7 @@
     {@const single = circuit.construction !== "3/C"}
     {@const answer = solved(id)}
     <section class="circuit" aria-label={`Circuit ${id}`}>
-      <h3>Circuit {id}</h3>
+      <h3>Circuit {id}{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</h3>
       <p class="cable">
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => { problem = ""; picking = { circuitId: id }; }}>Change cable</button>
