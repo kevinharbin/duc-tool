@@ -5,6 +5,7 @@ Core spec v1.0 §4 families L1–L6, M1, M2, M5, M6. Tracked in #45 and #46.
 - `L1.json` … `M6.json`: 694 rows (635 from PR #95, plus 51 fill rows added 2026-11-25 and 8 added 2026-12-23, from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
 - `SCHEMA.md`: field definitions, including `flags` and `rdc_source`.
 - `GAPS.md`: coverage under the three-vendor rule (Southwire, Prysmian incl. Encore Wire and General Cable, Okonite): fill sources, out-of-scope cells, primary vendor per family.
+- `CORRECTIONS.md`: every printed value the tool does not use, what replaced it, why, and whether the vendor confirmed it.
 - `CHECKS.md`: spot checks and the full re-check against the vendor PDFs.
 - `checks/verified.json`: the rows whose values match their vendor sheet, with the date of the check and a fingerprint of the values. The tool labels every other row EXAMPLE DATA. A row changed after the check loses its place until `tools/fullcheck.py --write <date>` is run again.
 - `tools/checks.py`, `tools/fullcheck.py`: the check scripts. They need the vendor PDFs, which are **not** in the repository (vendor copyright), so they run only where those sheets are downloaded (`sheets/`).

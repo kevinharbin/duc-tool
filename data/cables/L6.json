@@ -2327,7 +2327,7 @@
     "revision_id": "1.000.046",
     "printed_value_ohm_kft": 6.659,
     "decided_by": "Kevin Harbin, 2026-12-23",
-    "basis": "The row's own sheet prints 6.659, about 2.5 times the resistance of 14 AWG copper. Scaling 12 AWG on the same sheet by area gives 1.662 x 6530 / 4110 = 2.641. SPEC 10003, 10005 and 10010 all print 2.631 for 14 AWG copper. Not a vendor statement about SPEC 45451."
+    "basis": "The row's own sheet prints 6.659, about 2.5 times the resistance of 14 AWG copper. That is the resistance of 18 AWG copper, the size of this cable's ground wires (2.631 x 4107 / 1624 = 6.65). Scaling 12 AWG on the same sheet by area gives 1.662 x 6530 / 4110 = 2.641. SPEC 10003, 10005 and 10010 all print 2.631 for 14 AWG copper. Not a vendor statement about SPEC 45451."
    }
   },
   {
