@@ -158,7 +158,7 @@
   </div>
   <p class="note">
     Blank spacing leaves Ycp at 0 and flags it. A Rac override replaces the computed value and is flagged.
-    ks and kp stay at the parser default of 1 unless a later edit sets them.
+    ks and kp are 1, the value for round solid and stranded conductors.
   </p>
 </section>
 

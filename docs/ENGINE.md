@@ -60,6 +60,8 @@ F(x) = −0.136 − 0.0177 x + 0.0563 x²      when x > 2.8
 Ycs = F(x) with k = ks
 ```
 
+`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminium (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
+
 Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the centre spacing:
 
 ```
