@@ -318,7 +318,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, fill limits and jam, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
+The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 
 ## CLI
 
