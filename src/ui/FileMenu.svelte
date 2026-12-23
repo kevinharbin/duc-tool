@@ -25,6 +25,8 @@
     ontables: (format: "xlsx" | "csv") => void;
     /** Saves the drawing of the open bank as DXF, with no optional layers. */
     ondxf: () => void;
+    /** Asks how to save the drawings of every bank. */
+    ondrawings: () => void;
     hasBanks: boolean;
     hasBank: boolean;
   }
@@ -63,6 +65,7 @@
     <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(p.onreport)}>Export report (this bank)…</button>
     <button type="button" disabled={!p.hasBanks || p.readOnly} onclick={() => pick(p.onreports)}>Export reports (all banks, one PDF)…</button>
     <button type="button" disabled={!p.hasBank} onclick={() => pick(p.ondxf)}>Export drawing (this bank, DXF)</button>
+    <button type="button" disabled={!p.hasBanks} onclick={() => pick(p.ondrawings)}>Export drawings (all banks, DXF)…</button>
     <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("xlsx"))}>Export tables (this bank, Excel)</button>
     <button type="button" disabled={!p.hasBank || p.readOnly} onclick={() => pick(() => p.ontables("csv"))}>Export tables (this bank, CSV)</button>
     <p class="heading">Open recent</p>

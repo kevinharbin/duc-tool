@@ -17,7 +17,13 @@ export interface FileHandle {
 export interface FileHost {
   showSaveFilePicker?: (options: object) => Promise<FileHandle>;
   showOpenFilePicker?: (options: object) => Promise<FileHandle[]>;
+  showDirectoryPicker?: (options: object) => Promise<FolderHandle>;
   download(name: string, data: string | Blob): void;
+}
+
+export interface FolderHandle {
+  name: string;
+  getFileHandle(name: string, options?: { create: boolean }): Promise<Pick<FileHandle, "createWritable">>;
 }
 
 export interface RecentFile {
@@ -136,6 +142,46 @@ async function write(handle: FileHandle, text: string): Promise<SaveOutcome> {
   }
 }
 
+/** A folder to write into, or null where there is none: no such dialog, closed, or not allowed. The files are then downloaded. */
+export async function pickFolder(host: FileHost): Promise<FolderHandle | null> {
+  if (!host.showDirectoryPicker) return null;
+  try {
+    return await host.showDirectoryPicker({ id: "duc-dxf", mode: "readwrite" });
+  } catch {
+    return null;
+  }
+}
+
+/** The names that the folder already has. */
+export async function namesInFolder(folder: FolderHandle, names: readonly string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of names) {
+    try {
+      await folder.getFileHandle(name);
+      found.push(name);
+    } catch {
+      // Not there. Any other trouble is met again, and told, when the file is written.
+    }
+  }
+  return found;
+}
+
+/** Stops at the first file that cannot be written. */
+export async function writeFolder(folder: FolderHandle, files: readonly { name: string; text: string }[]): Promise<{ written: string[]; failed: { name: string; message: string } | null }> {
+  const written: string[] = [];
+  for (const file of files) {
+    try {
+      const stream = await (await folder.getFileHandle(file.name, { create: true })).createWritable();
+      await stream.write(file.text);
+      await stream.close();
+      written.push(file.name);
+    } catch (err) {
+      return { written, failed: { name: file.name, message: err instanceof Error ? err.message : String(err) } };
+    }
+  }
+  return { written, failed: null };
+}
+
 /** Closing a file dialog is not an error. */
 function failure(err: unknown): { status: "cancelled" } | { status: "failed"; message: string } {
   if ((err as { name?: string } | null)?.name === "AbortError") return { status: "cancelled" };
@@ -147,6 +193,7 @@ export function browserHost(): FileHost {
   return {
     showSaveFilePicker: page.showSaveFilePicker?.bind(window),
     showOpenFilePicker: page.showOpenFilePicker?.bind(window),
+    showDirectoryPicker: page.showDirectoryPicker?.bind(window),
     download(name, data) {
       const url = URL.createObjectURL(typeof data === "string" ? new Blob([data], { type: "application/json" }) : data);
       const link = document.createElement("a");

@@ -301,6 +301,8 @@ const PROJECT: Schema = {
   units: { input: true, defaultTag: "default" },
   codeEdition: { input: true, defaultTag: "default" },
   revisionLog: { array: REVISION },
+  /** A display preference, "combined" or "individual": how the drawings of all banks were last exported. */
+  dxfPackaging: {},
   provenance: {},
 };
 

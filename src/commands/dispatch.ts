@@ -24,7 +24,8 @@ import {
 import { parseProject, SCHEMA_VERSION, type ParseResult, type ProjectHeader } from "../schema/parse.ts";
 import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
-import { bankLayout, bankOf, rawBanks, rawList, unitsOf, type BankLayout } from "../schema/layout.ts";
+import { bankLayout, bankOf, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
+import { isRaw } from "../schema/raw.ts";
 import { allConduitTypes, allSpacers } from "../library/project-library.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
@@ -33,6 +34,8 @@ import { soilWarnings } from "../schema/soil.ts";
 import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import type { DxfBlock } from "../drawing/dxf.ts";
+import { drawingFileNames, projectPart } from "../export/file-names.ts";
 import { bankBlocks, blocksDxf, DXF_OPTIONS, type BankDxfInput, type DxfOption } from "../drawing/bank-dxf.ts";
 import type { BankTablesInput } from "../export/bank-tables.ts";
 import { bankReport, loadedBank, projectReport } from "../report/bank-report.ts";
@@ -77,6 +80,8 @@ export interface CommandRequest extends EditorRequest {
   scope?: string;
   format?: string;
   layers?: string[];
+  /** drawing.export for scope project: one file with every bank, or a file per bank. Omitted, the last choice of the project. */
+  packaging?: string;
   /** cable.export: a header and column notes, with no rows. */
   template?: boolean;
   /** cable.pick: also offer project rows that are still drafts. */
@@ -132,6 +137,8 @@ export interface CommandResponse {
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
   /** drawing.export with format dxf: the text of the file, in UTF-8, and the blocks in it. */
   dxf?: { fileName: string; text: string; blocks: string[]; layers: string[] };
+  /** drawing.export for scope project. With dryRun `files` is empty, and `banks` gives the names. */
+  projectDrawing?: ProjectDrawing;
   /** spacer.list: built-in rows, then the project's own. */
   spacers?: SpacerRow[];
   /** cable.export */
@@ -690,7 +697,8 @@ function cableIssuesOf(session: Session, request: CommandRequest): CellIssue[] {
 function exportDrawing(session: Session, request: CommandRequest): CommandResponse {
   const command = request.command;
   const refuse = (code: string, message: string) => base(session, command, false, [{ code, message }]);
-  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "This build exports one bank at a time.");
+  if (request.scope === "project") return exportDrawings(session, request);
+  if ((request.scope ?? "bank") !== "bank") return refuse("SCOPE", "Give the scope as bank or project.");
   const format = request.format ?? "svg";
   if (format === "png") return refuse("FORMAT", "PNG is made in the app window. Ask for svg here.");
   if (format !== "svg" && format !== "dxf") return refuse("FORMAT", `'${format}' is not a drawing format. Ask for svg or dxf.`);
@@ -711,7 +719,7 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
   const units = session.parsed?.project?.units === "si" ? "si" : "us";
   const missing = found!.bank.conduits && rawList(found!.bank.conduits).length - layout.conduits.length;
   const notDrawn = missing ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : [];
-  if (format === "dxf") return exportDxf(session, request, found!, layout, options, summary, notDrawn);
+  if (format === "dxf") return exportDxf(session, request, found!, options, summary);
   const drawn = bankSvg(layout, units, session.parsed?.project?.name ?? "", null, null, ABOUT.alphaShort);
   if (!drawn) return refuse("EMPTY", "The bank has nothing to draw yet.");
   const reinforcedLayout = bankLayout(session.document?.raw, found!.id, "reinforced");
@@ -726,43 +734,141 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
   };
 }
 
-/** The bank as DXF. Results go in only from a finished run of the inputs as they stand. */
-function exportDxf(session: Session, request: CommandRequest, found: ReturnType<typeof rawBanks>[number], layout: BankLayout, options: ReadonlySet<DxfOption>, summary: BankSummary, warnings: Issue[]): CommandResponse {
+export type DxfPackaging = "combined" | "individual";
+
+export interface DrawnBank {
+  bankId: string;
+  name: string;
+  /** Null when the bank has nothing to draw yet. */
+  fileName: string | null;
+  blocks: string[];
+  /** Why the bank has no current results, or null. It is drawn all the same. */
+  problem: Issue | null;
+  /** Layers that were asked for and are not in this bank's drawing. */
+  leftOut: DxfOption[];
+}
+
+export interface ProjectDrawing {
+  packaging: DxfPackaging;
+  files: { name: string; text: string }[];
+  /** For individual files that are delivered as one. */
+  zipName: string;
+  banks: DrawnBank[];
+}
+
+/** Every bank as DXF. A bank with no current results is named and drawn without them. */
+function exportDrawings(session: Session, request: CommandRequest): CommandResponse {
   const { command } = request;
-  const document = session.document!;
+  const refuse = (code: string, message: string) => base(session, command, false, [{ code, message }]);
+  const document = session.document;
+  const banks = rawBanks(document?.raw);
+  if (!document || banks.length === 0) return refuse("BANK", "The project has no banks to draw.");
+  if ((request.format ?? "dxf") !== "dxf") return refuse("FORMAT", "The drawings of all banks are exported as DXF only.");
+  const stored = isRaw(document.raw) && isRaw(document.raw.project) ? document.raw.project.dxfPackaging : undefined;
+  const packaging = request.packaging ?? (stored === "individual" ? "individual" : "combined");
+  if (packaging !== "combined" && packaging !== "individual") return refuse("PACKAGING", "Give the packaging as combined or individual.");
+  const options = new Set<DxfOption>();
+  for (const layer of request.layers ?? []) {
+    const known = DXF_OPTIONS.find((item) => item === layer);
+    if (!known) return refuse("LAYER", `There is no layer '${layer}'. Ask for ${DXF_OPTIONS.join(", ")}.`);
+    options.add(known);
+  }
+  const projectName = session.parsed?.project?.name ?? "";
+  const names = drawingFileNames(projectName, banks.map((found) => found.name));
+  const combinedName = `${projectPart(projectName)}.dxf`;
+  const taken = new Set<string>();
+  const warnings: Issue[] = [];
+  const all: DxfBlock[] = [];
+  const files: ProjectDrawing["files"] = [];
+  const drawn = banks.map((found, i): DrawnBank => {
+    const say = (code: string, message: string) => warnings.push({ code, message: `Bank ${found.name}: ${message}`, path: found.name });
+    const summary = summaries(session).find((item) => item.id === found.id)!;
+    const iec = summary.method === "iec-style";
+    const problem = reportProblem(session, found)?.[0] ?? null;
+    const reason = problem ? NO_RESULTS_REASON[problem.code] ?? problem.message : "";
+    if (problem) say(problem.code, reason);
+    const allowed = new Set([...options].filter((layer) => layer === "comments" || (!iec && !problem && !(layer === "heat-map" && summary.solveMode === "B"))));
+    const leftOut = [...options].filter((layer) => !allowed.has(layer));
+    // The warning about the results says it for a bank with a problem.
+    if (!problem) for (const layer of leftOut) {
+      const why = iec ? "IEC-style, unverified, has no results" : "mode B has no heat map";
+      say("LAYER_LEFT_OUT", `drawn without the ${layer} layer, because ${why}.`);
+    }
+    const sheets = bankSheets(session, found, allowed, packaging === "combined" ? taken : new Set());
+    for (const issue of sheets.warnings) say(issue.code, issue.message);
+    if (sheets.blocks.length === 0) say("EMPTY", "it has nothing to draw yet and is not in the export.");
+    else if (packaging === "combined") all.push(...sheets.blocks);
+    else if (!request.dryRun) files.push({ name: names[i]!, text: blocksDxf(sheets.blocks)! });
+    return {
+      bankId: found.id,
+      name: found.name,
+      fileName: sheets.blocks.length === 0 ? null : packaging === "combined" ? combinedName : names[i]!,
+      blocks: sheets.blocks.map((block) => block.name),
+      problem: problem && { ...problem, message: reason },
+      leftOut,
+    };
+  });
+  if (drawn.every((bank) => bank.fileName == null)) return { ...base(session, command, false, [{ code: "EMPTY", message: "No bank has anything to draw yet." }], warnings) };
+  if (packaging === "combined" && !request.dryRun) files.push({ name: combinedName, text: blocksDxf(all)! });
+  if (!request.dryRun && !session.readOnly && stored !== packaging && isRaw(document.raw) && isRaw(document.raw.project)) {
+    // A display preference: saved with the project, with no undo step and no line in the revision log.
+    document.raw = { ...document.raw, project: { ...document.raw.project, dxfPackaging: packaging } };
+  }
+  return {
+    ...base(session, command, true, [], warnings),
+    verified: summaries(session).every((bank) => bank.method === "neher-mcgrath"),
+    projectDrawing: { packaging, files, zipName: `${projectPart(projectName)}_DXF.zip`, banks: drawn },
+  };
+}
+
+/** The blocks of a bank, and what could not be drawn. Results are for a bank whose run is current: ask reportProblem first. */
+function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number], options: ReadonlySet<DxfOption>, taken: Set<string>): { blocks: DxfBlock[]; warnings: Issue[] } {
+  const { raw, provenance } = session.document!;
+  const layout = bankLayout(raw, found.id)!;
   let run: BankDxfInput["run"] = null;
   if (options.has("results") || options.has("heat-map")) {
-    const problem = reportProblem(session, found)?.[0];
-    const last = session.runs.get(found.id)?.response;
-    const bank = findBank(session, found.id);
-    if (problem || !last?.result || !bank) {
-      return base(session, command, false, [{ code: problem?.code ?? "NO_RESULTS", message: `The drawing cannot show results. ${NO_RESULTS_REASON[problem?.code ?? "NO_RESULTS"] ?? problem!.message}` }]);
-    }
-    const unvalidated = unvalidatedThermalPaths(document.provenance, found.index).length > 0;
-    run = { summary: summarize(last.result, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC };
+    const last = session.runs.get(found.id)!.response;
+    const unvalidated = unvalidatedThermalPaths(provenance, found.index).length > 0;
+    run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: findBank(session, found.id)!.ambientEarthC };
   }
+  const missing = rawList(found.bank.conduits).length - layout.conduits.length;
   const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.centre).length;
-  const said = [...warnings, ...(loose ? [{ code: "NOT_DRAWN", message: `${loose} of the cables do not fit in their conduit and are not drawn.` }] : [])];
-  const iec = summary.method === "iec-style";
   const blocks = bankBlocks({
     layout,
-    reinforced: bankLayout(document.raw, found.id, "reinforced"),
+    reinforced: bankLayout(raw, found.id, "reinforced"),
     units: session.parsed?.project?.units === "si" ? "si" : "us",
     projectName: session.parsed?.project?.name ?? "",
-    method: iec ? "IEC-style, unverified" : "Neher-McGrath",
+    method: summaries(session).find((item) => item.id === found.id)?.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath",
     buried: String(found.bank.installation ?? "").startsWith("direct-buried"),
     options,
     circuitComments: rawList(found.bank.circuits).map((circuit) => ({ id: String(circuit.id ?? ""), comment: String(circuit.comment ?? "") })),
     run,
-  });
+  }, taken);
+  return {
+    blocks,
+    warnings: [
+      ...(missing > 0 ? [{ code: "NOT_DRAWN", message: `${missing} of the conduits have no size or position yet and are not drawn.` }] : []),
+      ...(loose ? [{ code: "NOT_DRAWN", message: `${loose} of the cables do not fit in their conduit and are not drawn.` }] : []),
+    ],
+  };
+}
+
+/** The bank as DXF. Results go in only from a finished run of the inputs as they stand. */
+function exportDxf(session: Session, request: CommandRequest, found: ReturnType<typeof rawBanks>[number], options: ReadonlySet<DxfOption>, summary: BankSummary): CommandResponse {
+  const { command } = request;
+  if (options.has("results") || options.has("heat-map")) {
+    const problem = reportProblem(session, found)?.[0];
+    if (problem) return base(session, command, false, [{ code: problem.code, message: `The drawing cannot show results. ${NO_RESULTS_REASON[problem.code] ?? problem.message}` }]);
+  }
+  const { blocks, warnings } = bankSheets(session, found, options, new Set());
   const text = blocksDxf(blocks);
   if (!text) return base(session, command, false, [{ code: "EMPTY", message: "The bank has nothing to draw yet." }]);
   const layers = [...new Set(blocks.flatMap((block) => block.items.map((item) => item.layer)))];
   return {
-    ...base(session, command, true, [], said),
+    ...base(session, command, true, [], warnings),
     method: summary.method,
-    verified: !iec,
-    ...(request.dryRun ? {} : { dxf: { fileName: `${fileSafe(layout.name)}.dxf`, text, blocks: blocks.map((block) => block.name), layers } }),
+    verified: summary.method === "neher-mcgrath",
+    ...(request.dryRun ? {} : { dxf: { fileName: `${fileSafe(found.name)}.dxf`, text, blocks: blocks.map((block) => block.name), layers } }),
   };
 }
 

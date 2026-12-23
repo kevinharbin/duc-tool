@@ -20,6 +20,9 @@
     owner = node;
     shownAt = node.getBoundingClientRect().top;
     text = next;
+    // In the top layer, so that it also shows over an open dialog.
+    box?.hidePopover?.();
+    box?.showPopover?.();
     // The box is measured once its new text is in the page.
     requestAnimationFrame(() => {
       if (!box || owner !== node) return;
@@ -38,6 +41,7 @@
     clearTimeout(timer);
     owner = null;
     text = "";
+    box?.hidePopover?.();
   }
 
   function scroll() {
@@ -74,10 +78,10 @@
 <svelte:document onpointerover={over} onfocusin={focus} onclick={tap} onkeydown={(event) => { if (event.key === "Escape") hide(); }} />
 <svelte:window onscroll={scroll} />
 
-<div id="tooltip" role="tooltip" class:shown={text !== ""} bind:this={box} style:left="{place.left}px" style:top="{place.top}px">{text}</div>
+<div id="tooltip" role="tooltip" popover="manual" class:shown={text !== ""} bind:this={box} style:left="{place.left}px" style:top="{place.top}px">{text}</div>
 
 <style>
-  div { position: fixed; z-index: 20; visibility: hidden; max-width: min(22rem, calc(100vw - 1rem)); padding: 0.5rem 0.65rem; border-radius: 0.35rem; background: #1c1915; color: #fff; font-size: 0.88rem; line-height: 1.4; box-shadow: 0 2px 10px #0004; }
+  div { inset: auto; margin: 0; border: 0; position: fixed; z-index: 20; visibility: hidden; max-width: min(22rem, calc(100vw - 1rem)); padding: 0.5rem 0.65rem; border-radius: 0.35rem; background: #1c1915; color: #fff; font-size: 0.88rem; line-height: 1.4; box-shadow: 0 2px 10px #0004; }
   .shown { visibility: visible; }
   :global(.tip), :global(legend[data-tip]), :global(.term) { cursor: help; text-decoration: underline dotted #8a8175; text-underline-offset: 0.2em; }
 </style>
