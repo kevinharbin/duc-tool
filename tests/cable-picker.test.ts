@@ -74,14 +74,9 @@ describe("cascading cable picker", () => {
     expect(response.picker?.resolved?.odIn).toBe(0.618);
     expect(response.picker?.resolved?.flags.some((flag) => flag === "EXAMPLE DATA")).toBe(false);
 
-    // The misprinted resistance keeps the label, and nothing else does.
-    const labelled = builtinCables.filter((row) => rowLabel(row, checkedCableIds) === "EXAMPLE DATA");
-    expect(labelled.map((row) => row.id)).toEqual(["SW-45451-14-580672"]);
+    expect(builtinCables.filter((row) => rowLabel(row, checkedCableIds) === "EXAMPLE DATA")).toEqual([]);
     expect(rowLabel(checked!, new Set())).toBe("EXAMPLE DATA");
-    const uncheckedResponse = executeCommand(session, { command: "cable.pick", selection: selectionFor(labelled[0]!) });
-    expect(uncheckedResponse.picker?.resolved?.label).toBe("EXAMPLE DATA");
-    expect(uncheckedResponse.picker?.resolved?.sourceTag.startsWith("EXAMPLE DATA")).toBe(true);
-    expect(uncheckedResponse.picker?.resolved?.flags).toContain("EXAMPLE DATA");
+    expect(rowLabel({ ...checked!, flags: ["suspected_vendor_typo:cond_od_in"] }, checkedCableIds)).toBe("EXAMPLE DATA");
   });
 
   it("computes Rac from Rdc(T)·(1+Ycs+Ycp) and flags a user override", () => {

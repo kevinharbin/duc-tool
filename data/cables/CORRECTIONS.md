@@ -1,0 +1,58 @@
+# Corrections: printed vendor values the tool does not use
+
+Every built-in value that differs from the one on its vendor sheet, and values left as printed although they look odd. The record on each row (`cond_od_source` and the like) has the full reasoning. `tests/cable-verified.test.ts` fails when a corrected value is missing here.
+
+## Confirmed by the vendor
+
+| Cable | Value | Was printed | Now | Confirmed |
+|---|---|---|---|---|
+| `SW-10012-1000` | Conductor diameter | 1.117 in | 1.060 in | Southwire, in writing to Kevin Harbin, 2026-11-25. The sheet now prints 1.060 in |
+
+## Assumed misprints, changed by Kevin Harbin's decision
+
+The vendor has not confirmed these.
+
+| Cable | Value | Printed | Used | Basis | Decided |
+|---|---|---|---|---|---|
+| `SW-10014-1000` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-11-25 |
+| `SW-10014-1000` | Diameter over insulation | 1.277 in | 1.220 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-11-29 |
+| `SW-46110-1000-560180` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-11-29 |
+| `SW-46311-1000-560124` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-11-29 |
+| `SW-45264-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-01 |
+| `SW-60345-1000-677592` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-01 |
+| `SW-10010-8` | Copper weight | 95 lb/1000 ft | 51 lb/1000 ft | Weight per kcmil on the same sheet. Copper cannot weigh more than its cable | 2026-12-23 |
+| `SW-10020-700` | Overall diameter | 1.157 in | 1.105 in | Layer sum plus the allowance on the neighbouring sizes | 2026-12-23 |
+| `SW-45008-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
+| `SW-45451-1-677367` | Diameter over shield | 1.316 in | 1.112 in | Overall diameter less the jacket. A shield cannot be larger than its cable | 2026-12-23 |
+| `SW-45451-14-580672` | DC resistance at 25 °C | 6.659 Ω/1000 ft | 2.631 Ω/1000 ft | SPEC 10003 value. The printed one is the resistance of 18 AWG, the size of this cable's ground wires | 2026-12-23 |
+| `SW-46509-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
+| `SW-46510-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
+| `SW-46514-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
+
+SW-45008-1000-TBA: its diameter over insulation is not printed, and is calculated from the 1.060 in conductor.
+
+## Not on the sheet, taken from elsewhere
+
+| Cable | Value | Used | Source | Decided |
+|---|---|---|---|---|
+| `ENC-ALTHHN-8` | DC resistance at 25 °C | 1.071 Ω/1000 ft | Southwire SPEC 10015 | 2026-11-25 |
+| `ENC-ALTHHN-3` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALXHHW-3` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALUSE2-8` | DC resistance at 25 °C | 1.071 Ω/1000 ft | Southwire SPEC 10015 | 2026-11-25 |
+| `ENC-ALUSE2-3` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALTRAY-3-3` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALTRAY-3-4` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALMCPVC-3-3` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+| `ENC-ALMCPVC-3-4` | DC resistance at 25 °C | 0.3365 Ω/1000 ft | Engineer value, Kevin Harbin | 2026-11-25 |
+
+Diameters over insulation that a low-voltage sheet does not print are calculated on every such row (`ins_od_source`, kind "calculated") and are not listed.
+
+## Odd, but left as printed
+
+| Cable | What is odd |
+|---|---|
+| `SW-46110-2-560182` | The diameter over the insulation shield (0.640 in) and overall diameter (0.790 in) are larger than on the 1 AWG cable. The weights agree with the larger size, so it may be right |
+| `ENC-CUMCPVC-6-3`, `ENC-CUMCPVC-2-3`, `ENC-CUMCPVC-2-4` | Armor and jacket do not add up to the overall diameter. These cables cannot be calculated |
+| `OKO-2-10-135-23-3019` | The insulation shield is thinner than on the other sizes. This cable cannot be calculated |
+| Prysmian SPEC 6360 | Weights do not rise with every size. No effect on ratings |
+| Prysmian SPEC 7350, five sizes | Copper weights are disputed and left blank |

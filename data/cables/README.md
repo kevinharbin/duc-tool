@@ -5,6 +5,7 @@ Core spec v1.0 §4 families L1–L6, M1, M2, M5, M6. Tracked in #45 and #46.
 - `L1.json` … `M6.json`: 694 rows (635 from PR #95, plus 51 fill rows added 2026-11-25 and 8 added 2026-12-23, from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
 - `SCHEMA.md`: field definitions, including `flags` and `rdc_source`.
 - `GAPS.md`: coverage under the three-vendor rule (Southwire, Prysmian incl. Encore Wire and General Cable, Okonite): fill sources, out-of-scope cells, primary vendor per family.
+- `CORRECTIONS.md`: every printed value the tool does not use, what replaced it, why, and whether the vendor confirmed it.
 - `CHECKS.md`: spot checks and the full re-check against the vendor PDFs.
 - `checks/verified.json`: the rows whose values match their vendor sheet, with the date of the check and a fingerprint of the values. The tool labels every other row EXAMPLE DATA. A row changed after the check loses its place until `tools/fullcheck.py --write <date>` is run again.
 - `tools/checks.py`, `tools/fullcheck.py`: the check scripts. They need the vendor PDFs, which are **not** in the repository (vendor copyright), so they run only where those sheets are downloaded (`sheets/`).
@@ -14,6 +15,8 @@ Some Rdc values do not come from their own sheet; all were set by Kevin on 2026-
 - Al 3 AWG (ENC-ALTHHN-3, ENC-ALXHHW-3, ENC-ALUSE2-3; multi-conductor ENC-ALTRAY-3-3/-4, ENC-ALMCPVC-3-3/-4): engineer value, **not vendor data** (Kevin Harbin, PE judgment, 0.403 ohm/kft at 75 C, scaled to 25 C).
 
 Some diameters differ from their sheets; each such row records why in `cond_od_source` or `ins_od_source`. SW-10012-1000 stores conductor 1.060 in, which Southwire confirmed in writing to Kevin Harbin on 2026-11-25 and its sheet has printed since; it needs no `cond_od_source`. By Kevin Harbin's direction, the same 1.060 in is applied to SW-10014-1000 (2026-11-25), to SW-46110-1000-560180 and SW-46311-1000-560124 (2026-11-29), to SW-45264-1000-TBA and SW-60345-1000-677592 (2026-12-01), and to SW-45008-1000-TBA, SW-46509-1000-TBA, SW-46510-1000-TBA and SW-46514-1000-TBA (2026-12-23), and SW-10014-1000's diameter over insulation is set to 1.220 in (2026-11-29). These directed values are not vendor statements about those sheets.
+
+By Kevin Harbin's decision of 2026-12-23, four values that contradict the rest of their sheet are replaced and the printed ones kept beside them: SW-45451-14-580672 takes its DC resistance from Southwire SPEC 10003 (`rdc_source`), and SW-10020-700's overall diameter, SW-45451-1-677367's diameter over shield and SW-10010-8's copper weight are calculated (`overall_od_source`, `shield_od_source`, `metal_weight_source`; **not vendor data**).
 
 On LV rows whose sheet prints no diameter over insulation, `ins_od_in` is calculated as conductor diameter + 2 x insulation thickness (Kevin Harbin, 2026-12-02, #84) and `ins_od_source.kind` is `calculated`; it is **not vendor data**. The same sum matches the printed value on all 18 L2 rows that print one. Rows with no conductor diameter stay null.
 

@@ -57,6 +57,10 @@ export interface CableRow {
   rdc_source?: CableSourceNote | null;
   cond_od_source?: CableSourceNote | null;
   ins_od_source?: CableSourceNote | null;
+  /** Present when a printed value was replaced by one calculated from the same sheet. */
+  overall_od_source?: CableSourceNote | null;
+  shield_od_source?: CableSourceNote | null;
+  metal_weight_source?: CableSourceNote | null;
 }
 
 export type RowLabel = "vendor" | "EXAMPLE DATA" | "Generic";
