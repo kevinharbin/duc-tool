@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { createSession, executeCommand, joinReports, packCalcRun, type BankSummary, type CommandRequest, type CommandResponse, type ReportBank } from "./commands/dispatch.ts";
   import { bondedShieldCables, rawBankSize } from "./commands/size.ts";
   import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "./engine/limits.ts";
@@ -26,7 +26,9 @@
   import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
   import AutosavePanel from "./ui/AutosavePanel.svelte";
   import DrawingExport from "./ui/DrawingExport.svelte";
+  import CommandPalette from "./ui/CommandPalette.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
+  import type { PageCommand } from "./ui/page-commands.ts";
   import DrawingItemsPanel from "./ui/DrawingItemsPanel.svelte";
   import GeometryPanel from "./ui/GeometryPanel.svelte";
   import LibraryPanel from "./ui/LibraryPanel.svelte";
@@ -853,6 +855,65 @@
     step = "project";
   }
 
+  let paletteOpen = $state(false);
+  let sidePanel = $state<HTMLElement | null>(null);
+
+  /** The File menu, in its order. The palette shows these too. */
+  let fileCommands = $derived.by((): PageCommand[] => {
+    const inPlace = canSaveInPlace(host);
+    const noBank = found == null;
+    const noBanks = banks.length === 0;
+    const item = (id: string, label: string, run: () => void, disabled = false, keys?: string): PageCommand => ({ id, group: "File", label, run, disabled, keys });
+    return [
+      item("new", "New", newProject),
+      item("open", "Open…", openAny),
+      item("save", inPlace ? "Save" : "Save (download)", () => void save(false), !project || readOnly, "Ctrl+S"),
+      item("save-as", inPlace ? "Save As…" : "Download copy", () => void save(true), !project),
+      item("revert", "Revert", revert, source == null || !unsaved),
+      item("autosaves", "Restore autosave…", () => void showAutosaves(false)),
+      item("report", "Export report (this bank)…", () => exportReport(false), noBank || readOnly),
+      item("reports", "Export reports (all banks, one PDF)…", () => exportReports(false), noBanks || readOnly),
+      item("dxf", "Export drawing (this bank, DXF)", () => exportDxf([]), noBank),
+      item("drawings", "Export drawings (all banks, DXF)…", () => (drawingsOpen = true), noBanks),
+      item("xlsx", "Export tables (this bank, Excel)", () => exportTables("xlsx"), noBank || readOnly),
+      item("csv", "Export tables (this bank, CSV)", () => exportTables("csv"), noBank || readOnly),
+    ];
+  });
+
+  let commands = $derived.by((): PageCommand[] => {
+    const noDrawing = !layout || (!layout.envelope && layout.conduits.length === 0);
+    return [
+      { id: "undo", group: "Edit", label: "Undo", keys: "Ctrl+Z", disabled: controls.undoDisabled, run: undoEdit },
+      { id: "redo", group: "Edit", label: "Redo", keys: "Ctrl+Y", disabled: controls.redoDisabled, run: redoEdit },
+      running
+        ? { id: "run", group: "Run", label: "Cancel the run", run: cancelRun }
+        : { id: "run", group: "Run", label: "Run this bank", disabled: !selectedBankId || locked, run: () => void runBank() },
+      ...STEPS.map((item): PageCommand => ({ id: `step-${item.id}`, group: "Go to", label: item.label, run: () => void goToStep(item.id) })),
+      ...banks.filter((item) => item.id !== selectedBankId).map((item): PageCommand => ({ id: `bank-${item.id}`, group: "Bank", label: `Open ${item.name}`, run: () => selectBank(item.id) })),
+      { id: "add-bank", group: "Bank", label: "Add a bank", disabled: !project || readOnly, run: () => sidePanel?.querySelector<HTMLInputElement>(".new-bank input")?.focus() },
+      ...fileCommands,
+      { id: "svg", group: "File", label: "Export drawing (this bank, SVG)", disabled: noDrawing, run: () => void exportDrawing("svg") },
+      { id: "png", group: "File", label: "Export drawing (this bank, PNG)", disabled: noDrawing, run: () => void exportDrawing("png") },
+      { id: "cables-csv", group: "File", label: "Export project cable types (CSV)", disabled: pickerCables(raw, true).length === 0, run: exportCables },
+      ...recent.flatMap((entry, i): PageCommand[] => (entry.handle ? [{ id: `recent-${i}`, group: "File", label: `Open recent: ${entry.name}`, run: () => void openFromRecent(entry) }] : [])),
+    ];
+  });
+
+  /** Opens a step and puts the keyboard at its start. */
+  async function goToStep(id: (typeof STEPS)[number]["id"]) {
+    step = id;
+    await tick();
+    const panel = sidePanel?.querySelector<HTMLElement>(".step");
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "nearest" });
+  }
+
+  function exportCables() {
+    const done = executeCommand(session, { command: "cable.export", template: false, units });
+    if (done.csv) host.download(done.csv.fileName, new Blob(["\uFEFF", done.csv.text], { type: "text/csv" }));
+    else status = done.errors.map((issue) => issue.message).join(" ");
+  }
+
   function onKey(event: KeyboardEvent) {
     const action = shortcutAction({
       key: event.key,
@@ -864,7 +925,10 @@
     });
     if (!action) return;
     event.preventDefault();
+    // An open dialog comes first. The page behind it does not change.
+    if (document.querySelector("dialog[open]")) return;
     if (action === "save") void save(false);
+    else if (action === "commands") paletteOpen = true;
     else if (action === "undo") undoEdit();
     else redoEdit();
   }
@@ -961,6 +1025,7 @@
 
 <Tooltips />
 <main>
+  <button type="button" class="skip" onclick={() => void goToStep(step)}>Skip to the steps</button>
   <header>
     <div>
       <p class="kicker">M3 Electrical and I&amp;C</p>
@@ -974,30 +1039,10 @@
     </dl>
     <input class="file-input" type="file" accept=".json,application/json" aria-label="Open .dbank.json" tabindex="-1" bind:this={fileInput} onchange={onFile} />
     <div class="history">
-      <FileMenu
-        hasProject={project != null}
-        {readOnly}
-        {unsaved}
-        canRevert={source != null}
-        savesInPlace={canSaveInPlace(host)}
-        {recent}
-        onnew={newProject}
-        onopen={openAny}
-        onrecent={openFromRecent}
-        onsave={() => save(false)}
-        onsaveas={() => save(true)}
-        onrevert={revert}
-        onautosaves={() => showAutosaves(false)}
-        onreport={() => exportReport(false)}
-        ontables={exportTables}
-        ondxf={() => exportDxf([])}
-        ondrawings={() => (drawingsOpen = true)}
-        hasBank={found != null}
-        onreports={() => exportReports(false)}
-        hasBanks={banks.length > 0}
-      />
+      <FileMenu items={fileCommands} {recent} onrecent={openFromRecent} />
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
+      <button type="button" title="Ctrl+K" onclick={() => (paletteOpen = true)}>Commands</button>
       <About />
     </div>
   </header>
@@ -1042,6 +1087,7 @@
 
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
+      <div class="drawing">
       <h2>Cross-section</h2>
       {#if layout && (layout.envelope || layout.conduits.length > 0)}
         {#if found && isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true}
@@ -1091,7 +1137,12 @@
           </div>
         {/each}
         <DrawingExport iec={view.iec} heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} onall={() => (drawingsOpen = true)} />
-        {#if found}
+      {:else}
+        <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
+      {/if}
+      </div>
+      {#if found && layout && (layout.envelope || layout.conduits.length > 0)}
+        <div class="tables">
           <BankTables
             bankId={found.id}
             conduits={rawList(found.bank.conduits)}
@@ -1107,9 +1158,7 @@
             commit={commitTable}
             ondrawing={(selection) => (picked = selection)}
           />
-        {/if}
-      {:else}
-        <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
+        </div>
       {/if}
     </section>
 
@@ -1117,7 +1166,7 @@
       <p class="banner" role="status">EXAMPLE DATA. A value used for this bank has no cited source.</p>
     {/if}
 
-    <aside class="side">
+    <aside class="side" bind:this={sidePanel}>
       <p class="note">Point at or tap an underlined label to see what it means.</p>
       <nav aria-label="Steps">
         {#each STEPS as item (item.id)}
@@ -1127,7 +1176,7 @@
         {/each}
       </nav>
 
-      <div class="step">
+      <div class="step" tabindex="-1">
         {#if step === "project"}
           {#if project}
             <ProjectPanel {project} {locked} {edit} />
@@ -1368,6 +1417,7 @@
   </div>
 </main>
 
+{#if paletteOpen}<CommandPalette {commands} onclose={() => (paletteOpen = false)} />{/if}
 {#if drawingsOpen}<DrawingsDialog {host} ask={(request) => executeCommand(session, request)} onexported={applyDocumentView} onclose={() => (drawingsOpen = false)} />{/if}
 {#if reports}<ReportsDialog banks={reports.banks} busy={reports.busy} onrun={() => void runForReports()} onleaveout={() => void printReports()} onclose={closeReports} />{/if}
 
@@ -1659,17 +1709,35 @@
       display: flex;
       flex-direction: column;
     }
-    .canvas { order: 1; }
+    /* Drawing with its warnings, step panel, tables, results. Styles only, so no focused box is rebuilt. */
+    .canvas { display: contents; }
+    .drawing { order: 1; }
     .banner { order: 2; }
     .side { order: 3; }
-    .results { order: 4; }
-    .canvas,
+    .tables { order: 4; }
+    .results { order: 5; }
+    .drawing,
+    .tables,
     .side,
     .results,
     .banner {
       width: 100%;
+      min-width: 0;
+    }
+    nav {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    /* A phone zooms the page when a box with smaller text is tapped. */
+    :global(.workspace input:not([type="checkbox"])),
+    :global(.workspace select),
+    :global(.workspace textarea) {
+      font-size: 16px;
     }
   }
+  .step:focus { outline: none; }
+  .skip { position: absolute; left: 1rem; top: 0.3rem; z-index: 6; }
+  .skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
   .run-warnings { margin: 0.35rem 0; padding: 0.5rem 0.75rem; background: #fff4d6; border-left: 4px solid #c99a1c; }
   .run-warnings ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
   .legend { margin: 0.4rem 0; }

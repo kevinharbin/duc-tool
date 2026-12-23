@@ -11,6 +11,7 @@
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import type { LayoutCable } from "../schema/layout.ts";
+  import { nextConduit } from "./page-commands.ts";
   import { defaultSnap, snapConduit } from "./snap.ts";
 
   interface Props {
@@ -150,7 +151,17 @@
     ghost = null;
   }
 
+  /** The one conduit that Tab reaches. The arrow keys go on from there. */
+  let reached = $state("");
+  let stop = $derived([reached, selected[0], layout.conduits[0]?.id].find((id) => layout.conduits.some((item) => item.id === id)));
+
   function key(event: KeyboardEvent, id: string) {
+    if (event.key.startsWith("Arrow")) {
+      event.preventDefault();
+      const next = nextConduit(layout.conduits, id, event.key);
+      if (next) svg?.querySelector<SVGGElement>(`[data-conduit="${CSS.escape(next)}"]`)?.focus();
+      return;
+    }
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     onselect(id);
@@ -180,7 +191,7 @@
   bind:this={svg}
   viewBox={`${-pad} ${viewTop} ${width + pad + viewRight} ${height + pad * 1.9 - viewTop}`}
   class:placing={placingM != null}
-  aria-label={`Cross-section of ${layout.name}`}
+  aria-label={`Cross-section of ${layout.name}. The arrow keys move between conduits.`}
   onpointermove={move}
   onpointerup={release}
   onpointercancel={() => (drag = carry = null)}
@@ -222,7 +233,8 @@
     {@const r = (conduit.outerDiameterM / 2) * IN_PER_M}
     <g
       role="button"
-      tabindex="0"
+      tabindex={conduit.id === stop ? 0 : -1}
+      onfocus={() => (reached = conduit.id)}
       data-conduit={conduit.id}
       aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}${overlay?.ducts[conduit.id] ? `. ${overlay.ducts[conduit.id]!.text}` : ""}`}
       aria-pressed={selected.includes(conduit.id)}

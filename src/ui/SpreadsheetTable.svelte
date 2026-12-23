@@ -217,6 +217,11 @@
       }
       return;
     }
+    if (event.key === "Escape" && event.target instanceof HTMLSelectElement) {
+      event.preventDefault();
+      sheet?.focus({ preventScroll: true });
+      return;
+    }
     // Dropdowns and buttons use these keys themselves.
     if (!selection.active || event.target instanceof HTMLSelectElement || event.target instanceof HTMLButtonElement) return;
     const rowIds = shown.map((row) => row.id);
@@ -230,7 +235,8 @@
     else if (event.key === "Enter" || event.key === "F2") {
       const row = shown.find((item) => item.id === selection.active!.rowId);
       const column = columns.find((item) => item.id === selection.active!.columnId);
-      if (row && column) startEdit(row, column);
+      if (column?.select) sheet?.querySelector<HTMLSelectElement>("td.active select")?.focus();
+      else if (row && column) startEdit(row, column);
       event.preventDefault();
       return;
     } else return;
@@ -343,6 +349,7 @@
               >
                 {#if column.select && column.editable && !locked}
                   <select
+                    tabindex="-1"
                     data-tip={TABLE_HELP[kind][column.id]}
                     aria-label={`${row.id} ${column.header}`}
                     value={selectValue(row, column)}
@@ -368,7 +375,7 @@
                   <span>{valueOf(row, column.id) || "—"}</span>{#if column === columns[0] && changed.includes(row.id)}<span class="ai">AI change</span>{/if}
                 {/if}
                 {#if active && !locked}
-                  <button type="button" class="fill" aria-label="Fill down" onpointerdown={(event) => beginFill(event, row.id)}></button>
+                  <button type="button" class="fill" tabindex="-1" aria-label="Fill down" onpointerdown={(event) => beginFill(event, row.id)}></button>
                 {/if}
               </td>
             {/each}
