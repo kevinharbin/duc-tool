@@ -54,10 +54,10 @@
       </p>
     {/if}
   {/if}
-  <label>Iteration cap
+  <label data-tip="iterationCap"><span class="tip">Iteration cap</span>
     <input type="number" min="1" step="1" value={maxIterations} disabled={running} onchange={(event) => oniterations(readPositive(event, DEFAULT_MAX_ITERATIONS))} />
   </label>
-  <label>Time cap (s)
+  <label data-tip="timeCap"><span class="tip">Time cap (s)</span>
     <input type="number" min="1" step="1" value={timeCapS} disabled={running} onchange={(event) => ontimecap(readPositive(event, DEFAULT_TIME_CAP_MS / 1000))} />
   </label>
   <p class="actions">

@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { HelpKey } from "../library/help.ts";
+
   interface Props {
     label: string;
+    tip: HelpKey;
     value: string;
     limit: number;
     disabled: boolean;
     oncommit: (text: string) => string | null;
   }
-  let { label, value, limit, disabled, oncommit }: Props = $props();
+  let { label, tip, value, limit, disabled, oncommit }: Props = $props();
 
   let text = $state("");
   let refused = $state("");
@@ -23,7 +26,7 @@
   }
 </script>
 
-<label>{label}
+<label data-tip={tip}><span class="tip">{label}</span>
   <textarea rows="2" bind:value={text} {disabled} aria-invalid={over} onchange={commit}></textarea>
   <span class:problem={over}>{text.trim().length}/{limit}{over ? ". Too long, so it is not saved." : ""}</span>
 </label>

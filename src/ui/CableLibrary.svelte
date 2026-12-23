@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** The project's own cable rows: CSV in and out, pasted rows, and one row at a time. */
+  import { COLUMN_HELP } from "../library/help.ts";
   import type { CommandRequest, CommandResponse } from "../commands/dispatch.ts";
   import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, type CellIssue } from "../library/vendor-csv.ts";
   import Field from "./Field.svelte";
@@ -57,14 +58,14 @@
     <input bind:this={input} type="file" accept=".csv,text/csv" hidden onchange={onFile} />
     <button type="button" disabled={rows.length === 0} onclick={() => give(false)}>Export CSV</button>
     <button type="button" onclick={() => give(true)}>Blank template</button>
-    <label><input type="checkbox" bind:checked={replace} /> Replace rows with the same type_id</label>
+    <label data-tip="replaceRows"><input type="checkbox" bind:checked={replace} /> <span class="tip">Replace rows with the same type_id</span></label>
   </div>
-  <label class="paste">Paste rows from a spreadsheet, with or without the header
+  <label class="paste" data-tip="pasteRows"><span class="tip">Paste rows from a spreadsheet, with or without the header</span>
     <textarea rows="3" bind:value={pasted} disabled={locked}></textarea>
   </label>
   <button type="button" disabled={locked || !pasted.trim()} onclick={() => { if (read(pasted)) pasted = ""; }}>Add pasted rows</button>
   <form onsubmit={(event) => { event.preventDefault(); problem = edit({ command: "cable.add", row: { type_id: newId } }) ?? ""; if (!problem) { openId = newId.trim(); newId = ""; } }}>
-    <label>New row <input bind:value={newId} placeholder="type_id" disabled={locked} /></label>
+    <label data-tip="newCableRow"><span class="tip">New row</span> <input bind:value={newId} placeholder="type_id" disabled={locked} /></label>
     <button type="submit" disabled={locked || !newId.trim()}>Add empty row</button>
   </form>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -102,14 +103,14 @@
         {@const kept = open.row[metricName(column)] !== undefined && open.row[column.name] === undefined ? metricName(column) : open.row[column.name] !== undefined ? column.name : nameHere(column)}
         {@const value = cellText(open.row, column)}
         {#if column.options}
-          <label>{column.name}
+          <label data-tip={COLUMN_HELP[column.name]}><span class="tip">{column.name}</span>
             <select {value} disabled={locked} onchange={(event) => { const box = event.currentTarget; problem = edit({ command: "cable.update", id: open!.id, row: { [column.name]: box.value } }) ?? ""; if (problem) box.value = value; }}>
               <option value=""></option>
               {#each column.options as option (option)}<option value={option}>{option}</option>{/each}
             </select>
           </label>
         {:else}
-          <Field label={kept} numeric={!["text", "date"].includes(column.kind)} {value} disabled={locked} oncommit={(text) => edit({ command: "cable.update", id: open!.id, row: { [kept]: text } })} />
+          <Field tip={COLUMN_HELP[column.name]!} label={kept} numeric={!["text", "date"].includes(column.kind)} {value} disabled={locked} oncommit={(text) => edit({ command: "cable.update", id: open!.id, row: { [kept]: text } })} />
         {/if}
       {/each}
     </div>

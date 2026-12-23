@@ -34,31 +34,31 @@
 </script>
 
 <h3>Reinforced (road crossing)</h3>
-<label class="check">
+<label class="check" data-tip="reinforced">
   <input type="checkbox" checked={enabled} disabled={locked} onchange={(event) => set({ enabled: (event.currentTarget as HTMLInputElement).checked })} />
-  Reinforced variant
+  <span class="tip">Reinforced variant</span>
 </label>
 <p class="note">Rebar is drawn only and never enters the calculation. The envelope is built from clear, bar diameter and cover. Both Basic and Reinforced are solved.</p>
 {#if enabled}
   <p class="note">Per-side edge distance is {units === "us" ? `${(edgeM * IN_PER_M).toFixed(3)} in` : `${(edgeM * 1000).toFixed(1)} mm`} (clear + bar diameter + cover). Default #5 with {specLength(1.5, units)} clear and {specLength(3, units)} cover is {specLength(5.125, units)}.</p>
   <div class="grid">
-    <label>Bar size
+    <label data-tip="barSize"><span class="tip">Bar size</span>
       <select value={shown(stored.barSize) || REINFORCED_DEFAULTS.barSize} disabled={locked} onchange={(event) => set({ barSize: (event.currentTarget as HTMLSelectElement).value, enabled: true })}>
         {#each BAR_SIZES as size (size)}<option value={size}>{size}</option>{/each}
       </select>
     </label>
-    <Field label={`Clear (${unit})`} value={shownIn(stored.clear, units, "section") || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
-    <Field label={`Cover (${unit})`} value={shownIn(stored.cover, units, "section") || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
-    <Field label={`Spacing (${unit})`} value={shownIn(stored.spacing, units, "section") || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
-    <Field label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
-    <Field label={`Minimum clear (${unit})`} value={shownIn(stored.minClear, units, "section") || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
-    <Field label={`Minimum cover (${unit})`} value={shownIn(stored.minCover, units, "section") || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
-    <Field label={`Minimum top depth (${unit})`} value={shownIn(stored.minTopDepth, units, "section") || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
+    <Field tip="barClear" label={`Clear (${unit})`} value={shownIn(stored.clear, units, "section") || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
+    <Field tip="barCover" label={`Cover (${unit})`} value={shownIn(stored.cover, units, "section") || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
+    <Field tip="barSpacing" label={`Spacing (${unit})`} value={shownIn(stored.spacing, units, "section") || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
+    <Field tip="reinforcedTopDepth" label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
+    <Field tip="minClear" label={`Minimum clear (${unit})`} value={shownIn(stored.minClear, units, "section") || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
+    <Field tip="minCover" label={`Minimum cover (${unit})`} value={shownIn(stored.minCover, units, "section") || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
+    <Field tip="minTopDepth" label={`Minimum top depth (${unit})`} value={shownIn(stored.minTopDepth, units, "section") || specLength(REINFORCED_DEFAULTS.minTopDepthIn, units)} disabled={locked} oncommit={lengthField("minTopDepth")} />
   </div>
   {#if !followsBank}
     <button type="button" disabled={locked} onclick={() => set({ topDepth: "", enabled: true })}>Follow bank top depth</button>
   {/if}
-  <Field label="Extent note" value={shown(stored.extent) || REINFORCED_DEFAULTS.extent} disabled={locked} numeric={false} oncommit={(text) => set({ extent: text, enabled: true })} />
+  <Field tip="extent" label="Extent note" value={shown(stored.extent) || REINFORCED_DEFAULTS.extent} disabled={locked} numeric={false} oncommit={(text) => set({ extent: text, enabled: true })} />
   {#if settings}
     <p class="note">Cage on all four sides, {settings.barSize} at {formatLength(settings.spacingM, units)} on centre. {settings.extent}.</p>
   {/if}

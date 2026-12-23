@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { HelpKey } from "../library/help.ts";
+  import type { PickerLevel } from "../library/picker.ts";
   import "../commands/register-cables.ts";
   import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
 
@@ -23,6 +25,12 @@
   let selection = $state<Record<string, string>>({});
   let overrideText = $state("");
   let spacingText = $state("");
+
+  const LEVEL_HELP: Record<PickerLevel, HelpKey> = {
+    family: "family", voltageLevel: "voltageLevel", material: "material", configuration: "configuration", size: "size",
+    vendor: "vendor", productLine: "productLine", stranding: "stranding", groundSize: "groundWireSize", jacket: "jacket",
+    overallOd: "overallOd", catalogNumber: "catalogNumber", id: "libraryId",
+  };
 
   let spacingM = $derived(spacingText.trim() ? readLength(spacingText, units) ?? undefined : undefined);
   let override = $derived(overrideText.trim() ? readResistance(overrideText, units) ?? undefined : undefined);
@@ -99,13 +107,13 @@
     number of matching rows. A row that has not been checked against its cited
     sheet is marked EXAMPLE DATA. {onresolve ? "Nothing changes in the bank until the cable is added." : "This picker is read-only and does not change the open bank."}
   </p>
-  {#if project}<label class="drafts"><span><input type="checkbox" bind:checked={drafts} /> Show draft project cables</span></label>{/if}
+  {#if project}<label class="drafts" data-tip="draftCables"><span><input type="checkbox" bind:checked={drafts} /> <span class="tip">Show draft project cables</span></span></label>{/if}
   <p class="library">{view.libraryVersion} · {view.libraryRowCount} rows</p>
   {#if view.picker}
     <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>
     {#each view.picker.levels as level (level.level)}
       <fieldset>
-        <legend>
+        <legend data-tip={LEVEL_HELP[level.level]}>
           {level.label}{level.extra ? " — needed to reach one row" : ""}
         </legend>
         <div class="choices">
@@ -162,12 +170,12 @@
     {/if}
   {/if}
   <div class="overrides">
-    <label>
-      Phase spacing ({units === "us" ? "in" : "mm"})
+    <label data-tip="phaseSpacing">
+      <span class="tip">Phase spacing ({units === "us" ? "in" : "mm"})</span>
       <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
     </label>
-    <label>
-      Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})
+    <label data-tip="racOverride">
+      <span class="tip">Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})</span>
       <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
     </label>
     <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>

@@ -22,14 +22,14 @@
   }
 </script>
 
-<label>Method
+<label data-tip="method"><span class="tip">Method</span>
   <select value={method} disabled={locked} onchange={(event) => choose(event, "method")}>
     <option value="neher-mcgrath">Neher-McGrath</option>
     <option value="iec-style">IEC-style, unverified (no calculation)</option>
   </select>
 </label>
 {#if method === "iec-style"}<p class="notice" role="status">{IEC_NOTICE} Neher-McGrath is the validated reference.</p>{/if}
-<label>Solve mode
+<label data-tip="solveMode"><span class="tip">Solve mode</span>
   <select value={mode} disabled={locked} onchange={(event) => choose(event, "solveMode")}>
     {#each SOLVE_MODES as item (item.id)}<option value={item.id}>{item.id}. {item.label}</option>{/each}
   </select>

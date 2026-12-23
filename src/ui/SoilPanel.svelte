@@ -30,11 +30,11 @@
   let entering = $state(false);
 
   let earthDefault = $derived(units === "us" ? `${defaults.earthRhoCcmPerW} Ccm/W` : `${defaults.earthRhoCcmPerW / 100} K·m/W`);
-  let values = $derived([
-    { key: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: earthDefault },
-    { key: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: "" },
-    { key: "ambientEarthC", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
-  ].map((item) => {
+  let values = $derived(([
+    { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: earthDefault },
+    { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: "" },
+    { key: "ambientEarthC", tip: "ambientEarth", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
+  ] as const).map((item) => {
     const key = bank[item.key] == null && bank[item.alias] != null ? item.alias : item.key;
     const value = bank[key];
     return {
@@ -84,9 +84,9 @@
 <p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
 {#each values as item (item.key)}
   <div class="value">
-    <Field label={item.label} value={item.value} placeholder={item.offered} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
+    <Field label={item.label} tip={item.tip} value={item.value} placeholder={item.offered} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
     {#if item.short}
-      <label class="source">Source
+      <label class="source" data-tip="rhoSource"><span class="tip">Source</span>
         <select value={item.note} disabled={locked} onchange={(event) => chooseSource(event, item.source)}>
           <option value="">Not recorded</option>
           {#each [...new Set([...RHO_SOURCES, item.note])].filter(Boolean) as name (name)}<option value={name}>{name}</option>{/each}
@@ -105,7 +105,7 @@
 <p class="note">Usual values: moist soil 60 to 90, dry or sandy soil 120 and up, concrete 55 to 85 °C·cm/W.</p>
 
 <h3>Soil diffusivity</h3>
-<label class="source">Basis
+<label class="source" data-tip="diffusivityBasis"><span class="tip">Basis</span>
   <select value={mode} disabled={locked} onchange={chooseDiffusivity}>
     <option value="constant">Standard value</option>
     <option value="entered">Entered value</option>
@@ -115,7 +115,7 @@
 {#if mode === "constant"}
   <p class="note">{diffusivityText(DIFFUSIVITY_CONSTANT_IN2_PER_H)}, the standard value used when site data is unavailable.</p>
 {:else if mode === "entered"}
-  <Field label={`Diffusivity (${units === "us" ? "in²/h" : "mm²/s"})`} value={alpha == null ? "" : String(Number((units === "us" ? alpha : diffusivityMm2PerS(alpha)).toPrecision(6)))} disabled={locked} oncommit={setAlpha}
+  <Field tip="diffusivity" label={`Diffusivity (${units === "us" ? "in²/h" : "mm²/s"})`} value={alpha == null ? "" : String(Number((units === "us" ? alpha : diffusivityMm2PerS(alpha)).toPrecision(6)))} disabled={locked} oncommit={setAlpha}
     hint={alpha == null ? "The standard value is used until one is entered." : "EXAMPLE DATA"} />
 {/if}
 <p class="note">Diffusivity only matters when a load factor is below 100%.</p>

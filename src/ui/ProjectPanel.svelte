@@ -20,15 +20,15 @@
 
 <h2>Project</h2>
 <div class="fields">
-  <Field label="Name" numeric={false} value={project.name} disabled={locked} oncommit={set("name")} />
-  <Field label="Number" numeric={false} value={project.number} disabled={locked} oncommit={set("number")} />
-  <Field label="Engineer" numeric={false} value={project.engineer} disabled={locked} oncommit={set("engineer")} />
-  <label>Code edition
+  <Field tip="projectName" label="Name" numeric={false} value={project.name} disabled={locked} oncommit={set("name")} />
+  <Field tip="projectNumber" label="Number" numeric={false} value={project.number} disabled={locked} oncommit={set("number")} />
+  <Field tip="engineer" label="Engineer" numeric={false} value={project.engineer} disabled={locked} oncommit={set("engineer")} />
+  <label data-tip="codeEdition"><span class="tip">Code edition</span>
     <select value={project.codeEdition} disabled={locked} onchange={(event) => choose(event, "codeEdition")}>
       {#each [...new Set([...EDITIONS, project.codeEdition])] as edition (edition)}<option value={edition}>{edition}</option>{/each}
     </select>
   </label>
-  <label>Units
+  <label data-tip="units"><span class="tip">Units</span>
     <select value={project.units} disabled={locked} onchange={(event) => choose(event, "units")}>
       <option value="us">US (in, ft, °C·cm/W)</option>
       <option value="si">SI (mm, m, K·m/W)</option>

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** Rows, columns and spacing. Each Apply is one command. */
+  import Term from "./Term.svelte";
   import { spacerPlacements, spacerSetup } from "../library/array-layout.ts";
   import type { ConduitType } from "../library/conduits.ts";
   import { allSpacers } from "../library/project-library.ts";
@@ -110,38 +111,38 @@
     <fieldset disabled={locked}>
       <div class="grid">
         {#if !custom || !form.rowCounts.trim()}
-          <label>Rows <input bind:value={form.rows} inputmode="decimal" /></label>
-          <label>Columns <input bind:value={form.columns} inputmode="decimal" /></label>
+          <label data-tip="arrayRows"><span class="tip">Rows</span> <input bind:value={form.rows} inputmode="decimal" /></label>
+          <label data-tip="arrayColumns"><span class="tip">Columns</span> <input bind:value={form.columns} inputmode="decimal" /></label>
         {/if}
-        <label>Conduit for new positions
+        <label data-tip="arrayConduit"><span class="tip">Conduit for new positions</span>
           <select bind:value={form.typeId}>
             <option value="">Choose</option>
             {#each types as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.materialLabel}</option>{/each}
           </select>
         </label>
-        <label>Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"}) <input bind:value={form.wallRho} inputmode="decimal" /></label>
-        <label>Spacer
+        <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={form.wallRho} inputmode="decimal" /></label>
+        <label data-tip="arraySpacer"><span class="tip">Spacer</span>
           <select bind:value={form.vendor}>
             {#each vendors as name (name)}<option value={name}>{name}</option>{/each}
             <option value={CUSTOM_SPACER}>Custom (engineer-designed)</option>
           </select>
         </label>
         {#if custom}
-          <label>Horizontal, centre to centre ({unit}) <input bind:value={form.pitchH} inputmode="decimal" /></label>
-          <label>Vertical ({unit}) <input bind:value={form.pitchV} inputmode="decimal" placeholder="same as horizontal" /></label>
-          <label>Conduits per row <input bind:value={form.rowCounts} inputmode="decimal" placeholder="such as 1, 2" /></label>
-          <label class="check"><input type="checkbox" bind:checked={form.stagger} /> Move every second row half a space</label>
+          <label data-tip="pitchH"><span class="tip">Horizontal, centre to centre ({unit})</span> <input bind:value={form.pitchH} inputmode="decimal" /></label>
+          <label data-tip="pitchV"><span class="tip">Vertical ({unit})</span> <input bind:value={form.pitchV} inputmode="decimal" placeholder="same as horizontal" /></label>
+          <label data-tip="rowCounts"><span class="tip">Conduits per row</span> <input bind:value={form.rowCounts} inputmode="decimal" placeholder="such as 1, 2" /></label>
+          <label class="check" data-tip="stagger"><input type="checkbox" bind:checked={form.stagger} /> <span class="tip">Move every second row half a space</span></label>
         {:else}
-          <label>Separation (in)
+          <label data-tip="separation"><span class="tip">Separation (in)</span>
             <select bind:value={form.separation}>
               <option value="">Choose</option>
               {#each separations as value (value)}<option value={String(value)}>{value}</option>{/each}
             </select>
           </label>
         {/if}
-        <label>Blank positions <input bind:value={form.blank} placeholder="row,column such as 1,2; 2,1" /></label>
-        {#if !isRaw(bank.envelope)}<label>Top depth ({unit}) <input bind:value={form.topDepth} inputmode="decimal" /></label>{/if}
-        <label class="check"><input type="checkbox" bind:checked={form.fit} /> Size the concrete to fit</label>
+        <label data-tip="blankPositions"><span class="tip">Blank positions</span> <input bind:value={form.blank} placeholder="row,column such as 1,2; 2,1" /></label>
+        {#if !isRaw(bank.envelope)}<label data-tip="topDepth"><span class="tip">Top depth ({unit})</span> <input bind:value={form.topDepth} inputmode="decimal" /></label>{/if}
+        <label class="check" data-tip="fitConcrete"><input type="checkbox" bind:checked={form.fit} /> <span class="tip">Size the concrete to fit</span></label>
       </div>
       <button type="submit">{isArray ? "Update array" : "Make array"}</button>
     </fieldset>
@@ -154,7 +155,7 @@
   <h3>Spacer size per column</h3>
   <div class="grid">
     {#each setup.columnSizes as size, column (column)}
-      <label>Column {column + 1}
+      <label data-tip="spacerColumn"><span class="tip">Column {column + 1}</span>
         <select value={size} disabled={locked} onchange={(event) => columnSize(column, event.currentTarget.value)}>
           {#each spacers.filter((row) => row.vendor === setup.vendor && row.separationIn === setup.separationIn) as row (row.id)}<option value={row.tradeSize}>{row.tradeSize} in</option>{/each}
         </select>
@@ -163,14 +164,14 @@
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Conduit</th><th>Size</th><th>Holder</th></tr></thead>
+      <thead><tr><th>Conduit</th><th>Size</th><th>Holder: <Term tip="saddleDrop">saddle</Term> or <Term tip="reducerSeat">reducer</Term></th></tr></thead>
       <tbody>
         {#each placed as item (item.id)}
           {@const typeId = shown(rawList(bank.conduits)[item.index]?.typeId)}
           <tr>
             <td>{item.id}</td>
             <td>
-              <select aria-label={`Size of ${item.id}`} value={typeId} disabled={locked} onchange={(event) => retype(item.id, event.currentTarget.value)}>
+              <select data-tip="tradeSize" aria-label={`Size of ${item.id}`} value={typeId} disabled={locked} onchange={(event) => retype(item.id, event.currentTarget.value)}>
                 {#if !typeId}<option value="">Entered size</option>{/if}
                 {#each types as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.materialLabel}</option>{/each}
               </select>

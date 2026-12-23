@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** The conduit and spacer rows with their citations. A copy becomes a project row that can be edited. */
+  import { LIBRARY_HELP } from "../library/help.ts";
   import { allConduitTypes, allSpacers, projectConduitTypes, projectRows, projectSpacers } from "../library/project-library.ts";
   import { listSpacers } from "../library/spacers.ts";
   import Field from "./Field.svelte";
@@ -55,18 +56,18 @@
       <legend>Project type {shown(row.id)}</legend>
       <div class="grid">
         {#each CONDUIT_FIELDS as [key, label, numeric] (key)}
-          <Field {label} {numeric} value={shown(row[key])} disabled={locked} oncommit={(text) => edit({ command: "conduitType.update", id: shown(row.id), row: { [key]: text } })} />
+          <Field tip={LIBRARY_HELP[key]} {label} {numeric} value={shown(row[key])} disabled={locked} oncommit={(text) => edit({ command: "conduitType.update", id: shown(row.id), row: { [key]: text } })} />
         {/each}
       </div>
-      <label class="check"><input type="checkbox" checked={row.metallic !== false} onchange={(event) => send({ command: "conduitType.update", id: shown(row.id), row: { metallic: event.currentTarget.checked } })} /> Metallic</label>
+      <label class="check" data-tip="metallicType"><input type="checkbox" checked={row.metallic !== false} onchange={(event) => send({ command: "conduitType.update", id: shown(row.id), row: { metallic: event.currentTarget.checked } })} /> <span class="tip">Metallic</span></label>
       <p class="note">Conduits already placed keep the size they were placed with.</p>
     </fieldset>
   {/each}
 
   <h3>Duct spacers</h3>
   <p class="filters">
-    <label>Vendor <select bind:value={vendor}><option value="">All</option>{#each [...new Set(all.map((row) => row.vendor))] as name (name)}<option value={name}>{name}</option>{/each}</select></label>
-    <label>Trade size <select bind:value={tradeSize}><option value="">All</option>{#each [...new Set(all.map((row) => row.tradeSize))] as size (size)}<option value={size}>{size} in</option>{/each}</select></label>
+    <label data-tip="spacerVendor"><span class="tip">Vendor</span> <select bind:value={vendor}><option value="">All</option>{#each [...new Set(all.map((row) => row.vendor))] as name (name)}<option value={name}>{name}</option>{/each}</select></label>
+    <label data-tip="tradeSize"><span class="tip">Trade size</span> <select bind:value={tradeSize}><option value="">All</option>{#each [...new Set(all.map((row) => row.tradeSize))] as size (size)}<option value={size}>{size} in</option>{/each}</select></label>
   </p>
   <div class="table-wrap scroll">
     <table>
@@ -90,7 +91,7 @@
       <legend>Project spacer {shown(row.id)}</legend>
       <div class="grid">
         {#each SPACER_FIELDS as [key, label, numeric] (key)}
-          <Field {label} {numeric} value={shown(row[key])} disabled={locked} oncommit={(text) => edit({ command: "spacer.update", id: shown(row.id), row: { [key]: text } })} />
+          <Field tip={LIBRARY_HELP[key]} {label} {numeric} value={shown(row[key])} disabled={locked} oncommit={(text) => edit({ command: "spacer.update", id: shown(row.id), row: { [key]: text } })} />
         {/each}
       </div>
     </fieldset>

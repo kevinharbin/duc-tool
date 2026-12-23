@@ -27,9 +27,9 @@
 <h4>Bare ground in concrete</h4>
 {#each grounds as ground (shown(ground.id))}
   <div class="grid">
-    <Field label="{shown(ground.id)} x" value={shownIn(ground.x, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { x: text } })} />
-    <Field label="y" value={shownIn(ground.y, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { y: text } })} />
-    <Field label="Size" value={shown(ground.size) || BARE_GROUND_DEFAULT.size} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { size: text } })} />
+    <Field tip="bareGroundX" label="{shown(ground.id)} x" value={shownIn(ground.x, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { x: text } })} />
+    <Field tip="bareGroundY" label="y" value={shownIn(ground.y, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { y: text } })} />
+    <Field tip="bareGroundSize" label="Size" value={shown(ground.size) || BARE_GROUND_DEFAULT.size} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { size: text } })} />
   </div>
   <button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.delete", bankId, id: shown(ground.id) })}>Remove {shown(ground.id)}</button>
 {/each}
@@ -38,14 +38,14 @@
 </button>
 
 <h4>Warning tape</h4>
-<label class="check">
+<label class="check" data-tip="warningTape">
   <input type="checkbox" checked={tape?.shown === true} disabled={locked} onchange={(event) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: (event.currentTarget as HTMLInputElement).checked, depth: shown(tape?.depth) || specLength(WARNING_TAPE_DEFAULT_IN, units) } } })} />
-  Show warning tape
+  <span class="tip">Show warning tape</span>
 </label>
-<Field label={`Depth below grade (${unit})`} value={shownIn(tape?.depth, units, "section") || specLength(WARNING_TAPE_DEFAULT_IN, units)} disabled={locked} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: true, depth: text } } })} />
+<Field tip="tapeDepth" label={`Depth below grade (${unit})`} value={shownIn(tape?.depth, units, "section") || specLength(WARNING_TAPE_DEFAULT_IN, units)} disabled={locked} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { warningTape: { shown: true, depth: text } } })} />
 
 <h4>Drawing notes</h4>
-<Field label="Notes" value={notes} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { drawingNotes: text } })} hint="Concrete strength, backfill type, and similar notes" />
+<Field tip="drawingNotes" label="Notes" value={notes} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bank.update", bankId, bank: { drawingNotes: text } })} hint="Concrete strength, backfill type, and similar notes" />
 
 <style>
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }

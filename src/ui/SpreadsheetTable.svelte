@@ -4,6 +4,7 @@
    * Spreadsheet grid. TanStack Table owns sort and filter view state.
    * Cell edits, paste and fill-down go through the command core.
    */
+  import { TABLE_HELP } from "../library/help.ts";
   import type { CommandRequest } from "../commands/dispatch.ts";
   import { tick } from "svelte";
   import {
@@ -303,9 +304,9 @@
       <thead>
         <tr>
           {#each columns as column (column.id)}
-            <th>
+            <th data-tip={TABLE_HELP[kind][column.id]}>
               <button type="button" class="sort" onclick={() => setView({ ...view, sorting: cycleSort(view.sorting, column.id) })}>
-                {column.header}{sortMark(column.id)}
+                <span class="tip">{column.header}</span>{sortMark(column.id)}
               </button>
               <input
                 aria-label={`Filter ${column.header}`}
@@ -342,6 +343,7 @@
               >
                 {#if column.select && column.editable && !locked}
                   <select
+                    data-tip={TABLE_HELP[kind][column.id]}
                     aria-label={`${row.id} ${column.header}`}
                     value={selectValue(row, column)}
                     onchange={(event) => void choose(row, column, event.currentTarget)}
@@ -354,6 +356,7 @@
                   </select>
                 {:else if editing && editing.rowId === row.id && editing.columnId === column.id}
                   <input
+                    data-tip={TABLE_HELP[kind][column.id]}
                     use:focusEdit
                     value={editing.text}
                     disabled={locked}

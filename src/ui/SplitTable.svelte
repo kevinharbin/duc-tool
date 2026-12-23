@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** "Split phases…": a conduit for each cable of one circuit. Core spec section 9. Applied as one change. */
+  import Term from "./Term.svelte";
   import { isRaw, type Raw } from "../schema/layout.ts";
   import { circuitPlaces, isSplit, placesToFields, setCountOf, type Place } from "../schema/split.ts";
   import { shown, type Edit } from "./edit-types.ts";
@@ -44,9 +45,10 @@
 
 <details>
   <summary>Split phases…</summary>
+  <p class="note"><Term tip="splitCircuit">What is a split circuit?</Term></p>
   <p class="note">Give each cable a conduit. A circuit can only be split across nonmetallic conduit [N29], and each conduit it uses needs at least one phase. A cable can also be dragged on the drawing.</p>
   {#each places as place, i (`${place.phase}${place.set ?? ""}${place.ground ?? ""}`)}
-    <label class="row">{name(place)}
+    <label class="row" data-tip="splitPlace"><span class="tip">{name(place)}</span>
       <select aria-label={`${id} ${name(place)} conduit`} value={chosen[i] ?? place.conduitId} disabled={locked} onchange={(event) => (chosen[i] = event.currentTarget.value)}>
         {#each conduits as conduit (conduit.id)}<option value={conduit.id}>{conduit.id}{conduit.metallic ? " (metallic)" : ""}</option>{/each}
       </select>
