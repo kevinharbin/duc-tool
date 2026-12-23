@@ -198,12 +198,20 @@ function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: nu
   return { xIn: conduit.xIn + radius * Math.cos(angle), yIn: conduit.depthIn + radius * Math.sin(angle) };
 }
 
+/** The phase conductors one cable is spaced from: its own parallel set when a split circuit gives one. */
+function setMates(prep: Prepared, work: WorkConductor, circuit: WorkCircuit): WorkConductor[] {
+  const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!).filter(Boolean);
+  const mates = work.src.set == null ? phases : phases.filter((other) => other.src.set === work.src.set);
+  // A neutral is not in the list, and takes the whole circuit as before.
+  return mates.length > 0 ? mates : phases;
+}
+
 function proximitySpacing(
   prep: Prepared,
   work: WorkConductor,
   circuit: WorkCircuit,
 ): { spacingIn: number; approximate: boolean; note: string | null } {
-  const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!).filter(Boolean);
+  const phases = setMates(prep, work, circuit);
   if (phases.length < 2) return { spacingIn: 0, approximate: false, note: null };
   const conduits = new Set(phases.map((p) => p.src.conduitId));
   if (conduits.size === 1 && circuit.src.arrangement !== "flat") {
@@ -222,9 +230,8 @@ function proximitySpacing(
     };
   }
   const distances: number[] = [];
-  for (const otherId of circuit.phaseIds) {
-    if (otherId === work.src.id) continue;
-    const other = prep.conductors.get(otherId)!;
+  for (const other of phases) {
+    if (other.src.id === work.src.id) continue;
     if (other.src.conduitId === work.src.conduitId) {
       distances.push(circuit.spacingIn);
     } else {
@@ -242,9 +249,10 @@ function proximitySpacing(
 
 function xmGeometry(
   prep: Prepared,
+  work: WorkConductor,
   circuit: WorkCircuit,
 ): { geometry: ShieldGeometry; spacingIn: number; approximate: boolean; note: string | null } {
-  const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!);
+  const phases = setMates(prep, work, circuit);
   const conduitIds = [...new Set(phases.map((p) => p.src.conduitId))];
   if (conduitIds.length === 1) {
     const geometry: ShieldGeometry = circuit.src.arrangement === "flat"
@@ -407,7 +415,7 @@ function shieldLoss(
     const shield = work.src.shield;
     const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
     shieldResistanceOhmPerFt = rs;
-    const xmGeom = xmGeometry(prep, circuit);
+    const xmGeom = xmGeometry(prep, work, circuit);
     xm = shieldMutualReactance({
       geometry: xmGeom.geometry,
       spacingIn: xmGeom.spacingIn,

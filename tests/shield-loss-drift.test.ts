@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Synthetic shielded banks, solve mode B, compared bit for bit with the
- * solver frozen from main 7961d14. Numbers here are generated, not catalogue data.
+ * Synthetic shielded banks at an entered load, compared bit for bit with the
+ * solver frozen from main 7961d14. Mode B is not compared: the frozen solver
+ * gave each phase of one circuit its own current. Numbers here are generated, not catalogue data.
  */
 import { describe, expect, it } from "vitest";
 import { solveBank } from "../src/engine/solve.ts";
@@ -76,7 +77,7 @@ function bankFor(input: {
     : phases.map((phase, index) => ({ phase, conduitId: `D${index + 1}` }));
   return {
     method: "neher-mcgrath",
-    solveMode: "B",
+    solveMode: "C",
     // The frozen solver predates the concrete term in mutual heating (2026-12-22).
     // Equal resistivities make that term zero, so split layouts still compare shield loss bit for bit.
     concreteRho: input.layout === "trefoil" ? "80 Ccm/W" : `${input.earthRho} Ccm/W`,
@@ -92,6 +93,7 @@ function bankFor(input: {
       id: "C1",
       conduitId: "D1",
       role: "solve-for",
+      currentA: 150,
       loadFactor: input.loadFactor,
       phases: phases.length,
       arrangement: input.layout === "trefoil" ? "equilateral" : "flat",
@@ -172,7 +174,7 @@ function differ(path: string, left: unknown, right: unknown): string | null {
   for (const key of keys) {
     // The frozen snapshot predates the interstitial filler report fields.
     // A 1/C result carries G2 = 0 and a null assembly; the shield numbers are unchanged.
-    if ((key === "fillerGeometricFactorG2" || key === "coreAssembly" || key === "wallTempC") && b[key] === undefined) continue;
+    if ((key === "fillerGeometricFactorG2" || key === "coreAssembly" || key === "wallTempC" || key === "overLimit") && b[key] === undefined) continue;
     const hit = differ(`${path}.${key}`, a[key], b[key]);
     if (hit) return hit;
   }
@@ -180,7 +182,7 @@ function differ(path: string, left: unknown, right: unknown): string | null {
 }
 
 describe("shield-loss bit compatibility with main", () => {
-  it("matches the frozen solver on a mode B shield grid", () => {
+  it("matches the frozen solver on a shield grid at an entered load", () => {
     const grid = cases();
     expect(grid.length).toBeGreaterThan(200);
     const misses: string[] = [];

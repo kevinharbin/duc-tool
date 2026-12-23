@@ -10,17 +10,21 @@ import { defaultAlpha } from "../engine/electrical.ts";
 import { findConduitType } from "../library/conduits.ts";
 import { isRaw, rawBanks, rawList, type Raw } from "../schema/layout.ts";
 import { standardsRecord } from "../standards/values.ts";
+import { spacerSetup } from "../library/array-layout.ts";
+import { SPACER_VALUES } from "../library/project-library.ts";
+import { SPACERS } from "../library/spacers.ts";
 import type { CableEntry, CableForCircuit } from "../library/to-cable.ts";
+import type { CableRow } from "../library/types.ts";
 
 /** What the snapshot needs from the cable library. The headless runner has none. */
 export interface RowSource {
-  row(id: string): Raw | null;
-  cable(id: string, entry: CableEntry): { ok: true; value: CableForCircuit } | { ok: false; message: string };
+  row(id: string): CableRow | undefined;
+  build(row: CableRow, entry: CableEntry): { ok: true; value: CableForCircuit } | { ok: false; message: string };
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
 }
 
 export interface LibraryChange {
-  kind: "cable" | "conduit";
+  kind: "cable" | "conduit" | "spacer";
   id: string;
   /** False when the row is no longer built in. Then there is nothing to update to. */
   available: boolean;
@@ -52,8 +56,8 @@ function eachRaw(list: unknown): { item: Raw; index: number }[] {
   return Array.isArray(list) ? list.flatMap((item, index) => (isRaw(item) ? [{ item, index }] : [])) : [];
 }
 
-/** The fields one use would hold if it were taken from the present row. Null when the row cannot give them. */
-function present(use: Use, source: RowSource | null): Raw | null {
+/** The fields one use would hold if it were taken from the present row. Null when the row cannot give them. A value typed over the kept row stays. */
+function present(use: Use, before: Raw, source: RowSource | null): Raw | null {
   if (use.kind === "conduit") {
     const type = findConduitType(use.id);
     return type ? {
@@ -66,10 +70,16 @@ function present(use: Use, source: RowSource | null): Raw | null {
   }
   const cable = use.item.cable as Raw;
   const shield = isRaw(cable.shield) ? cable.shield : {};
-  const built = source?.cable(use.id, { insulationRho: cable.insulationRho, jacketRho: cable.jacketRho, shieldRdc20: shield.rdc20 });
+  const entry = { insulationRho: cable.insulationRho, jacketRho: cable.jacketRho, shieldRdc20: shield.rdc20 };
+  const row = source?.row(use.id);
+  const built = row ? source!.build(row, entry) : null;
   if (!built?.ok) return null;
-  const kept = Object.fromEntries(Object.entries(cable).filter(([key]) => !FROM_ROW.includes(key)));
-  return { cable: { ...kept, ...built.value.cable }, construction: built.value.construction, overallDiameter: built.value.overallDiameter ?? undefined };
+  const was = source!.build(before as unknown as CableRow, entry);
+  const old: Raw = was.ok ? was.value.cable : {};
+  const typed = (key: string) => was.ok && !same(cable[key], old[key]);
+  const kept = Object.fromEntries(Object.entries(cable).filter(([key]) => !FROM_ROW.includes(key) || typed(key)));
+  const taken = Object.fromEntries(Object.entries(built.value.cable).filter(([key]) => !FROM_ROW.includes(key) || !typed(key)));
+  return { cable: { ...taken, ...kept }, construction: built.value.construction, overallDiameter: built.value.overallDiameter ?? undefined };
 }
 
 function differs(use: Use, now: Raw): boolean {
@@ -77,7 +87,31 @@ function differs(use: Use, now: Raw): boolean {
 }
 
 function builtinRow(kind: Use["kind"], id: string, source: RowSource | null): Raw | null {
-  return kind === "conduit" ? (findConduitType(id) as unknown as Raw | undefined) ?? null : source?.row(id) ?? null;
+  const row = (kind === "conduit" ? findConduitType(id) : source?.row(id)) as unknown as Raw | undefined;
+  // The single-file build leaves the sheet links out, so they are not part of a snapshot.
+  return row ? Object.fromEntries(Object.entries(row).filter(([key]) => !/url/i.test(key))) : null;
+}
+
+/** Built-in spacers in use, with the banks that use them. */
+function spacerUses(root: unknown): Map<string, { row: Raw; uses: LibraryChange["uses"] }> {
+  const out = new Map<string, { row: Raw; uses: LibraryChange["uses"] }>();
+  for (const { bank, path, name } of rawBanks(root)) {
+    for (const row of spacerSetup(root, bank)?.columns ?? []) {
+      if (!row.builtIn) continue;
+      const item = out.get(row.id) ?? { row: row as unknown as Raw, uses: [] };
+      if (!item.uses.some((use) => use.path === path)) item.uses.push({ path, bank: name, item: "spacer" });
+      out.set(row.id, item);
+    }
+  }
+  return out;
+}
+
+function spacerChanges(root: unknown): LibraryChange[] {
+  return [...spacerUses(root)].flatMap(([id, { row, uses }]) => {
+    const after = SPACERS.find((item) => item.id === id)!;
+    const fields = SPACER_VALUES.filter((key) => row[key] !== after[key]).map((field) => ({ field, before: row[field] ?? null, after: after[field] ?? null }));
+    return fields.length > 0 ? [{ kind: "spacer" as const, id, available: true, fields, uses }] : [];
+  });
 }
 
 function rowsOf(root: unknown, kind: Use["kind"]): Map<string, Raw> {
@@ -94,7 +128,7 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
     const before = kept[use.kind].get(use.id);
     if (!before) continue;
     const after = builtinRow(use.kind, use.id, source);
-    const now = after ? present(use, source) : null;
+    const now = after ? present(use, before, source) : null;
     if (after && (same(before, after) || (now && !differs(use, now)))) continue;
     const key = `${use.kind}|${use.id}`;
     const change = out.get(key) ?? {
@@ -107,16 +141,24 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
     change.uses.push({ path: use.path, bank: use.bank, item: String(use.item.id ?? "") });
     out.set(key, change);
   }
-  return [...out.values()];
+  return [...out.values(), ...spacerChanges(root)];
 }
 
 /** Writes that take the present rows over. `ids` limits it to some rows. */
 export function libraryUpdateWrites(root: unknown, source: RowSource | null, ids?: string[]): { path: string; value: unknown }[] {
-  const wanted = new Map(libraryChanges(root, source).filter((change) => change.available && (!ids || ids.includes(change.id))).flatMap((change) => change.uses.map((use) => [use.path, change.kind])));
-  return usesOf(root).flatMap((use) => {
-    const now = wanted.get(use.path) === use.kind ? present(use, source) : null;
+  const changes = libraryChanges(root, source).filter((change) => change.available && (!ids || ids.includes(change.id)));
+  const wanted = new Map(changes.filter((change) => change.kind !== "spacer").flatMap((change) => change.uses.map((use) => [use.path, change.kind])));
+  const writes = usesOf(root).flatMap((use) => {
+    const before = rowsOf(root, use.kind).get(use.id);
+    const now = before && wanted.get(use.path) === use.kind ? present(use, before, source) : null;
     return now ? Object.entries(now).filter(([key, value]) => !same(use.item[key], value)).map(([key, value]) => ({ path: `${use.path}.${key}`, value })) : [];
   });
+  // Without the kept row the present one is used, and the conduits follow their spacer.
+  const spacers = changes.filter((change) => change.kind === "spacer").map((change) => change.id);
+  if (spacers.length > 0 && isRaw(root) && isRaw(root.dataSnapshot)) {
+    writes.push({ path: "dataSnapshot.spacers", value: rawList(root.dataSnapshot.spacers).filter((row) => !spacers.includes(String(row.id))) });
+  }
+  return writes;
 }
 
 /** The snapshot to save. A row the file still uses as it was is kept as it was. */
@@ -139,6 +181,7 @@ export function dataSnapshot(root: unknown, source: RowSource | null): Raw {
     standards: standardsRecord(root),
     cables: pick("cable", [...uses.filter((use) => use.kind === "cable").map((use) => use.id), ...groundRows]),
     conduits: pick("conduit", uses.filter((use) => use.kind === "conduit").map((use) => use.id)),
+    spacers: [...spacerUses(root).values()].map(({ row }) => structuredClone(row)).sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1)),
     materials: metals.map((id) => ({ id, alphaPerC: defaultAlpha(id) })),
   };
 }

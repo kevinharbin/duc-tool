@@ -91,31 +91,33 @@ function envelopeOf(prep: Prepared): { rhoCcmPerW: number; gb: number } | null {
   return prep.hasConcrete && prep.gb != null ? { rhoCcmPerW: prep.rhoConcrete, gb: prep.gb } : null;
 }
 
-export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>): Map<string, MutualRise> {
+/** Mutual resistance from one conduit to another. Positions and loss factors do not change during a solve. */
+const mutualCache = new WeakMap<Prepared, Map<string, Map<string, number>>>();
+
+function mutualTable(prep: Prepared): Map<string, Map<string, number>> {
+  let table = mutualCache.get(prep);
+  if (!table) {
+    table = new Map(prep.conduitOrder.map((from) => [from, new Map(prep.conduitOrder.map((to) => [to, mutualBetween(prep, from, to)]))]));
+    mutualCache.set(prep, table);
+  }
+  return table;
+}
+
+/** `parts` lists each source. The loop needs the totals only. */
+export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, withParts = true): Map<string, MutualRise> {
+  const table = mutualTable(prep);
   const out = new Map<string, MutualRise>();
   for (const id of prep.conduitOrder) {
-    const target = prep.conduits.get(id)!;
     let total = 0;
     const parts: MutualContribution[] = [];
     for (const otherId of prep.conduitOrder) {
       if (otherId === id) continue;
-      const other = prep.conduits.get(otherId)!;
       const q = fields.get(otherId)?.qEarth ?? 0;
       if (q === 0) continue;
-      const spacing = Math.hypot(target.xIn - other.xIn, target.depthIn - other.depthIn);
-      const image = Math.hypot(target.xIn - other.xIn, target.depthIn + other.depthIn);
-      if (!(spacing > 0)) continue;
-      const rm = mutualResistancePerTotalWatt({
-        rhoEarthCcmPerW: prep.rhoEarth,
-        mu: other.mu,
-        spacingIn: spacing,
-        imageSpacingIn: image,
-        dxIn: prep.dxIn,
-        concrete: envelopeOf(prep),
-      });
+      const rm = table.get(otherId)!.get(id)!;
       const delta = q * rm;
       total += delta;
-      parts.push({
+      if (withParts) parts.push({
         fromConduitId: otherId,
         deltaTC: delta,
         thermalOhmFoot: rm,
@@ -147,6 +149,10 @@ export function temperatureFrom(
 }
 
 export function mutualOhmFt(prep: Prepared, fromId: string, toId: string): number {
+  return mutualTable(prep).get(fromId)?.get(toId) ?? 0;
+}
+
+function mutualBetween(prep: Prepared, fromId: string, toId: string): number {
   if (fromId === toId) return 0;
   const from = prep.conduits.get(fromId)!;
   const to = prep.conduits.get(toId)!;

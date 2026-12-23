@@ -19,6 +19,8 @@ export interface CachedResult {
   at: string;
   normal: CachedRating | null;
   emergency: CachedRating | null;
+  /** The Reinforced variant, where the bank has one. */
+  reinforced?: { normal: CachedRating | null; emergency: CachedRating | null } | null;
 }
 
 /** Results this far apart are the same: 0.1 % or 0.05 A, and 0.1 °C. */
@@ -55,12 +57,12 @@ function mix(text: string, seed: number): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, "0");
 }
 
-export function cacheResult(root: unknown, bank: Raw, report: BankSolveReport, at: string): CachedResult | null {
+export function cacheResult(root: unknown, bank: Raw, report: BankSolveReport, at: string, reinforced?: BankSolveReport): CachedResult | null {
   // A result that did not settle is not a result to compare with.
-  if (!report.ok || !report.final) return null;
+  if ([report, reinforced].some((item) => item && (!item.ok || !item.final))) return null;
   const rows = (rating: RatingReport | null | undefined): CachedRating | null =>
     rating ? { circuits: rating.circuits.map(({ id, currentA, temperatureC }) => ({ id, currentA, temperatureC })) } : null;
-  return { inputHash: inputHash(root, bank), at, normal: rows(report.normal), emergency: rows(report.emergency) };
+  return { inputHash: inputHash(root, bank), at, normal: rows(report.normal), emergency: rows(report.emergency), ...(reinforced ? { reinforced: { normal: rows(reinforced.normal), emergency: rows(reinforced.emergency) } } : {}) };
 }
 
 export function cachedIn(root: unknown): Map<string, CachedResult> {
@@ -80,14 +82,25 @@ export function resultsCache(root: unknown, fresh: ReadonlyMap<string, CachedRes
   return Object.keys(banks).length > 0 ? { banks } : null;
 }
 
+/** Compares the results saved in a file with a new solve of the same bank. `report` is null when it could not be solved. */
+export function checkSaved(root: unknown, bankId: string, report: BankSolveReport | null, reinforced?: BankSolveReport): Issue[] {
+  const before = cachedIn(root).get(bankId);
+  const found = rawBanks(root).find((item) => item.id === bankId);
+  if (!before || !found) return [];
+  const after = report ? cacheResult(root, found.bank, report, before.at, reinforced) : null;
+  if (after) return compareResults(found.name, before, after);
+  return [{ code: "RESULTS_CHANGED", message: `Bank ${found.name} has saved results, but a new calculation with the same inputs gave no final result. Run it and check before use.`, path: found.name }];
+}
+
 /** What differs between the saved results and the ones worked out now. */
 export function compareResults(bankName: string, before: CachedResult, after: CachedResult): Issue[] {
   const lines: string[] = [];
-  for (const rating of ["normal", "emergency"] as const) {
-    const [old, now] = [rowsById(before[rating]), rowsById(after[rating])];
+  const ratings = [["", before, after], ["Reinforced ", before.reinforced, after.reinforced]] as const;
+  for (const [variant, was, is] of ratings) for (const rating of ["normal", "emergency"] as const) {
+    const [old, now] = [rowsById(was?.[rating]), rowsById(is?.[rating])];
     for (const id of new Set([...old.keys(), ...now.keys()])) {
       const [a, b] = [old.get(id), now.get(id)];
-      const word = rating === "emergency" ? `${id} emergency` : id;
+      const word = `${variant}${id}${rating === "emergency" ? " emergency" : ""}`;
       if (!apart(a?.currentA, b?.currentA, (x, y) => Math.max(CURRENT_FLOOR_A, CURRENT_TOLERANCE * Math.max(Math.abs(x), Math.abs(y)))) &&
         !apart(a?.temperatureC, b?.temperatureC, () => TEMPERATURE_TOLERANCE_C)) continue;
       lines.push(`${word} was ${show(a?.currentA, "A")} at ${show(a?.temperatureC, "°C")}, now ${show(b?.currentA, "A")} at ${show(b?.temperatureC, "°C")}`);

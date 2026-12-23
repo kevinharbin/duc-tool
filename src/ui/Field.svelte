@@ -9,11 +9,13 @@
     hint?: string;
     /** Grey text in an empty box. It is not a value. */
     placeholder?: string;
+    /** Where the value came from. */
+    origin?: string;
     numeric?: boolean;
     disabled?: boolean;
     hideLabel?: boolean;
   }
-  let { label, value, oncommit, hint = "", placeholder = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
+  let { label, value, oncommit, hint = "", placeholder = "", origin = "", numeric = true, disabled = false, hideLabel = false }: Props = $props();
 
   let problem = $state("");
 
@@ -37,7 +39,7 @@
 </script>
 
 <label class="field">
-  <span class:sr={hideLabel}>{label}</span>
+  <span class:sr={hideLabel}>{label}{#if origin}{" "}<span class="origin">{origin}</span>{/if}</span>
   <input use:sync={value} inputmode={numeric ? "decimal" : "text"} {placeholder} {disabled} aria-invalid={problem ? "true" : "false"} onchange={commit} />
   {#if problem}<span class="problem" role="alert">{problem}</span>
   {:else if hint}<span class="hint">{hint}</span>{/if}
@@ -47,6 +49,7 @@
   .field { display: grid; gap: 0.15rem; font-size: 0.9rem; }
   input { font: inherit; width: 100%; min-width: 0; padding: 0.3rem 0.45rem; border: 1px solid #a99f8f; border-radius: 0.3rem; background: #fff; color: inherit; }
   input[aria-invalid="true"] { border-color: #a11d1d; }
+  .origin { color: #57514a; font-size: 0.78rem; }
   .problem { color: #a11d1d; }
   .hint { color: #57514a; font-size: 0.82rem; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

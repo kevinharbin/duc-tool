@@ -2,8 +2,10 @@
 /** Data snapshot, results cache and standards dataset, issue 33. Every bank and dataset here is made up: EXAMPLE DATA. */
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
-import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
+import { createSession, executeCommand, packCalcRun, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { rawList, type Raw } from "../src/schema/layout.ts";
+import { checkSaved } from "../src/commands/results-cache.ts";
+import { solveBank } from "../src/engine/solve.ts";
 import { BUILTIN_VALUES } from "../src/standards/values.ts";
 
 const ID = "SW-10000-500";
@@ -97,6 +99,41 @@ describe("data snapshot", () => {
   });
 });
 
+describe("snapshot with typed values and spacers", () => {
+  it("keeps a value typed over the old row when the row is updated", () => {
+    const old = fromOldRelease();
+    const { session } = open(old);
+    must(session, { command: "circuit.update", id: "C1", cableValues: { tempNormalC: 75 } });
+    must(session, { command: "library.update", ids: [ID] });
+    const cable = rawList(bank(session).circuits)[0]!.cable as Raw;
+    expect(cable.tempNormalC).toBe(75);
+    expect(cable.rdc20).toBe((rawList(bank(start()).circuits)[0]!.cable as Raw).rdc20);
+  });
+
+  it("holds conduits where the file's own spacer row puts them until the row is updated", () => {
+    const session = createSession();
+    must(session, { command: "project.create" });
+    must(session, { command: "bank.create", name: "B", envelope: { width: "30 in", height: "24 in", topDepth: "36 in" } });
+    must(session, { command: "bank.update", bank: { solveMode: "B" } });
+    must(session, { command: "geometry.set", envelope: { topDepth: "36 in" }, array: { rows: 2, columns: 2, typeId: "sch40-pvc-4", wallRho: "480 Ccm/W" , spacer: { vendor: "ABB/Carlon", separation: 2 } } });
+    const now = rawList(bank(session).conduits).map((conduit) => conduit.y);
+    const old = structuredClone(save(session)) as Saved & { dataSnapshot: { spacers: Raw[] } };
+    expect(old.dataSnapshot.spacers.map((row) => row.id)).toEqual(["CARLON-SNAPLOC-4x2"]);
+    // The release that saved the file had the bottom duct 1 in higher.
+    old.dataSnapshot.spacers[0]!.baseToCentreIn = (old.dataSnapshot.spacers[0]!.baseToCentreIn as number) + 1;
+    for (const conduit of rawList(old.banks[0]!.conduits)) conduit.y = `${parseFloat(String(conduit.y)) - 1} in`;
+    const later = open(old).session;
+    const before = rawList(bank(later).conduits).map((conduit) => conduit.y);
+    must(later, { command: "conduit.update", id: "D1", conduit: { comment: "checked" } });
+    expect(rawList(bank(later).conduits).map((conduit) => conduit.y)).toEqual(before);
+    const again = open(save(later)).session;
+    expect(must(again, { command: "library.changes" }).libraryChanges).toMatchObject([{ kind: "spacer", id: "CARLON-SNAPLOC-4x2", fields: [{ field: "baseToCentreIn" }], uses: [{ bank: "B" }] }]);
+    must(again, { command: "library.update" });
+    expect(rawList(bank(again).conduits).map((conduit) => parseFloat(String(conduit.y)))).toEqual(now.map((y) => expect.closeTo(parseFloat(String(y)), 6)));
+    expect(must(again, { command: "library.changes" }).libraryChanges).toEqual([]);
+  });
+});
+
 describe("results cache", () => {
   it("is saved with the inputs it belongs to, and dropped when they change", () => {
     const session = start();
@@ -107,6 +144,27 @@ describe("results cache", () => {
     expect(save(session).resultsCache).toBeDefined();
     must(session, { command: "conduit.update", id: "D1", conduit: { x: "8 in" } });
     expect(save(session).resultsCache).toBeUndefined();
+  });
+
+  it("is saved from a worker run too, with the Reinforced variant, and checked without solving on the page", () => {
+    const session = start();
+    must(session, { command: "bank.update", bank: { reinforced: true } });
+    const ready = must(session, { command: "calc.run", dryRun: true });
+    const [basic, reinforced] = [solveBank(ready.bank!), solveBank(ready.reinforcedBank!)];
+    packCalcRun(session, basic, [], undefined, reinforced, "B");
+    const saved = save(session) as Saved & { resultsCache: { banks: { B: { reinforced: { normal: { circuits: { currentA: number }[] } } } } } };
+    expect(saved.resultsCache.banks.B.reinforced.normal.circuits[0]!.currentA).toBe(reinforced.normal!.circuits[0]!.currentA);
+
+    const same = open(saved).session;
+    const first = must(same, { command: "results.check", dryRun: true });
+    expect([first.warnings, first.savedResults]).toEqual([[], ["B"]]);
+    expect(must(same, { command: "results.check" }).warnings).toEqual([]);
+    saved.resultsCache.banks.B.reinforced.normal.circuits[0]!.currentA *= 1.02;
+    const found = must(open(saved).session, { command: "results.check" }).warnings;
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toContain("Reinforced C1 was");
+    expect(found[0]!.message).not.toContain(": C1 was");
+    expect(checkSaved(saved, "B", null)[0]!.message).toContain("no final result");
   });
 
   it("flags a mismatch above tolerance, not one below, and inputs edited outside", () => {
