@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DUC Tool</title>
+<meta name="claude:search" content="Project page for DUC Tool, the Ductbank Underground Cable Tool: an offline calculator for the ampacity of power cables in concrete duct banks. Shows a cutaway of a buried duct bank with conductor temperatures, then the solve modes, how the tool is used, what it is checked against, its limits and its status. Yellow and earth-brown poster look. Also: landing page, product page, cable rating software.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15110e);--ink:light-dark(#1b1612,#f3ece2);--soft:light-dark(#574d44,#c3b7a9);--rule:light-dark(#d8d0c5,#43392f);--red:light-dark(#c3260f,#ff8a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.in{max-width:1160px;margin:auto}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,52px);font-weight:800;letter-spacing:-.02em;max-width:19ch}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:800;letter-spacing:-.01em;margin-bottom:24px}
+h3{font-size:19px;font-weight:750}
+p{margin:0;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.top{background:#ffcb1f;color:#1b1612;padding:20px max(5vw,16px) 34px}
+nav{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin-bottom:clamp(24px,4vw,44px)}
+nav a{padding:10px 0;font-weight:600;text-decoration:none}
+nav a:hover{text-decoration:underline}
+nav b{font-size:20px;margin-right:auto}
+.lead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 48px;align-items:end}
+.lead p{font-size:18px}
+.cut{display:block;width:100%;height:clamp(430px,50vw,680px);background:#33251b}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.modes b{display:block;font-size:64px;line-height:1;font-weight:800;color:var(--red);margin-bottom:10px}
+.modes p,.steps p,dd{color:var(--soft)}
+.earth{background:#33251b;color:#f6eee3}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 40px}
+.steps li{border-top:3px solid #ffcb1f;padding-top:14px}
+.steps p{color:#dccdbb;margin-top:6px}
+dl{margin:0;border-top:1px solid var(--rule)}
+dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:4px 32px;padding:16px 0;border-bottom:1px solid var(--rule)}
+dt{font-weight:750}dd{margin:0;max-width:66ch}
+.warn{background:#ffcb1f;color:#1b1612}
+.warn p{font-size:19px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 56px}
+ul{margin:12px 0 0;padding-left:20px}li{margin:6px 0}
+footer{background:#1b1612;color:#dccdbb;padding:28px max(5vw,16px);font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
+@media(max-width:860px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.lead{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.steps,.two,dl div{grid-template-columns:minmax(0,1fr)}nav b{width:100%}.modes b{font-size:48px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+<nav aria-label="Page"><b>DUC Tool</b><a href="#modes">Solve modes</a><a href="#use">How it works</a><a href="#checks">Checks</a><a href="#status">Status</a></nav>
+<div class="lead"><h1>How much current can a buried duct bank carry?</h1>
+<p>DUC Tool, the Ductbank Underground Cable Tool, works out the steady-state ampacity of power cables in concrete duct banks. It is one HTML file that runs in the browser with no network connection.</p></div>
+</div></header>
+
+<svg id="cut" class="cut" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Cutaway of a buried duct bank: twelve conduits in concrete, coloured by conductor temperature from 45.5 to 51.9 °C"></svg>
+
+<main>
+<section class="band" id="modes"><div class="in"><h2>Four questions, one bank</h2>
+<div class="modes">
+<div><b>A</b><h3>Uniform ampacity</h3><p>The one current that every circuit can carry together.</p></div>
+<div><b>B</b><h3>Individual ampacity</h3><p>Each circuit at its own temperature limit, each with its own current.</p></div>
+<div><b>C</b><h3>Temperature check</h3><p>You enter the loads. It gives the conductor temperatures.</p></div>
+<div><b>D</b><h3>Mixed</h3><p>Some circuits held at a load or a temperature, and the rest solved around them.</p></div>
+</div></div></section>
+
+<section class="band earth" id="use"><div class="in"><h2>From cross-section to signed report</h2>
+<ol class="steps">
+<li><h3>Draw the bank</h3><p>Set the concrete, its depth and the conduits, by typing or by dragging on a scale drawing.</p></li>
+<li><h3>Add the circuits</h3><p>Pick cables from the built-in library of 694 vendor rows, each with its source sheet, or import your own as CSV.</p></li>
+<li><h3>Describe the ground</h3><p>Enter the soil and concrete thermal resistivity, earth temperature and load factor.</p></li>
+<li><h3>Read the result</h3><p>See ampacity, emergency rating and limiting conduit, with a heat map in modes A, C and D.</p></li>
+<li><h3>Check a road crossing</h3><p>Solve a Reinforced variant with a larger envelope. Rebar is drawn only and never counted as cooling.</p></li>
+<li><h3>Print the report</h3><p>Print to PDF with the drawing, inputs, warnings, intermediate values and a sign-off line.</p></li>
+</ol></div></section>
+
+<section class="band" id="checks"><div class="in"><h2>What stands behind the numbers</h2>
+<dl>
+<div><dt>Method</dt><dd>Neher-McGrath, as used for engineering supervision under NEC 310.14(B). Standards are cited by article and table number.</dd></div>
+<div><dt>Published worked case</dt><dd>The engine is checked against the public AmpCalc Ex1a duct bank report.</dd></div>
+<div><dt>Independent heat model</dt><dd>On 3×3 and 4×4 banks, the external thermal resistance of the hottest conduit agrees within 2% with a separate two-dimensional conduction solution.</dd></div>
+<div><dt>Values with no cited source</dt><dd>They are marked EXAMPLE DATA on the screen and in the report, so they cannot pass for checked ones.</dd></div>
+<div><dt>Your data</dt><dd>Projects stay on your computer. There are no accounts and no telemetry.</dd></div>
+</dl></div></section>
+
+<section class="band warn"><div class="in"><h2>It supports an engineer. It does not replace one.</h2>
+<p>The engineer of record is responsible for the inputs, the soil values and the use of the results, and must check them against the codes that apply.</p></div></section>
+
+<section class="band" id="status"><div class="in"><h2>Version 0.1.0, not yet released</h2>
+<div class="two">
+<div><h3>Outside its scope</h3><ul><li>Cyclic or transient ratings beyond a daily load factor</li><li>Voltage drop and charging current</li><li>IEC-style ratings, which are labelled unverified and not calculated</li></ul></div>
+<div><h3>Still to come</h3><ul><li>DXF drawings for one bank or the whole project</li><li>CSV and Excel export of the tables</li><li>Keyboard navigation and layouts for smaller screens</li></ul></div>
+</div></div></section>
+</main>
+
+<footer><div class="in"><span>DUC Tool is free software under GPL-3.0.</span><a href="https://github.com/kevinharbin/duc-tool">Source repository (private, access needed)</a></div></footer>
+
+<script>
+{
+  // Mode C temperatures the tool gave for a made-up bank: C3, C6, C9 and C12 at 120 A, the others at 90 A.
+  const temps=[45.5,47.0,50.2,45.6,47.2,51.9,48.8,47.1,50.1,48.3,48.2,50.1];
+  const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+  const heat=t=>{const x=Math.min(1,Math.max(0,(t-45)/7));return `rgb(${x<.5?mix([255,203,31],[240,120,30],x*2):mix([240,120,30],[195,38,15],x*2-1)})`};
+  const ducts=temps.map((t,i)=>{const x=435+(i%4)*110,y=262+Math.floor(i/4)*106;
+    const cable=(dx,dy)=>`<circle cx="${x+dx}" cy="${y+dy}" r="9.5" fill="#1b1612"/><circle cx="${x+dx}" cy="${y+dy}" r="5.5" fill="#c9733a"/>`;
+    return `<circle cx="${x}" cy="${y}" r="41" fill="#6f675c"/><circle cx="${x}" cy="${y}" r="36" fill="${heat(t)}"/>${cable(-10,23)}${cable(10,23)}${cable(0,6)}<text x="${x}" y="${y-10}" text-anchor="middle" font-size="20" font-weight="800" fill="${t>50?'#fff':'#1b1612'}">${t.toFixed(1)}°</text>`}).join('');
+  const stones=Array.from({length:90},(_,i)=>{const rnd=n=>Math.abs(Math.sin(n)*43758.5)%1,x=rnd(i+1)*1200,y=140+rnd(i*7.3+2)*450;return x>345&&x<855&&y>170?'':`<ellipse cx="${x}" cy="${y}" rx="${4+i%7}" ry="${3+i%4}" fill="${i%3?'#463426':'#5a4433'}"/>`}).join('');
+  document.getElementById('cut').innerHTML=`<defs><radialGradient id="glow"><stop offset="0" stop-color="#b4421c" stop-opacity=".75"/><stop offset="1" stop-color="#b4421c" stop-opacity="0"/></radialGradient></defs>
+  <rect width="1200" height="600" fill="#33251b"/><rect y="0" width="1200" height="34" fill="#3b3b3d"/>${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${20+i*155}" y="0" width="80" height="5" fill="#f3ece2"/>`).join('')}<rect y="34" width="1200" height="40" fill="#8a7a66"/><rect y="74" width="1200" height="56" fill="#4a3728"/>
+  ${stones}<ellipse cx="600" cy="375" rx="560" ry="330" fill="url(#glow)"/>
+  <rect x="380" y="118" width="440" height="17" fill="#e5341f"/><text x="600" y="131" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" letter-spacing="1">CAUTION  BURIED ELECTRIC LINE BELOW</text>
+  <rect x="378" y="190" width="462" height="372" fill="#1b130d" opacity=".45"/><rect x="369" y="182" width="462" height="372" fill="#c9c1b3"/><path d="M369 182h462v8H377v364h-8z" fill="#e2dbce"/>
+  ${ducts}<text x="600" y="582" text-anchor="middle" font-size="16" fill="#f3ece2">Conductor °C in a made-up bank. EXAMPLE DATA</text>`;
+}
+</script>
+</body>
+</html>
