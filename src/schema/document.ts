@@ -98,6 +98,7 @@ const CABLE: Schema = {
   tempNormalC: { input: true },
   /** LV for 2 kV or less, MV above. */
   voltageClass: { input: true },
+  ratedKv: { input: true },
   tempEmergC: { input: true },
   tempEmergSource: { input: true },
   dielectricLoss: { input: true },
@@ -262,12 +263,6 @@ const DIFFUSIVITY: Schema = {
   provenance: {},
 };
 
-const DRY_OUT: Schema = {
-  criticalC: { input: true },
-  dryRho: { input: true },
-  provenance: {},
-};
-
 const HEAT_SOURCE: Schema = {
   id: { input: true },
   x: { input: true },
@@ -296,7 +291,6 @@ const BANK: Schema = {
   earthRhoSource: { input: true },
   concreteRhoSource: { input: true },
   ambientSource: { input: true },
-  dryOut: { object: DRY_OUT },
   heatSources: { array: HEAT_SOURCE },
   installation: { input: true, defaultTag: "default" },
   layoutMode: { input: true },

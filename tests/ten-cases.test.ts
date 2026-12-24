@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/** Conduits outside the concrete, cables in earth, outside heat, drying earth and a larger neutral, 2026-12-24. */
+/** Conduits outside the concrete, cables in earth, outside heat and a larger neutral, 2026-12-24. */
+import { solveBank } from "../src/engine/solve.ts";
+import { builtinCables } from "../src/library/builtin.ts";
+import { cableFromRow } from "../src/library/to-cable.ts";
+import { parseProject } from "../src/schema/parse.ts";
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
@@ -13,7 +17,6 @@ function must(session: Session, request: CommandRequest) {
   return done;
 }
 const RHO_E = 90;
-const DX = 8.347;
 const log = Math.log10;
 function bank(concreteRho = "60"): Session {
   const session = createSession();
@@ -141,6 +144,17 @@ describe("outside heat sources", () => {
     expect(solve(session).circuits[0]!.temperatureC).toBeCloseTo(90, 1);
   });
 
+  it("settle in every mode, and mode C gives back the limit", () => {
+    const session = bank();
+    for (const id of ["D1", "D2", "D3", "D4", "D5", "D6"]) add(session, id);
+    must(session, { command: "bank.update", bank: { heatSources: [{ ...steam, surfaceC: "70" }], solveMode: "A" } });
+    expect(Math.max(...solve(session).circuits.map((item) => item.temperatureC!))).toBeCloseTo(90, 1);
+    must(session, { command: "bank.update", bank: { solveMode: "B" } });
+    amps(session).forEach((value, i) => must(session, { command: "circuit.update", id: `C${i + 1}`, circuit: { currentA: String(value) } }));
+    must(session, { command: "bank.update", bank: { solveMode: "C" } });
+    for (const item of solve(session).circuits) expect(item.temperatureC).toBeCloseTo(90, 1);
+  });
+
   it("are refused where they cannot be", () => {
     const session = bank();
     add(session, "D1");
@@ -153,56 +167,6 @@ describe("outside heat sources", () => {
     }
     must(session, { command: "bank.update", bank: { heatSources: [] } });
     expect(raw(session).heatSources).toBeUndefined();
-  });
-});
-
-describe("earth that dries out", () => {
-  const dry = { criticalC: "45", dryRho: "180" };
-
-  it("adds the dry share of the rise over the critical temperature", () => {
-    const session = bank();
-    must(session, { command: "bank.update", bank: { installation: "direct-buried-conduit" } });
-    // No conduit, so that everything inside the earth is in proportion to the heat.
-    must(session, { command: "conduit.add", conduit: { directBuried: true, beside: true, x: "40", y: "8" } });
-    add(session, "D7", { role: "fixed-current", currentA: "300" });
-    const moist = solve(session);
-    must(session, { command: "bank.update", bank: { dryOut: dry } });
-    const result = solve(session);
-    const [depth, od] = [44, moist.conduits.find((entry) => entry.id === "D7")!.effectiveDiameterM / 0.0254];
-    const outside = (q: number) => q * 0.012 * RHO_E * (log(DX / od) + log((4 * depth) / DX));
-    const [q0, q1] = [moist, result].map((item) => item.conduits.find((entry) => entry.id === "D7")!.totalLossWPerFt);
-    expect(outside(q1!)).toBeGreaterThan(25);
-    const inside = (moist.circuits[0]!.temperatureC! - 20 - outside(q0!)) / q0!;
-    const expected = 20 + outside(q1!) + (outside(q1!) - 25) + inside * q1!;
-    expect(Math.abs(result.circuits[0]!.temperatureC! - expected)).toBeLessThan(0.05);
-    expect(result.warnings.map((issue) => issue.code)).toContain("DRY_OUT");
-    expect(result.exampleData.map((item) => item.quantity)).toContain("dryOut");
-  });
-
-  it("changes nothing while the earth stays cool or dries to the same value", () => {
-    const session = bank();
-    for (const id of ["D1", "D5"]) add(session, id);
-    const before = amps(session);
-    for (const values of [{ criticalC: "89", dryRho: "300" }, { criticalC: "30", dryRho: "90" }]) {
-      must(session, { command: "bank.update", bank: { dryOut: values } });
-      amps(session).forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 4));
-    }
-    expect(update(session, { dryOut: { criticalC: "40" } }).errors[0]!.code).toBe("DRY_OUT");
-    must(session, { command: "bank.update", bank: { dryOut: { criticalC: "40", dryRho: "70" } } });
-    expect(run(session, { command: "calc.run" }).errors[0]!.code).toBe("DRY_OUT");
-  });
-
-  it("settles in every mode, and mode C gives back the limit", () => {
-    const session = bank();
-    for (const id of ["D1", "D2", "D3", "D4", "D5", "D6"]) add(session, id);
-    must(session, { command: "bank.update", bank: { dryOut: dry, heatSources: [{ id: "Steam", x: "60", depth: "48", diameter: "12", surfaceC: "70" }] } });
-    must(session, { command: "bank.update", bank: { solveMode: "A" } });
-    expect(Math.max(...solve(session).circuits.map((item) => item.temperatureC!))).toBeCloseTo(90, 1);
-    must(session, { command: "bank.update", bank: { solveMode: "B" } });
-    const found = amps(session);
-    found.forEach((value, i) => must(session, { command: "circuit.update", id: `C${i + 1}`, circuit: { currentA: String(value) } }));
-    must(session, { command: "bank.update", bank: { solveMode: "C" } });
-    for (const item of solve(session).circuits) expect(item.temperatureC).toBeCloseTo(90, 1);
   });
 });
 
@@ -241,10 +205,10 @@ describe("the drawings and the report", () => {
     const session = bank();
     must(session, { command: "conduit.add", conduit: { directBuried: true, beside: true, x: "40", y: "8" } });
     add(session, "D7");
-    must(session, { command: "bank.update", bank: { dryOut: { criticalC: "50", dryRho: "200" }, heatSources: [{ id: "Steam", x: "60", depth: "48", diameter: "12", surfaceC: "60" }] } });
+    must(session, { command: "bank.update", bank: { heatSources: [{ id: "Steam", x: "60", depth: "48", diameter: "12", surfaceC: "60" }] } });
     must(session, { command: "calc.run" });
     const html = run(session, { command: "report.export" }).report!.html;
-    for (const part of ["Heat source Steam", "which gives", "Dried-out earth", "Cable in the earth", "surface at 60"]) expect(html).toContain(part);
+    for (const part of ["Heat source Steam", "which gives", "Cable in the earth", "surface at 60"]) expect(html).toContain(part);
     const dxf = JSON.stringify(run(session, { command: "drawing.export", format: "dxf" } as CommandRequest));
     expect(dxf).toContain("Heat source Steam");
     must(session, { command: "bank.update", bank: { installation: "direct-buried-conduit" } });
@@ -252,5 +216,34 @@ describe("the drawings and the report", () => {
     const next = run(session, { command: "report.export" }).report!.html;
     expect(next).toContain("no concrete");
     expect(next).not.toContain("Concrete thermal resistivity");
+  });
+});
+
+describe("35 kV cable", () => {
+  it("is in the library, and warns that its dielectric loss is not counted", () => {
+    const rows = builtinCables.filter((row) => row.spec_number === "SPEC 46701");
+    expect(rows).toHaveLength(9);
+    const codes = (id: string, over: Raw = {}) => {
+      const made = cableFromRow(builtinCables.find((row) => row.id === id)!, { insulationRho: "500 Ccm/W", jacketRho: "500 Ccm/W", shieldRdc20: "50 uOhm/ft" });
+      if (!made.ok) throw new Error(made.message);
+      const document = { schemaVersion: "1.0", projectUnits: "us", banks: [{ id: "B", ambientEarthC: 20, earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", solveMode: "A", envelope: { width: "12 in", height: "12 in", topDepth: "36 in" },
+        conduits: [{ id: "D1", type: "PVC", innerDiameter: "6.031 in", outerDiameter: "6.625 in", x: "6 in", y: "6 in" }],
+        circuits: [{ id: "C1", conduitId: "D1", construction: "1/C", loadFactor: 1, bonding: "single-point", cable: made.value.cable, placements: ["A", "B", "C"].map((phase) => ({ conduitId: "D1", phase })), ...over }] }] };
+      const parsed = parseProject(document);
+      const report = solveBank(parsed.banks[0]!);
+      expect(report.final).toBe(true);
+      return report.warnings.map((issue) => issue.code);
+    };
+    for (const row of rows) expect(codes(row.id)).toContain("DIELECTRIC_LOSS");
+    expect(codes(rows[0]!.id, { dielectricLoss: "0.12 W/ft" })).not.toContain("DIELECTRIC_LOSS");
+    expect(codes("SW-46501-1_0-554733")).not.toContain("DIELECTRIC_LOSS");
+
+    // The same through the commands that the screens use.
+    const session = bank();
+    add(session, "D1");
+    must(session, { command: "circuit.update", id: "C1", cableRow: { id: "SW-46701-500-555888", insulationRho: "500", jacketRho: "500", shieldRdc20: "50" }, circuit: { bonding: "single-point" } } as CommandRequest);
+    const codesNow = run(session, { command: "calc.run" }).warnings.map((issue) => issue.code);
+    expect(codesNow).toContain("DIELECTRIC_LOSS");
+    expect(codesNow).not.toContain("UNKNOWN_FIELD");
   });
 });

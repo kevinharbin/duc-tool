@@ -183,7 +183,7 @@ Rows: 53 (all vendor). Vendor rows by sheet: Prysmian SPEC 10400: 11, Prysmian S
 - Excluded (outside scope): SW SPEC 45442 16 AWG (outside 14 AWG–1000 kcmil scope)
 
 ## M1: MV-105 EPR 1/C tape shield
-Rows: 169 (all vendor). Vendor rows by sheet: Prysmian SPEC 6355: 11, Prysmian SPEC 6360: 11, Southwire SPEC 46101: 11, Southwire SPEC 46102: 12, Southwire SPEC 46110: 12, Southwire SPEC 46301: 10, Southwire SPEC 46302: 13, Southwire SPEC 46304: 11, Southwire SPEC 46311: 13, Southwire SPEC 46501: 7, Southwire SPEC 46502: 12, Southwire SPEC 46509: 9, Southwire SPEC 46510: 9, Okonite Section 2: Sheet 7: 11, Okonite Section 2: Sheet 14: 3, Okonite Section 2: Sheet 10: 11, Southwire SPEC 46303: 3.
+Rows: 178 (all vendor). Vendor rows by sheet: Southwire SPEC 46701: 9, Prysmian SPEC 6355: 11, Prysmian SPEC 6360: 11, Southwire SPEC 46101: 11, Southwire SPEC 46102: 12, Southwire SPEC 46110: 12, Southwire SPEC 46301: 10, Southwire SPEC 46302: 13, Southwire SPEC 46304: 11, Southwire SPEC 46311: 13, Southwire SPEC 46501: 7, Southwire SPEC 46502: 12, Southwire SPEC 46509: 9, Southwire SPEC 46510: 9, Okonite Section 2: Sheet 7: 11, Okonite Section 2: Sheet 14: 3, Okonite Section 2: Sheet 10: 11, Southwire SPEC 46303: 3.
 
 - Primary (reference) vendor: Southwire. Southwire (sheets for every Cu rating except 8 kV 133%, plus Al 5/8, 15 and 25 kV); Prysmian 6355/6360 are alternates.
 - Gap cells under the three-vendor rule: 28 filled from another vendor sheet (rows added 2026-11-25), 0 have a fill source not yet extracted, 44 are out of scope (user adds by CSV).
@@ -208,6 +208,7 @@ Rows: 169 (all vendor). Vendor rows by sheet: Prysmian SPEC 6355: 11, Prysmian S
 - Spec split said Generic for ratings other than 15 kV 133%; Southwire publishes 5 kV 100%, 5/8 kV 133/100%, 15 kV 100%, 25 kV 100% and 133% Cu and several Al sheets, now vendor rows.
 - Prysmian 6355/6360: tape thickness, nominal insulation OD (min/max only), insulation-shield OD, strand count and Rdc not printed.
 - Prysmian 6360 weights are not monotonic (1 AWG 488 < 2 AWG 518 lb/kft; 3/0 600 < 2/0 649 lb/kft), kept as printed.
+- 35 kV added 2026-12-24 at Kevin Harbin's request: Southwire SPEC 46701 (Cu, 100%), 1/0 AWG to 1000 kcmil. 35 kV 133% and aluminum are not in the library yet.
 - Sizes above 1000 kcmil (1250–2000) on Southwire sheets excluded by scope.
 - "5/8 kV 133/100%" sheets cover 5 kV 133% and 8 kV 100%; no sheet covers 8 kV 133%.
 - SW-46110-1000-560180 and SW-46311-1000-560124 (2026-11-29): both sheets print Al 1000 kcmil conductor 1.117 in. By Kevin Harbin's direction of 2026-11-29, applying Southwire's written SPEC 10012 correction (1000 kcmil compact Al-8000 = 1.060 in), both rows store 1.060 in (`cond_od_source` kind engineer_direction, `vendor_data: false`; not a vendor statement about SPEC 46110 or 46311). Gap check, diameter over insulation − (conductor + 2 × insulation): 46110 1.358 − (1.060 + 0.230) = 0.068 in (was 0.011 in); 46311 1.568 − (1.060 + 0.440) = 0.068 in (was 0.011 in); other sizes on both sheets 0.038–0.070 in. SW-46509/46510 (M1) and SW-46514 (M6) 1000 kcmil keep the printed 1.117 in (Kevin, 2026-11-29): there 1.117 already gives 0.056 in, in line with 750 kcmil, and 1.060 would give 0.113 in. Changed 2026-12-23: 1.060 in by Kevin Harbin's direction; outer diameters kept as printed.

@@ -255,19 +255,9 @@ q  = (Ts − Ta − ΔTcables) / (0.012 · ρe · log10(u + √(u² − 1))),  u
 
 The second line is for a source with a held surface temperature. A source that crosses the bank is calculated as if it ran alongside, which is conservative.
 
-### Earth that dries out
-
-`dryOut: { criticalC, dryRho }`. The conductivity of the earth is taken as one value below `criticalC` and a lower one above it. The integral of conductivity over temperature then follows the equation of moist earth (Kirchhoff transform), so with `U` the rise that moist earth would have and `Δx = criticalC − Ta`:
-
-```
-added rise = (ρdry/ρe − 1) · max(0, U − Δx)
-```
-
-`U` is taken at the outside of the conduit or cable where it lies in the earth. For conduits in concrete it is `0.012 · ρe · Gb · Σ μ q` plus the outside sources: one mean temperature for the whole concrete face. Every result with `dryOut` carries **EXAMPLE DATA**, because no published worked case has been checked.
-
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
-μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0 (a bank with cable rated above 25 kV then gets the warning `DIELECTRIC_LOSS`), and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
 
 A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
 

@@ -10,10 +10,10 @@ import { computeRac } from "../src/library/rac.ts";
 
 describe("cascading cable picker", () => {
   it("loads the built-in library as a versioned module", () => {
-    expect(builtinCables).toHaveLength(694);
-    expect(cableLibraryVersion).toBe("builtin-2026-12-23");
-    expect(checkedCableIds.size).toBe(694);
-    expect(new Set(builtinCables.map((row) => row.id)).size).toBe(694);
+    expect(builtinCables).toHaveLength(703);
+    expect(cableLibraryVersion).toBe("builtin-2026-12-24");
+    expect(checkedCableIds.size).toBe(703);
+    expect(new Set(builtinCables.map((row) => row.id)).size).toBe(703);
   });
 
   it("lists only values that exist above the current choice, with match counts", () => {
@@ -21,7 +21,7 @@ describe("cascading cable picker", () => {
     expect(top.nextLevel).toBe("family");
     expect(top.levels).toHaveLength(1);
     const familyCount = top.levels[0]!.choices.reduce((sum, choice) => sum + choice.count, 0);
-    expect(familyCount).toBe(694);
+    expect(familyCount).toBe(703);
     const l1 = top.levels[0]!.choices.find((choice) => choice.value === "L1");
     expect(l1?.count).toBe(builtinCables.filter((row) => row.family === "L1").length);
 

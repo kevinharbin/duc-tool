@@ -82,10 +82,7 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
 }
 
 export interface MutualRise {
-  /** Rise from everything but the conduit's own heat, with what dried-out earth adds to it all. */
   total: number;
-  /** The part of `total` that dried-out earth adds, °C. */
-  dryC: number;
   parts: MutualContribution[];
 }
 
@@ -128,47 +125,18 @@ export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, wi
         kelvinMeterPerWatt: rm / (1 / M_PER_FT),
       });
     }
-    let outsideC = 0;
     prep.heatSources.forEach((source, i) => {
       const q = sources!.wPerFt[i]!;
       const rm = sources!.toConduit[i]!.get(id)!;
-      outsideC += q * rm;
+      total += q * rm;
       if (withParts) parts.push({ fromConduitId: source.id, deltaTC: q * rm, thermalOhmFoot: rm, kelvinMeterPerWatt: rm * M_PER_FT });
     });
-    total += outsideC;
-    const dryC = dryExcess(prep, soilRise(prep, fields, id) + outsideC);
-    if (withParts && dryC > 0) parts.push({ fromConduitId: "dried-out earth", deltaTC: dryC, thermalOhmFoot: 0, kelvinMeterPerWatt: 0 });
-    out.set(id, { total: total + dryC, dryC, parts });
+    out.set(id, { total, parts });
   }
   return out;
 }
 
-/**
- * What dried-out earth adds, °C, where moist earth would be `riseC` above ambient.
- *
- * With a resistivity that is one value below a temperature and another above
- * it, the integral of the conductivity over temperature obeys the same
- * equation as the temperature in moist earth does (Kirchhoff). So the real
- * rise is the moist one up to the critical rise, and `ratio` times the rest.
- */
-export function dryExcess(prep: Prepared, riseC: number): number {
-  return prep.dry ? (prep.dry.ratio - 1) * Math.max(0, riseC - prep.dry.riseC) : 0;
-}
-
-/** Rise of moist earth per watt of `fromId`, where the earth starts: at the concrete round `toId`, or at the conduit or cable itself. */
-export function soilOhmFt(prep: Prepared, fields: Map<string, ThermalField>, fromId: string, toId: string): number {
-  const to = prep.conduits.get(toId)!;
-  const from = prep.conduits.get(fromId)!;
-  if (to.inConcrete && from.inConcrete && prep.gb != null) return 0.012 * prep.rhoEarth * from.mu * prep.gb;
-  return fromId === toId ? fields.get(toId)!.rearth : mutualOhmFt(prep, fromId, toId);
-}
-
-function soilRise(prep: Prepared, fields: Map<string, ThermalField>, id: string): number {
-  if (!prep.dry) return 0;
-  return prep.conduitOrder.reduce((sum, from) => sum + (fields.get(from)?.qEarth ?? 0) * soilOhmFt(prep, fields, from, id), 0);
-}
-
-/** Moist-earth resistance between a line source and a point, thermal ohm-feet. */
+/** Earth resistance between a line source and a point, thermal ohm-feet. */
 function lineOhmFt(prep: Prepared, mu: number, a: { xIn: number; depthIn: number }, b: { xIn: number; depthIn: number }): number {
   return mutualResistancePerTotalWatt({
     rhoEarthCcmPerW: prep.rhoEarth,
@@ -186,10 +154,9 @@ export function sourceHeats(prep: Prepared, fields: Map<string, ThermalField>): 
   const wanted = prep.heatSources.map((source, i) => {
     if (source.surfaceC == null) return null;
     const rise = source.surfaceC - prep.ambient;
-    const moist = prep.dry && rise > prep.dry.riseC ? prep.dry.riseC + (rise - prep.dry.riseC) / prep.dry.ratio : rise;
     const u = (2 * source.depthM) / source.diameterM;
     const fromCables = prep.conduitOrder.reduce((sum, id) => sum + (fields.get(id)?.qEarth ?? 0) * lineOhmFt(prep, prep.conduits.get(id)!.mu, prep.conduits.get(id)!, at[i]!), 0);
-    return { ohmFt: 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: moist - fromCables };
+    return { ohmFt: 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: rise - fromCables };
   });
   for (let pass = 0; pass < 30; pass++) {
     wanted.forEach((item, i) => {

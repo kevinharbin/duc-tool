@@ -164,7 +164,6 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
       ["Depth to top of concrete", length(bank.envelope.topDepthM), sourceOf(`${input.path}.envelope.topDepth`)],
       ["Concrete envelope, width × height", `${length(bank.envelope.widthM)} × ${length(bank.envelope.heightM)}`, sourceOf(`${input.path}.envelope.width`)],
     ] : []),
-    ...(bank.dryOut ? [["Dried-out earth", `above ${neat(bank.dryOut.criticalC)} °C: ${rho(bank.dryOut.dryRhoKmPerW)} ${EXAMPLE}`, sourceOf(`${input.path}.dryOut.dryRho`)]] : []),
     ...(bank.heatSources ?? []).map((source, i) => {
       const found = run?.result.normal?.heatSources?.[i]?.wattsPerM;
       const heat = (perM: number) => (us ? `${neat(perM * M_PER_FT, 4)} W/ft` : `${neat(perM, 4)} W/m`);

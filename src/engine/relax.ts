@@ -3,7 +3,7 @@
  * Damped fixed-point loop on conductor temperature and current.
  */
 
-import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField, soilOhmFt, sourceHeats } from "./heat.ts";
+import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField, sourceHeats } from "./heat.ts";
 import { DEFAULT_MAX_ITERATIONS } from "./limits.ts";
 import { evaluate, type Snapshot } from "./losses.ts";
 import type { Prepared } from "./prepare.ts";
@@ -57,7 +57,7 @@ function unknownsOf(prep: Prepared): Unknown[] {
 }
 
 /** Coupled currents at frozen temperature and gap state. Returns I² for each unknown circuit. */
-function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>, mutuals: Map<string, MutualRise>, unknowns: Unknown[]): number[] {
+function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>, unknowns: Unknown[]): number[] {
   const n = unknowns.length;
   if (n === 0) return [];
   const column = new Map(unknowns.flatMap((item, i) => [...item.weights].map(([id, weight]) => [id, { i, weight }] as const)));
@@ -83,11 +83,9 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     } else {
       c += (gapP + pipeP) * mutualOhmFt(prep, jWork.src.conduitId, iWork.src.conduitId);
     }
-    // Heat added where the earth is dry warms it by the dry resistivity.
-    if (prep.dry && (mutuals.get(iWork.src.conduitId)?.dryC ?? 0) > 0) c += (prep.dry.ratio - 1) * (gapP + pipeP) * soilOhmFt(prep, fields, jWork.src.conduitId, iWork.src.conduitId);
     return c;
   };
-  const extra = extraDrops(prep, snap, fields, mutuals);
+  const extra = sourceDrops(prep, fields);
   const matrix = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   const rhs = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) {
@@ -121,22 +119,11 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
   return x.map((value) => Math.max(0, value));
 }
 
-/** Temperature already used by outside heat sources and by the dry earth's threshold, which the currents of this step do not change. */
-function extraDrops(prep: Prepared, snap: Map<string, Snapshot>, fields: Map<string, ThermalField>, mutuals: Map<string, MutualRise>): (conduitId: string) => number {
-  if (prep.heatSources.length === 0 && !prep.dry) return () => 0;
-  const sources = prep.heatSources.length > 0 ? sourceHeats(prep, fields) : null;
-  return (conduitId) => {
-    let drop = sources ? sources.wPerFt.reduce((sum, q, i) => sum + q * sources.toConduit[i]!.get(conduitId)!, 0) : 0;
-    const dryC = mutuals.get(conduitId)?.dryC ?? 0;
-    if (prep.dry && dryC > 0) {
-      const carried = prep.order.reduce((sum, id) => {
-        const s = snap.get(id);
-        return s ? sum + (s.wCond + s.wShield + s.wPipe) * soilOhmFt(prep, fields, prep.conductors.get(id)!.src.conduitId, conduitId) : sum;
-      }, 0);
-      drop += dryC - (prep.dry.ratio - 1) * carried;
-    }
-    return drop;
-  };
+/** Temperature already used by outside heat sources, which the currents of this step do not change. */
+function sourceDrops(prep: Prepared, fields: Map<string, ThermalField>): (conduitId: string) => number {
+  if (prep.heatSources.length === 0) return () => 0;
+  const sources = sourceHeats(prep, fields);
+  return (conduitId) => sources.wPerFt.reduce((sum, q, i) => sum + q * sources.toConduit[i]!.get(conduitId)!, 0);
 }
 
 /** Temperature already used by dielectric loss, which does not scale with I². */
@@ -237,7 +224,7 @@ function relax(prep: Prepared, control: RelaxControl): RelaxResult {
     mutuals = mutualRise(prep, fields, false);
     residualC = 0;
     residualA = 0;
-    solveUnknownCurrents(prep, snap, fields, mutuals, unknowns).forEach((p, i) => {
+    solveUnknownCurrents(prep, snap, fields, unknowns).forEach((p, i) => {
       const iNew = Math.sqrt(p);
       for (const id of unknowns[i]!.weights.keys()) {
         const work = prep.conductors.get(id)!;

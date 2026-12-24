@@ -259,14 +259,6 @@ function parseBank(
     mustBe(errors, alpha, "positive", "soil diffusivity", `${path}.diffusivity.alphaIn2PerHour`);
   }
 
-  let dryOut: NormalizedBank["dryOut"];
-  if (isRecord(raw.dryOut)) {
-    const critical = requiredQuantity(raw.dryOut.criticalC, `${path}.dryOut.criticalC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${path}.dryOut.criticalC`));
-    const dryRho = requiredQuantity(raw.dryOut.dryRho, `${path}.dryOut.dryRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.dryOut.dryRho`));
-    if (critical != null && ambient != null && critical <= ambient) errors.push({ code: "DRY_OUT", message: `The temperature at which the earth dries (${critical} °C) must be above the ambient earth temperature (${ambient} °C).`, path: `${path}.dryOut.criticalC` });
-    if (dryRho != null && earthRho != null && dryRho < earthRho) errors.push({ code: "DRY_OUT", message: "Dry earth must have a thermal resistivity at least as high as the earth ρ.", path: `${path}.dryOut.dryRho` });
-    if (critical != null && dryRho != null) dryOut = { criticalC: critical, dryRhoKmPerW: dryRho };
-  }
   const heatSources = (Array.isArray(raw.heatSources) ? raw.heatSources : []).flatMap((item, i): HeatSource[] => {
     const at = `${path}.heatSources[${i}]`;
     if (!isRecord(item)) {
@@ -343,7 +335,6 @@ function parseBank(
     envelope,
     installation,
     ...(heatSources.length > 0 ? { heatSources } : {}),
-    ...(dryOut ? { dryOut } : {}),
     conduits,
     circuits,
     conductors,
@@ -732,6 +723,7 @@ function parseCircuit(
     arrangementEntered: raw.arrangement != null,
     ...(notes.length > 0 ? { notes } : {}),
     ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
+    ...(Number(cable.ratedKv) > 25 ? { above25Kv: true as const } : {}),
     ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,
     construction,

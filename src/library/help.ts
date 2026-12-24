@@ -194,8 +194,6 @@ export const HELP = {
   heatSourceKind: "What is known about the source: the heat it gives per length, or how hot its outside surface is.",
   heatSourceHeat: "Heat that the source gives off all year round, per length. A steam line's insulation data gives it.",
   heatSourceSurface: "Temperature of the outside of the insulation, where it touches the earth. The heat it gives is worked out from it.",
-  dryOutTemperature: "The temperature at which moisture leaves the earth next to the bank. A soil report gives it.",
-  dryOutRho: "Thermal resistivity of the earth once it is dry. It is higher than that of the moist earth.",
   earthRho: "ρ (rho) is thermal resistivity: how strongly a material resists heat. Dry soil has a high value and lowers the ampacity. Use a field or laboratory test where there is one.",
   concreteRho: "Thermal resistivity of the concrete around the conduits. It is usually lower than that of the soil.",
   ambientEarth: "Soil temperature at the depth of the bank, away from any heat from the cables.",

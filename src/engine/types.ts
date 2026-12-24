@@ -104,6 +104,8 @@ export interface NormalizedCircuit {
   singlePhase?: true;
   /** A cable of 2 kV or less rated above 75 °C, in a bank with no termination limit. */
   terminationOpen?: true;
+  /** Set when the cable is rated above 25 kV. The spec takes dielectric loss as negligible up to there. */
+  above25Kv?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];
   /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
@@ -157,8 +159,6 @@ export interface NormalizedBank {
   /** Highest temperature that the terminations allow. It caps the limit of every cable of 2 kV or less. */
   terminationLimitC?: number;
   heatSources?: HeatSource[];
-  /** Above criticalC the earth dries, and has dryRhoKmPerW from there on. */
-  dryOut?: { criticalC: number; dryRhoKmPerW: number };
   frequencyHz: number;
   ambientEarthC: number;
   earthRhoKmPerW: number;

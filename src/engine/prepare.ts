@@ -129,8 +129,6 @@ export interface Prepared {
   hasConcrete: boolean;
   rhoEarth: number;
   heatSources: HeatSource[];
-  /** Temperature rise at which the earth dries, and dry over moist resistivity. */
-  dry: { riseC: number; ratio: number } | null;
   rhoConcrete: number;
   ambient: number;
   frequency: number;
@@ -451,6 +449,8 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
+  const lossy = bank.circuits.filter((circuit) => circuit.above25Kv && circuit.dielectricWPerM === 0).map((circuit) => circuit.id);
+  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: cable rated above 25 kV. Its dielectric loss is not counted, so the ampacity shown is too high: by about 1% for one circuit alone, and by up to about 6% in a crowded bank.`, path: lossy[0]! });
   const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
   if (open.length > 0) {
     warnings.push({
@@ -468,9 +468,6 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
   if (bank.heatSources?.length) {
     assumptions.push("An outside heat source is a line source in the earth with its image above grade. Heat entered as W is steady. A surface temperature is held, and the heat it gives is worked out with the heat of the cables counted.");
-  }
-  if (bank.dryOut) {
-    assumptions.push(`Where the earth is above ${bank.dryOut.criticalC} °C it is taken as dried out, at ${neatRho(bank.dryOut.dryRhoKmPerW)} °C·cm/W. The rise above that temperature is multiplied by the dry over the moist resistivity. That is exact for steady heat flow in earth of one kind. Round concrete it is applied at the mean temperature of the concrete face, from Gb.`);
   }
 
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
@@ -598,7 +595,6 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     depthToCenterIn,
     hasConcrete,
     heatSources: bank.heatSources ?? [],
-    dry: bank.dryOut ? { riseC: Math.max(0, bank.dryOut.criticalC - bank.ambientEarthC), ratio: Math.max(1, bank.dryOut.dryRhoKmPerW / bank.earthRhoKmPerW) } : null,
     rhoEarth,
     rhoConcrete,
     ambient: bank.ambientEarthC,
@@ -607,10 +603,6 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     warnings,
     errors,
   };
-}
-
-function neatRho(kmPerW: number): number {
-  return Number((kmPerW * 100).toPrecision(6));
 }
 
 function gapFor(medium: NormalizedConduit["ductMedium"]): GapCoefficients {

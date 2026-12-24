@@ -59,7 +59,6 @@ export interface EditorRequest {
     terminationLimitC?: unknown;
     installation?: unknown;
     heatSources?: unknown;
-    dryOut?: unknown;
     reinforced?: unknown;
     warningTape?: unknown;
     drawingNotes?: unknown;
@@ -324,9 +323,9 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "installation", "heatSources", "dryOut", "reinforced", "warningTape", "drawingNotes"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.installation === undefined && given.heatSources === undefined && given.dryOut === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
-    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the installation, the heat sources, the dry-out values, the Reinforced variant, warning tape or drawing notes.");
+  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "installation", "heatSources", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.installation === undefined && given.heatSources === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the installation, the heat sources, the Reinforced variant, warning tape or drawing notes.");
   }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
@@ -344,7 +343,6 @@ function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
     writes.push({ path: `${ctx.path}.installation`, value: given.installation });
   }
   if (given.heatSources !== undefined) writes.push({ path: `${ctx.path}.heatSources`, value: heatSourcesOf(ctx, given.heatSources) });
-  if (given.dryOut !== undefined) writes.push({ path: `${ctx.path}.dryOut`, value: dryOutOf(ctx, given.dryOut) });
   if (given.reinforced !== undefined) writes.push({ path: `${ctx.path}.reinforced`, value: reinforcedOf(ctx, given.reinforced) });
   if (given.warningTape !== undefined) writes.push({ path: `${ctx.path}.warningTape`, value: warningTapeOf(ctx, given.warningTape) });
   if (given.drawingNotes !== undefined) {
@@ -378,16 +376,6 @@ function heatSourcesOf(ctx: Context, given: unknown): Raw[] | undefined {
   });
   if (new Set(out.map((item) => item.id)).size < out.length) throw new Refusal("HEAT_SOURCE", "Another heat source has this name.");
   return out.length > 0 ? out : undefined;
-}
-
-function dryOutOf(ctx: Context, given: unknown): Raw | undefined {
-  if (given == null || given === false) return undefined;
-  if (!isRaw(given)) throw new Refusal("DRY_OUT", "Give the temperature at which the earth dries, and the resistivity of dry earth.");
-  onlyKeys(given, ["criticalC", "dryRho"], "dryOut");
-  const criticalC = blank(given.criticalC) ? null : readTemperature(given.criticalC);
-  if (criticalC == null) throw new Refusal("DRY_OUT", "Enter the temperature at which the earth dries.");
-  if (blank(given.dryRho)) throw new Refusal("DRY_OUT", "Enter the thermal resistivity of the dry earth.");
-  return { criticalC, dryRho: rho(given.dryRho, "dry earth thermal resistivity", ctx.units) };
 }
 
 function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {

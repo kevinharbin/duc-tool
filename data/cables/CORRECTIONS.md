@@ -52,6 +52,7 @@ Diameters over insulation that a low-voltage sheet does not print are calculated
 | Cable | What is odd |
 |---|---|
 | `SW-46110-2-560182` | The diameter over the insulation shield (0.640 in) and overall diameter (0.790 in) are larger than on the 1 AWG cable. The weights agree with the larger size, so it may be right |
+| `SW-46701-250-555870` | The diameter over the insulation shield (1.385 in) is 0.091 in over the insulation. Every other size on the sheet is 0.060 in, which would give 1.354 in and an overall diameter of 1.534 in instead of 1.565 in |
 | `ENC-CUMCPVC-6-3`, `ENC-CUMCPVC-2-3`, `ENC-CUMCPVC-2-4` | Armor and jacket do not add up to the overall diameter. These cables cannot be calculated |
 | `OKO-2-10-135-23-3019` | The insulation shield is thinner than on the other sizes. This cable cannot be calculated |
 | Prysmian SPEC 6360 | 2 AWG (518 lb/1000 ft), 2/0 AWG (649) and 250 kcmil (1181) are heavier than the next larger size (488, 600 and 1032). No effect on ratings |

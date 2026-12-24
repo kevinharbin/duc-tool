@@ -8,7 +8,7 @@
 import { defaultAlpha, scaleResistance } from "../engine/electrical.ts";
 import { coreAssemblyForRow } from "./core-assembly.ts";
 import type { CableRow } from "./types.ts";
-import { cellNumber, cellText, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
+import { cellNumber, cellText, ratedKv, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
 
 export interface CableEntry {
   insulationRho?: unknown;
@@ -69,7 +69,7 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
     insulationOuterDiameter: inch(insulationOd),
     insulationRho,
     tempNormalC: at("temp_normal_C"),
-    ...(at("voltage_kV") != null ? { voltageClass: at("voltage_kV")! <= 2 ? "LV" : "MV" } : {}),
+    ...(at("voltage_kV") != null ? { voltageClass: at("voltage_kV")! <= 2 ? "LV" : "MV", ratedKv: at("voltage_kV") } : {}),
   };
   const jacketRho = blank(entry.jacketRho) ? onRow("jacket_rho") : entry.jacketRho;
   if (!blank(jacketRho)) cable.jacketRho = jacketRho;
@@ -139,6 +139,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
     insulationRho: entry.insulationRho,
     tempNormalC: row.temp_normal_C,
     voltageClass: /^L/.test(row.family ?? "") ? "LV" : "MV",
+    ...(ratedKv(row) != null ? { ratedKv: Number(ratedKv(row)) } : {}),
   };
   if (!blank(entry.jacketRho)) cable.jacketRho = entry.jacketRho;
   if (row.cores === 1) cable.jacketOuterDiameter = inch(overall);

@@ -82,11 +82,6 @@
   const setSource = (index: number, key: string) => (text: string) => update({ heatSources: sources.map((item, i) => (i === index ? { ...plain(item), [key]: text } : plain(item))) });
   const removeSource = (index: number) => (problem = update({ heatSources: sources.filter((_, i) => i !== index).map(plain) }) ?? "");
 
-  let dryOut = $derived(isRaw(bank.dryOut) ? bank.dryOut : null);
-  let dryAt = $state("");
-  let dryRho = $state("");
-  const setDry = (key: string) => (text: string) => update({ dryOut: { criticalC: dryOut?.criticalC, dryRho: dryOut?.dryRho, [key]: text } });
-
   function useCautious() {
     problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: "Assumed" } }) ?? "";
   }
@@ -193,21 +188,6 @@
   <button type="button" disabled={locked} onclick={addSource}>Add heat source</button>
 </details>
 
-<h3>Earth that dries out</h3>
-<p class="note">Above some temperature the earth next to a hot bank dries, and then holds the heat in. Both values come from a soil report. EXAMPLE DATA: no published worked case checks this yet.</p>
-{#if dryOut}
-  <div class="grid">
-    <Field label="Dries above (°C)" tip="dryOutTemperature" value={shown(dryOut.criticalC)} disabled={locked} oncommit={setDry("criticalC")} />
-    <Field label="Dry earth ρ" tip="dryOutRho" value={shownIn(dryOut.dryRho, units, "rho")} disabled={locked} oncommit={setDry("dryRho")} />
-  </div>
-  <button type="button" disabled={locked} onclick={() => (problem = update({ dryOut: null }) ?? "")}>Do not count drying</button>
-{:else}
-  <div class="grid">
-    <label data-tip="dryOutTemperature"><span class="tip">Dries above (°C)</span> <input bind:value={dryAt} inputmode="decimal" disabled={locked} /></label>
-    <label data-tip="dryOutRho"><span class="tip">Dry earth ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={dryRho} inputmode="decimal" disabled={locked} /></label>
-  </div>
-  <button type="button" disabled={locked} onclick={() => (problem = update({ dryOut: { criticalC: dryAt, dryRho } }) ?? "")}>Count drying</button>
-{/if}
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
