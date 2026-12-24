@@ -9,7 +9,7 @@
  * A bare number is read in project units and stored with its unit written out.
  */
 
-import { COVER_MIN_IN } from "../engine/geometry.ts";
+import { COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
 import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
@@ -35,6 +35,7 @@ import {
   rawList,
   unitsOf,
   type Raw,
+  isInEarth,
 } from "../schema/layout.ts";
 import { circuitPlaces, isNeutralPlace, oneSetEach, resizedSets, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
 import { readDiffusivity } from "../schema/soil.ts";
@@ -56,6 +57,8 @@ export interface EditorRequest {
     method?: unknown;
     solveMode?: unknown;
     terminationLimitC?: unknown;
+    installation?: unknown;
+    heatSources?: unknown;
     reinforced?: unknown;
     warningTape?: unknown;
     drawingNotes?: unknown;
@@ -320,9 +323,9 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "reinforced", "warningTape", "drawingNotes"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
-    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the Reinforced variant, warning tape or drawing notes.");
+  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "installation", "heatSources", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.installation === undefined && given.heatSources === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the installation, the heat sources, the Reinforced variant, warning tape or drawing notes.");
   }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
@@ -334,12 +337,45 @@ function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
     if (degrees === null || (degrees !== undefined && !(degrees > 0))) throw new Refusal("NUMBER", "The termination limit must be a temperature above 0 °C, such as 75.");
     writes.push({ path: `${ctx.path}.terminationLimitC`, value: degrees });
   }
+  if (given.installation !== undefined) {
+    oneOf(given.installation, ["duct-bank", "direct-buried-conduit"], "installation");
+    if (blank(given.installation)) throw new Refusal("INSTALLATION", "Say whether the bank is in concrete (duct-bank) or in the earth (direct-buried-conduit).");
+    writes.push({ path: `${ctx.path}.installation`, value: given.installation });
+  }
+  if (given.heatSources !== undefined) writes.push({ path: `${ctx.path}.heatSources`, value: heatSourcesOf(ctx, given.heatSources) });
   if (given.reinforced !== undefined) writes.push({ path: `${ctx.path}.reinforced`, value: reinforcedOf(ctx, given.reinforced) });
   if (given.warningTape !== undefined) writes.push({ path: `${ctx.path}.warningTape`, value: warningTapeOf(ctx, given.warningTape) });
   if (given.drawingNotes !== undefined) {
     writes.push({ path: `${ctx.path}.drawingNotes`, value: blank(given.drawingNotes) ? undefined : String(given.drawingNotes) });
   }
   return writes;
+}
+
+function heatSourcesOf(ctx: Context, given: unknown): Raw[] | undefined {
+  if (given == null) return undefined;
+  if (!Array.isArray(given) || !given.every(isRaw)) throw new Refusal("HEAT_SOURCE", "Give the heat sources as a list.");
+  const out = given.map((item: Raw) => {
+    onlyKeys(item, ["id", "x", "depth", "diameter", "heat", "surfaceC", "comment"], "A heat source");
+    const id = String(item.id ?? "").trim();
+    if (!id) throw new Refusal("HEAT_SOURCE", "Give the heat source a name, such as Steam.");
+    if (blank(item.heat) === blank(item.surfaceC)) throw new Refusal("HEAT_SOURCE", `Give ${id} either its heat per length or its surface temperature.`);
+    const surfaceC = blank(item.surfaceC) ? null : readTemperature(item.surfaceC);
+    if (!blank(item.surfaceC) && surfaceC == null) throw new Refusal("NUMBER", "The surface temperature is not a number.");
+    const heat = blank(item.heat) ? null : /^([\d.]+)\s*(W\/ft|W\/m)?$/i.exec(String(item.heat).trim());
+    if (!blank(item.heat) && !heat) throw new Refusal("NUMBER", "Give the heat as a number, with W/ft or W/m if you like.");
+    const row: Raw = {
+      id,
+      x: length(item.x, "x of the heat source", ctx.units, "any"),
+      depth: length(item.depth, "depth of the heat source", ctx.units, "positive"),
+      diameter: length(item.diameter, "diameter of the heat source", ctx.units, "positive"),
+      ...(heat ? { heat: `${atLeastZero(heat[1], "heat of the source")} ${heat[2] ?? (ctx.units === "us" ? "W/ft" : "W/m")}` } : { surfaceC }),
+      ...(blank(item.comment) ? {} : { comment: String(item.comment) }),
+    };
+    checkComment(row);
+    return row;
+  });
+  if (new Set(out.map((item) => item.id)).size < out.length) throw new Refusal("HEAT_SOURCE", "Another heat source has this name.");
+  return out.length > 0 ? out : undefined;
 }
 
 function reinforcedOf(ctx: Context, given: unknown): Raw | undefined {
@@ -618,7 +654,8 @@ function fitCover(ctx: Context): Write[] {
   if (!layout || layout.conduits.length === 0) throw new Refusal("CONDUITS", "Add a conduit before setting the cover.");
   if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before the cover can be set.");
   if (!layout.envelope) throw new Refusal("ENVELOPE", "Enter the envelope width, height and top depth first.");
-  const placed = layout.conduits;
+  const placed = layout.conduits.filter((conduit) => !conduit.beside);
+  if (placed.length === 0) throw new Refusal("CONDUITS", "Add a conduit in the concrete before setting the cover.");
   const edge = (pick: (c: (typeof placed)[number]) => number, best: (...values: number[]) => number) => best(...placed.map(pick));
   const left = edge((c) => c.xM - c.outerDiameterM / 2, Math.min);
   const right = edge((c) => c.xM + c.outerDiameterM / 2, Math.max);
@@ -666,6 +703,9 @@ function conduitFields(ctx: Context, given: Raw): Raw {
     if (purpose && purpose.length > PURPOSE_LIMIT) throw new Refusal("PURPOSE", `Keep what the conduit is for to ${PURPOSE_LIMIT} characters, so it fits on the drawing.`);
     out.purpose = purpose;
   }
+  if (given.directBuried === true) Object.assign(out, { directBuried: true, metallic: false, typeId: undefined, innerDiameter: undefined, outerDiameter: undefined, wallThickness: undefined, magnetic: undefined, wallRho: undefined });
+  else if (given.directBuried === false || given.typeId || given.innerDiameter != null) out.directBuried = undefined;
+  if (given.beside !== undefined) out.beside = given.beside === true ? true : undefined;
   // A cleared value goes back to the built-in one of the material, where it has one.
   if (given.wallRho === "") out.wallRho = undefined;
   else if (given.wallRho != null) out.wallRho = rho(given.wallRho, "duct wall thermal resistivity", ctx.units);
@@ -673,14 +713,28 @@ function conduitFields(ctx: Context, given: Raw): Raw {
   return out;
 }
 
+/** A conduit kept beside the concrete must be wholly outside it. */
+function checkBeside(ctx: Context, conduit: Raw): void {
+  if (isInEarth(ctx.bank)) return;
+  const layout = bankLayout(ctx.root, ctx.bankId);
+  const xM = readLength(conduit.x, ctx.units);
+  const yM = readLength(conduit.y, ctx.units);
+  if (!layout?.envelope || xM == null || yM == null) return;
+  const size = conduit.directBuried === true ? 0 : conduitSize(conduit, ctx.units)?.outerDiameterM ?? 0;
+  if (!outsideConcrete(layout.envelope, { id: "", xM, yM, outerDiameterM: size })) {
+    throw new Refusal("BESIDE", `This place is in the concrete. x runs from the left face, so use an x below 0 or above ${written(layout.envelope.widthM, ctx.units)}, or a y below the bottom at ${written(layout.envelope.heightM, ctx.units)}.`);
+  }
+}
+
 function conduitAdd(ctx: Context, request: EditorRequest): Write[] {
   const given = request.conduit ?? {};
-  if (spacerSetup(ctx.root, ctx.bank)) throw new Refusal("SPACER_POSITION", "A vendor spacer sets the positions. Add a row or column to the array, or change to custom spacing.");
+  if (given.beside !== true && spacerSetup(ctx.root, ctx.bank)) throw new Refusal("SPACER_POSITION", "A vendor spacer sets the positions. Add a row or column to the array, change to custom spacing, or place the conduit beside the concrete.");
   const fields = conduitFields(ctx, given);
   const id = newId(ctx.conduits, fields.id, "D", "Conduit");
   if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit centre: x from the left face and y down from the top face.");
   const conduit: Raw = { ...fields, id };
-  if (!conduitSize(conduit, ctx.units)) throw new Refusal("CONDUIT_SIZE", "Choose a conduit type and size, or enter an inside and outside diameter.");
+  if (conduit.beside === true) checkBeside(ctx, conduit);
+  if (conduit.directBuried !== true && !conduitSize(conduit, ctx.units)) throw new Refusal("CONDUIT_SIZE", "Choose a conduit type and size, or enter an inside and outside diameter.");
   if (typeof conduit.metallic !== "boolean") throw new Refusal("CONDUIT", "Say whether the conduit is metallic.");
   return [{ path: `${ctx.path}.conduits[${ctx.conduits.length}]`, value: dropBlank(conduit) }];
 }
@@ -691,7 +745,7 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const current = ctx.conduits[index]!;
   const fields = conduitFields(ctx, request.conduit ?? {});
   const writes: Write[] = [];
-  if (spacerSetup(ctx.root, ctx.bank) && ["x", "y", "depth"].some((key) => fields[key] !== undefined)) {
+  if (current.beside !== true && spacerSetup(ctx.root, ctx.bank) && ["x", "y", "depth"].some((key) => fields[key] !== undefined)) {
     if (!request.toCustom) throw new Refusal("SPACER_POSITION", "A vendor spacer sets this position, so it cannot be typed. Change to custom spacing first.");
     writes.push({ path: `${ctx.path}.spacer`, value: { vendor: CUSTOM_SPACER } });
   }
@@ -724,7 +778,9 @@ function conduitUpdate(ctx: Context, request: EditorRequest): Write[] {
       });
     });
   }
-  if (!conduitSize({ ...current, ...fields }, ctx.units)) throw new Refusal("CONDUIT_SIZE", "The outside diameter must be larger than the inside diameter.");
+  const next = { ...current, ...fields };
+  if (next.beside === true) checkBeside(ctx, next);
+  if (next.directBuried !== true && !conduitSize(next, ctx.units)) throw new Refusal("CONDUIT_SIZE", "The outside diameter must be larger than the inside diameter.");
   return [...Object.entries(fields).map(([key, value]) => ({ path: `${at}.${key}`, value: value === "" || value === null ? undefined : value })), ...writes];
 }
 
@@ -974,6 +1030,21 @@ function circuitFields(ctx: Context, given: Raw): Raw {
     const neutral: Raw = { ...given.neutral };
     if (!blank(neutral.currentFraction)) neutral.currentFraction = atLeastZero(neutral.currentFraction, "neutral current fraction");
     if (neutral.outerDiameter != null) neutral.outerDiameter = length(neutral.outerDiameter, "neutral diameter", ctx.units, "positive");
+    if (neutral.cableRow !== undefined) {
+      const row = neutral.cableRow;
+      delete neutral.cableRow;
+      delete neutral.cable;
+      if (isRaw(row)) {
+        const entry = { ...row, id: String(row.id ?? "") } as { id: string } & CableEntry;
+        if (!blank(entry.insulationRho)) entry.insulationRho = rho(entry.insulationRho, "insulation thermal resistivity", ctx.units);
+        if (!blank(entry.jacketRho)) entry.jacketRho = rho(entry.jacketRho, "jacket thermal resistivity", ctx.units);
+        const built = library?.cable(entry.id, entry, ctx.root);
+        if (!built) throw new Refusal("NO_LIBRARY", "The cable library is not loaded in this host.");
+        if (!built.ok) throw new Refusal("CABLE", built.message);
+        if (built.value.construction !== "1/C" || built.value.shielded) throw new Refusal("CABLE", "The neutral must be a single conductor with no shield.");
+        neutral.cable = built.value.cable;
+      }
+    }
     out.neutral = neutral;
   }
   if (given.grounds != null) out.grounds = rawList(given.grounds).map((ground) => groundOf(ctx, ground));

@@ -3,7 +3,7 @@
  * Damped fixed-point loop on conductor temperature and current.
  */
 
-import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField } from "./heat.ts";
+import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField, sourceHeats } from "./heat.ts";
 import { DEFAULT_MAX_ITERATIONS } from "./limits.ts";
 import { evaluate, type Snapshot } from "./losses.ts";
 import type { Prepared } from "./prepare.ts";
@@ -85,12 +85,13 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     }
     return c;
   };
+  const extra = sourceDrops(prep, fields);
   const matrix = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   const rhs = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) {
     const iId = prep.holders.get(unknowns[i]!.circuitId)!;
     const work = prep.conductors.get(iId)!;
-    let b = work.setpointC - prep.ambient - dielectricDrop(prep, snap, fields, iId);
+    let b = work.setpointC - prep.ambient - dielectricDrop(prep, snap, fields, iId) - extra(work.src.conduitId);
     for (const jId of prep.order) {
       const c = coef(iId, jId);
       const at = column.get(jId);
@@ -116,6 +117,13 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     off.delete(back);
   }
   return x.map((value) => Math.max(0, value));
+}
+
+/** Temperature already used by outside heat sources, which the currents of this step do not change. */
+function sourceDrops(prep: Prepared, fields: Map<string, ThermalField>): (conduitId: string) => number {
+  if (prep.heatSources.length === 0) return () => 0;
+  const sources = sourceHeats(prep, fields);
+  return (conduitId) => sources.wPerFt.reduce((sum, q, i) => sum + q * sources.toConduit[i]!.get(conduitId)!, 0);
 }
 
 /** Temperature already used by dielectric loss, which does not scale with I². */

@@ -51,6 +51,7 @@
   import DrawingsDialog from "./ui/DrawingsDialog.svelte";
   import ReportsDialog from "./ui/ReportsDialog.svelte";
   import ResultDetails from "./ui/ResultDetails.svelte";
+  import AllBanks from "./ui/AllBanks.svelte";
   import ResultsStep from "./ui/ResultsStep.svelte";
   import { ductLabel, ductText, heatColour, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
   import RunPanel from "./ui/RunPanel.svelte";
@@ -1250,7 +1251,7 @@
           {#if layout && found}
             <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {origin} {edit} />
             {#key found.id}<ArrayPanel {raw} bank={found.bank} bankId={found.id} types={conduitTypes} {units} {locked} {edit} />{/key}
-            <ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
+            {#if !layout.noConcrete}<ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />{/if}
             <DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
           {:else}
             <h2>Geometry</h2>
@@ -1330,6 +1331,7 @@
         {:else if step === "results"}
           {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button> <button type="button" onclick={() => exportTables("xlsx")}>Export tables (Excel)</button> <button type="button" onclick={() => exportTables("csv")}>Export tables (CSV)</button>
           {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} ontables={exportTables} />{/if}
+          <AllBanks {units} banks={banks.map(({ id, name }) => ({ id, name, result: heldByBank[id]?.response.result ?? null, stale: heldByBank[id]?.stale ?? false, cables: Object.fromEntries(rawList(rawBanks(raw).find((item) => item.id === id)?.bank.circuits).map((item) => [shown(item.id), isRaw(item.cable) ? `${shown(item.cable.libraryId)}|${shown(item.cable.rdc20)}` : ""])) }))} />
         {:else}
           <h2>Save / open</h2>
           <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>

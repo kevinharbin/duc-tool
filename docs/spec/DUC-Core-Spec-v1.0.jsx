@@ -94,7 +94,7 @@ export default function App() {
         <Section heading="In scope">
           <BulletList
             items={[
-              "Cables from 600 V to 35 kV: 1/C, triplexed and 3/C, Cu and Al, shielded and unshielded, with or without a jacket (built-in library covers 600 V and MV-105 at 5/8, 15 and 25 kV).",
+              "Cables from 600 V to 35 kV: 1/C, triplexed and 3/C, Cu and Al, shielded and unshielded, with or without a jacket (built-in library covers 600 V, MV-105 at 5/8, 15 and 25 kV, and MV-105 Cu 1/C at 35 kV 100%).",
               "One or more independent, named duct banks per project, each its own section and report; mixed duct sizes and materials; spare or empty ducts.",
               "Duct bank geometry by array, directly on the drawing, one conduit at a time, or free placement; built-in vendor spacer library with Custom spacing.",
               "Any number of circuits per conduit; parallel conductors per phase; grounds and current-carrying neutrals.",
@@ -125,15 +125,15 @@ export default function App() {
               "Local or state NEC amendments: NFPA 70-2026 as published.",
               "Voltage drop, charging current and dielectric loss (Wd = 0 in both methods).",
               "Multiple soil ρ values: no backfill zones and no soil layers.",
+              "Soil dry-out: soil ρ is used as estimated or measured (Kevin Harbin, 2026-12-24).",
               "Estimating soil thermal resistivity: ρ always comes from the user.",
               "Field measurements (DTS, thermocouples) and field validation.",
               "Writing DWG directly (DXF is written instead and opens in AutoCAD without loss).",
               "Reading or writing other programs' native project files (`.ugs`, SKM database).",
               "Copyrighted NEC material (Annex B tables, figures, examples or NEC text) in the tool, its repo or anything shared.",
               "Enclosure entry: the tool is never used for duct spacing at enclosure entry.",
-              "What-if comparison, named snapshots and case comparison (`case.diff`).",
+              "What-if comparison (the All banks table only lists the results of the banks side by side), named snapshots and case comparison (`case.diff`).",
               "Automatic cable sizing mode; parallel-set or feeder grouping.",
-              "Termination temperature (110.14(C) [N18]) warnings.",
               "Templates, presets or a common-layout dropdown.",
               "Replacing engineering judgement or the engineer's seal.",
               "Import from AmpCalc/SKM and a vendor diff view: see Extensions spec, section 1.",
@@ -223,7 +223,7 @@ export default function App() {
               ["Comments", "Conduit and circuit comments", "Plain UTF-8 text, line breaks allowed, max 500 characters, trimmed; over-long is refused in UI and API (kept but flagged on file load). Never affect any calculation"],
               ["Cable type", "Conductor, insulation, shield (incl. Rs and mean diameter DSM [N22]), jacket, dimensions, Rdc, temperature ratings (normal and emergency), emergency-temperature source (`default standard`, `datasheet` or `user`), source citation", "Rac computed from Rdc(T)·(1+Ycs+Ycp); user override allowed but flagged"],
               ["Conduit type", "Built in: Sch 40 PVC, Sch 80 PVC, RGS by trade size, with OD, ID, area, wall ρ, magnetic flag, `metallic` flag (PVC no, RGS yes)", "Other types (EB/DB PVC, HDPE, IMC, PVC-coated RGS, RTRC, aluminium…) by user entry or CSV; `metallic` is required for these and a missing value is treated as metallic; steel adds conduit losses (Yp)"],
-              ["Thermal inputs", "Native soil ρ, concrete ρ, ambient temperature, ρ source, dry-out option", "Native soil fills everything outside the concrete. Definite numbers only"],
+              ["Thermal inputs", "Native soil ρ, concrete ρ, ambient temperature, ρ source", "Native soil fills everything outside the concrete. Definite numbers only"],
               ["External heat sources", "Location, diameter, W/m or surface temperature", "Steam/process lines"],
               ["Results", "Per position: I, T, Rdc, Rac, Yc, Ys, losses, Ri, Rj, Rsd, Rd, Re, mutual ΔT, sensitivity; per variant (Basic, Reinforced) and per rating (normal, emergency)", "Kept with an input hash"],
             ]}
@@ -399,7 +399,7 @@ export default function App() {
           items={[
             "Generic rows (no cited vendor product) carry a 'Generic' flag and their reference standards, shown in the library table, UI and report. NEC Chapter 9 dimensions are not reproduced in any row.",
             "Vendor rows carry vendor, product line, spec number, catalog number, page and revision date; read-only (copy to modify).",
-            "Not built in (vendor CSV or later data update): 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
+            "Built in since 2026-12-24 (Kevin Harbin): 35 kV 100% Cu 1/C, Southwire SPEC 46701. Not built in (vendor CSV or later data update): other 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
             "MC armor (L5) is not a shield.",
             "LV emergency temperature by insulation type (decided 18 Nov 2026): thermoset insulation (XHHW-2, RHW-2/USE-2 and the XLPE or EPR conductors in L2–L6) defaults to 130 °C emergency, citing ICEA S-95-658 / NEMA WC 70 (current edition to confirm). Thermoplastic insulation (L1 THHN/THWN-2) has no emergency rating unless the user enters one. The user can edit any value. Vendor data sheets (e.g. Southwire, Prysmian) can confirm a specific cable, and then the source becomes 'datasheet'. Standards are cited by name only.",
           ]}
@@ -436,7 +436,7 @@ export default function App() {
               "The IEC-style method is labelled 'IEC-style, unverified' wherever a method name appears: method picker, results header, heat-map labels, PDF report (front page, running header and method section), DXF title text, CSV/XLSX headers, and every AI/MCP response (`method: \"iec-style\"`, `verified: false`). Choosing it shows a one-line note that Neher-McGrath is the validated reference.",
               "Both are in the MVP. The method is selected per bank; only the selected method runs, and results are labelled with it.",
               "Mutual heating: Kennelly image method. Duct bank envelope: geometric factor Gb.",
-              "Dielectric loss is zero (Wd = 0) in both methods; justified for MV-105 at 5 to 25 kV.",
+              "Dielectric loss is zero (Wd = 0) in both methods; justified for MV-105 at 5 to 25 kV. A bank with cable rated above 25 kV shows a warning (2026-12-24).",
             ]}
           />
         </Section>
@@ -588,6 +588,9 @@ export default function App() {
               "Steel conduit pipe loss: uses the Neher-McGrath (1957) formulation, cited by name and section only, and is on by default for steel (magnetic metallic) conduit; the user may turn it off per bank, flagged in the report. Wall loss at 60 Hz, with S and DP in inches and Rdc in µΩ/ft: triangular Yp = (0.89·S − 0.115·DP)/Rdc; cradled Yp = (0.34·S + 0.175·DP)/Rdc; 3/C Yp = (1.54·S − 0.115·DP)/Rdc; never below zero; × (f/60)^1.5 at other frequencies. A flat set in one conduit, or a 1/C set with no arrangement entered, uses the cradled form; the missing arrangement also gives a warning. In magnetic conduit Ycs, Ycp and Ysc are also multiplied by 1.7 (Kevin Harbin, 2026-12-22, replacing the wall-resistivity form of 2026-12-15). The paper's 0.8 multiplier is for iron conduit and is not used. The 1.7 and the 3/C form are not yet checked against a clean copy of the paper and stay EXAMPLE DATA.",
               "Magnetic steel wall thermal resistivity (owner note, Kevin Harbin, issue #8 comment 7327694084, 2026-12-01): when wallRho is omitted, 0.020 K·m/W (2.0 °C·cm/W, k ≈ 50 W/(m·K)). A supplied wallRho replaces it. Wall resistance per total watt is T = (ρ_th / 2π) · ln(Do/Di), evaluated with the engine's 0.012 thermal ohm-ft factor; reported Rd is that value times the phase count. Nonmagnetic walls keep the thin-wall form.",
               "Termination limit (2026-12-24): `terminationLimitC` of a bank, set with `bank.update`, caps the normal temperature limit of every cable of 2 kV or less in it [NEC 110.14(C)]. A lower limit on a circuit still counts; medium-voltage cables and emergency limits are not changed. Without it, a cable of 2 kV or less rated above 75 °C gives the warning TERMINATION_LIMIT.",
+              "Outside the concrete (2026-12-24): a conduit wholly outside the envelope is calculated as laid in the earth. `beside: true` keeps it out of arrays, spacers and cover; `directBuried: true` is a place for cables with no conduit. `installation` direct-buried-conduit is a bank with no concrete.",
+              "External heat sources (2026-12-24): `heatSources` of a bank, each with x, depth, diameter and either heat per length or surface temperature. A crossing is calculated as if it ran alongside.",
+              "Neutral size (2026-12-24): `neutral.cable` holds the neutral's own cable. An older file that gives only a size gets a note, and the neutral is calculated as the phase cable.",
               "Single-phase circuits (2026-12-24): with one phase conductor per set, a current-carrying neutral counts as a cable in the duct air-gap resistance, and proximity effect between the line and the neutral is not counted. With two, proximity effect uses the three-phase formula. The result states both as assumptions.",
               "PVC wall thermal resistivity (Kevin Harbin, 2026-12-23): when wallRho is omitted on a built-in Sch 40 or Sch 80 PVC conduit, 6.0 K·m/W (600 °C·cm/W), from IEC 60287-2-1 for PVC duct as listed by Cableizer. A supplied wallRho replaces it. Other nonmetallic conduits need an entered value.",
               "Emergency solve: a conductor with no emergency limit stays at its normal current (it still heats its neighbours) and its emergency result shows 'n/a' in the report.",
@@ -1072,7 +1075,7 @@ export default function App() {
             "Backfill zones and layered soils (more than one soil ρ).",
             "IEC 60853 hourly-profile cyclic rating.",
             "Voltage drop, charging current and dielectric loss.",
-            "More built-in cable types now left to vendor CSV: 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
+            "More built-in cable types now left to vendor CSV: other 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
           ]}
         />
       </Section>

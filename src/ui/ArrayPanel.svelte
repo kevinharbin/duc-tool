@@ -25,7 +25,7 @@
   let array = $derived(isRaw(bank.array) ? bank.array : {});
   let spacer = $derived(isRaw(bank.spacer) ? bank.spacer : {});
   let isArray = $derived(bank.layoutMode === "array");
-  let empty = $derived(rawList(bank.conduits).length === 0);
+  let empty = $derived(rawList(bank.conduits).every((item) => item.beside === true));
   let spacers = $derived(allSpacers(raw));
   let unit = $derived(units === "us" ? "in" : "mm");
   let setup = $derived(spacerSetup(raw, bank));
@@ -59,7 +59,7 @@
   let separations = $derived([...new Set(spacers.filter((row) => row.vendor === form.vendor && fits(row.tradeSize)).map((row) => row.separationIn))].sort((a, b) => a - b));
 
   /** Conduits placed by hand, and the rows and columns they stand in. */
-  let standing = $derived(isArray || empty ? [] : (bankLayout(raw, bankId)?.conduits ?? []));
+  let standing = $derived(isArray || empty ? [] : (bankLayout(raw, bankId)?.conduits ?? []).filter((item) => !item.beside));
   let grid = $derived(standing.length ? gridOf(standing.map((item) => ({ x: item.xM, y: item.yM, r: item.outerDiameterM / 2 }))) : null);
   let largestIn = $derived(Math.max(0, ...standing.map((item) => item.outerDiameterM / M_PER_IN)));
   let holding = $derived([...new Set(spacers.filter((row) => row.vendor === form.vendor && spacerFor(spacers, row.vendor, row.separationIn, largestIn)).map((row) => row.separationIn))].sort((a, b) => a - b));

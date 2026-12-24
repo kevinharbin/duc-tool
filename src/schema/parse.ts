@@ -24,6 +24,7 @@ import type {
   Installation,
   Metal,
   MethodId,
+  HeatSource,
   NormalizedBank,
   NormalizedCircuit,
   NormalizedConduit,
@@ -258,6 +259,31 @@ function parseBank(
     mustBe(errors, alpha, "positive", "soil diffusivity", `${path}.diffusivity.alphaIn2PerHour`);
   }
 
+  const heatSources = (Array.isArray(raw.heatSources) ? raw.heatSources : []).flatMap((item, i): HeatSource[] => {
+    const at = `${path}.heatSources[${i}]`;
+    if (!isRecord(item)) {
+      errors.push({ code: "HEAT_SOURCE", message: "A heat source must be an object.", path: at });
+      return [];
+    }
+    const place = (["x", "depth", "diameter"] as const).map((key) => requiredLength(item[key], `${at}.${key}`, units, LENGTH_SECTION, errors));
+    mustBe(errors, place[1] ?? null, "positive", "heat source depth", `${at}.depth`);
+    mustBe(errors, place[2] ?? null, "positive", "heat source diameter", `${at}.diameter`);
+    const id = String(item.id ?? "").trim();
+    if (!id) errors.push({ code: "HEAT_SOURCE", message: "A heat source needs a name.", path: `${at}.id` });
+    if ((item.heat == null) === (item.surfaceC == null)) {
+      errors.push({ code: "HEAT_SOURCE", message: `Give heat source ${id} either its heat per length or its surface temperature, not both.`, path: at });
+      return [];
+    }
+    const wattsPerM = item.heat == null ? null : parseWattsPerMetre(item.heat, `${at}.heat`, errors);
+    mustBe(errors, wattsPerM, "zero-up", "heat of the source", `${at}.heat`);
+    const surfaceC = item.surfaceC == null ? null : requiredQuantity(item.surfaceC, `${at}.surfaceC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${at}.surfaceC`));
+    if (surfaceC != null && ambient != null && surfaceC <= ambient) errors.push({ code: "HEAT_SOURCE", message: `The surface of heat source ${id} must be hotter than the ambient earth.`, path: `${at}.surfaceC` });
+    const [xM, depthM, diameterM] = place;
+    if (!id || xM == null || depthM == null || diameterM == null || (wattsPerM == null && surfaceC == null)) return [];
+    return [{ id, xM, depthM, diameterM, wattsPerM, surfaceC }];
+  });
+  if (new Set(heatSources.map((item) => item.id)).size < heatSources.length) errors.push({ code: "HEAT_SOURCE", message: "Two heat sources have the same name. Give each its own.", path: `${path}.heatSources` });
+
   const conduits: NormalizedConduit[] = [];
   const conduitRaw = Array.isArray(raw.conduits) ? raw.conduits : [];
   if (conduitRaw.length === 0 && installation !== "direct-buried-cable") {
@@ -308,6 +334,7 @@ function parseBank(
     diffusivity: { mode: diffMode, alphaIn2PerHour: alpha },
     envelope,
     installation,
+    ...(heatSources.length > 0 ? { heatSources } : {}),
     conduits,
     circuits,
     conductors,
@@ -333,6 +360,17 @@ function parseConduit(
   const x = requiredLength(raw.x, `${path}.x`, units, LENGTH_SECTION, errors);
   const yGiven = raw.y == null ? null : requiredLength(raw.y, `${path}.y`, units, LENGTH_SECTION, errors);
   const depth = raw.depth == null ? null : requiredLength(raw.depth, `${path}.depth`, units, LENGTH_SECTION, errors);
+  if (raw.directBuried === true) {
+    if (x == null || (yGiven == null && depth == null)) {
+      if (x != null) errors.push({ code: "CONDUIT_DEPTH", message: `${id || path} needs a depth.`, path: `${path}.depth` });
+      return null;
+    }
+    const y = conduitY(yGiven, depth, topDepthM);
+    return {
+      id: id || path, xM: x, yM: y, depthM: depth ?? (topDepthM == null ? y : null), innerDiameterM: 0, outerDiameterM: 0, wallRhoKmPerW: 0,
+      metallic: false, magnetic: false, pipeLossFactor: null, ductMedium: "nonmetallic-in-concrete", directBuried: true,
+    };
+  }
   const inner = requiredLength(raw.innerDiameter ?? raw.idIn, `${path}.innerDiameter`, units, LENGTH_SECTION, errors);
   const wall = raw.wallThickness == null ? null : requiredLength(raw.wallThickness, `${path}.wallThickness`, units, LENGTH_SECTION, errors);
   const outerExplicit = raw.outerDiameter == null ? null : requiredLength(raw.outerDiameter, `${path}.outerDiameter`, units, LENGTH_SECTION, errors);
@@ -583,6 +621,7 @@ function parseCircuit(
   }
   const notes: string[] = [];
   if (capped) notes.push(`Circuit ${id || path}: rated at ${termination} °C, the termination limit of the bank [NEC 110.14(C)], not at the ${ownLimit} °C of its cable.`);
+  if (isRecord(raw.neutral) && raw.neutral.size != null && !isRecord(raw.neutral.cable)) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
   if (phaseCount === 1 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
   if (phaseCount === 2 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each set. Proximity effect uses the three-phase formula.`);
   const conductorIds: string[] = [];
@@ -618,10 +657,16 @@ function parseCircuit(
     : 0;
   if (installation === "direct-buried-cable" && defaultDepth == null) return;
 
-  const pushConductor = (kind: "phase" | "neutral" | "ground", phase: string | null, conduitId: string, index: number, ownShield: NormalizedConductor["shield"], set?: number) => {
+  const pushConductor = (kind: "phase" | "neutral" | "ground", phase: string | null, conduitId: string, index: number, ownShield: NormalizedConductor["shield"], set?: number, own?: NormalizedConductor | null) => {
     const cid = `${id}.${kind}.${index + 1}`;
-    conductors.push({ ...baseCable, id: cid, conduitId, kind, phase, shield: ownShield, ...(set == null ? {} : { set }) });
+    conductors.push({ ...baseCable, ...own, id: cid, conduitId, kind, phase, shield: ownShield, ...(set == null ? {} : { set }) });
     conductorIds.push(cid);
+  };
+  /** A neutral with a cable of its own, read in the same way as the cable of a circuit. */
+  const ownNeutral = (circuit: Record<string, unknown>, own: Record<string, unknown>): NormalizedConductor | null => {
+    const read: NormalizedConductor[] = [];
+    parseCircuit({ id, cable: own, construction: "1/C", conduitId: conduits[0]?.id ?? "-", phases: 1, loadFactor: circuit.loadFactor, role: "solve-for" }, `${path}.neutral`, units, "duct-bank", conduits, errors, [], [], read, termination);
+    return read[0] ?? null;
   };
   const neutralPlaces = new Map<number, string>();
   if (placements) {
@@ -656,7 +701,8 @@ function parseCircuit(
     const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
       : (own.find((c) => c.phase === "A" && (c.set ?? 1) === 1) ?? own[0])?.conduitId ?? home;
-    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null);
+    const own1 = isRecord(raw.neutral) && isRecord(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
+    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null, undefined, own1);
   }
   circuits.push({
     id: id || path,
@@ -677,6 +723,7 @@ function parseCircuit(
     arrangementEntered: raw.arrangement != null,
     ...(notes.length > 0 ? { notes } : {}),
     ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
+    ...(Number(cable.ratedKv) > 25 ? { above25Kv: true as const } : {}),
     ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,
     construction,

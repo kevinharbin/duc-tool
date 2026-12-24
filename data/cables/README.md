@@ -2,7 +2,7 @@
 
 Core spec v1.0 §4 families L1–L6, M1, M2, M5, M6. Tracked in #45 and #46.
 
-- `L1.json` … `M6.json`: 694 rows (635 from PR #95, plus 51 fill rows added 2026-11-25 and 8 added 2026-12-23, from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
+- `L1.json` … `M6.json`: 703 rows (635 from PR #95, plus 51 fill rows added 2026-11-25, 8 added 2026-12-23 and 9 added 2026-12-24, from Southwire, Prysmian/Encore and Okonite sheets). Every row cites vendor, product line, spec number, page, revision and URL. Values are copied as printed; missing values are null with a reason (`nulls`).
 - `SCHEMA.md`: field definitions, including `flags` and `rdc_source`.
 - `GAPS.md`: coverage under the three-vendor rule (Southwire, Prysmian incl. Encore Wire and General Cable, Okonite): fill sources, out-of-scope cells, primary vendor per family.
 - `CORRECTIONS.md`: every printed value the tool does not use, what replaced it, why, and whether the vendor confirmed it.

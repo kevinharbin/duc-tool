@@ -3,6 +3,7 @@
  * Bank preparation. Structural checks and the working state the loop mutates.
  */
 
+import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
@@ -31,6 +32,7 @@ import type {
   NormalizedConduit,
   NormalizedConductor,
   RatingKind,
+  HeatSource,
 } from "./types.ts";
 
 /** 5e-7 m²/s, converted with 1550 in²/m². Standard value when site data is unavailable. */
@@ -81,6 +83,8 @@ export interface WorkConduit {
   gapCableCount: number;
   gapCableOdIn: number;
   directBuried: boolean;
+  /** False in a bank with no concrete, and for a conduit in the earth beside it. */
+  inConcrete: boolean;
   /** Phase cables only. Printed Re, Rsd and Rd use this count, not a neutral conductor. */
   phaseCount: number;
   /** Set for a direct-buried position. Null for a real duct, which uses its outside diameter. */
@@ -124,6 +128,7 @@ export interface Prepared {
   depthToCenterIn: number | null;
   hasConcrete: boolean;
   rhoEarth: number;
+  heatSources: HeatSource[];
   rhoConcrete: number;
   ambient: number;
   frequency: number;
@@ -239,7 +244,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       });
     }
   }
-  errors.push(...buriedOverlaps(bank));
+  errors.push(...buriedOverlaps(bank), ...earthIssues(bank));
   const rhoEarthCcm = bank.earthRhoKmPerW / 0.01;
   const rhoConcCcm = bank.concreteRhoKmPerW / 0.01;
   if (rhoEarthCcm < 30 || rhoEarthCcm > 300) {
@@ -267,6 +272,33 @@ function buriedOverlaps(bank: NormalizedBank): Issue[] {
     const who = a.circuitId === b.circuitId ? `Cables of circuit ${a.circuitId}` : `Circuits ${a.circuitId} and ${b.circuitId}`;
     return [{ code: "BURIED_OVERLAP", message: `${who} are buried in the same place. Give each position its own x or depth, at least one cable diameter apart.`, path: a.circuitId }];
   }));
+}
+
+/** Laid in the earth, although the bank has concrete. */
+function inEarth(bank: NormalizedBank, conduit: NormalizedConduit): boolean {
+  return bank.envelope != null && outsideConcrete(bank.envelope, { ...conduit, yM: conduit.depthM == null ? conduit.yM : conduit.depthM - bank.envelope.topDepthM });
+}
+
+/** Things in the earth that are in the way of something else. */
+function earthIssues(bank: NormalizedBank): Issue[] {
+  const errors: Issue[] = [];
+  const top = bank.envelope?.topDepthM ?? 0;
+  const spots = bank.conduits.map((conduit) => ({
+    conduit,
+    depthM: conduit.depthM ?? top + conduit.yM,
+    odM: conduit.directBuried ? Math.max(0, ...bank.conductors.filter((item) => item.conduitId === conduit.id).map((item) => item.jacketOuterDiameterM)) : conduit.outerDiameterM,
+  }));
+  for (const source of bank.heatSources ?? []) {
+    if (source.depthM <= source.diameterM / 2) errors.push({ code: "HEAT_SOURCE", message: `Heat source ${source.id} must be wholly below grade.`, path: source.id });
+    if (bank.installation === "duct-bank" && bank.envelope && !outsideConcrete(bank.envelope, { id: source.id, xM: source.xM, yM: source.depthM - top, outerDiameterM: source.diameterM })) {
+      errors.push({ code: "HEAT_SOURCE", message: `Heat source ${source.id} is in the concrete. Its place must be in the earth outside it.`, path: source.id });
+    }
+    const hit = spots.find((spot) => Math.hypot(spot.conduit.xM - source.xM, spot.depthM - source.depthM) < (spot.odM + source.diameterM) / 2);
+    if (hit) errors.push({ code: "HEAT_SOURCE", message: `Heat source ${source.id} overlaps ${hit.conduit.id}.`, path: source.id });
+    const other = (bank.heatSources ?? []).find((item) => item !== source && item.id > source.id && Math.hypot(item.xM - source.xM, item.depthM - source.depthM) < (item.diameterM + source.diameterM) / 2);
+    if (other) errors.push({ code: "HEAT_SOURCE", message: `Heat sources ${source.id} and ${other.id} overlap.`, path: source.id });
+  }
+  return errors;
 }
 
 /** Outside of one 3/C core, m: over the copper tape when screened, otherwise over the insulation. */
@@ -403,6 +435,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       gapCableCount,
       gapCableOdIn,
       directBuried: conduit.directBuried,
+      inConcrete: hasConcrete && !inEarth(bank, conduit),
       phaseCount: Math.max(1, phaseMembers.length),
       effectiveDiameterIn: conduit.directBuried
         ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
@@ -416,12 +449,25 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
+  const lossy = bank.circuits.filter((circuit) => circuit.above25Kv && circuit.dielectricWPerM === 0).map((circuit) => circuit.id);
+  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: cable rated above 25 kV. Its dielectric loss is not counted, so the ampacity shown is too high: by about 1% for one circuit alone, and by up to about 6% in a crowded bank.`, path: lossy[0]! });
   const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
   if (open.length > 0) {
     warnings.push({
       code: "TERMINATION_LIMIT",
       message: `${open.length === 1 ? "Circuit" : "Circuits"} ${open.join(", ")}: rated above 75 °C, and the bank has no termination limit. Equipment terminations are often rated 60 °C or 75 °C [NEC 110.14(C)]. Enter the termination limit in the Run step. Enter the cable's own limit there if the terminations allow it.`,
     });
+  }
+
+  if (hasConcrete && bank.conduits.some((conduit) => inEarth(bank, conduit))) {
+    assumptions.push("A conduit or cable outside the concrete is taken as laid in the earth. Between it and the conduits in the concrete the image term uses the earth thermal resistivity, with no Gb correction (Core equation 3).");
+  }
+  const bare = hasConcrete ? bank.conduits.filter((conduit) => conduit.directBuried && !inEarth(bank, conduit)).map((conduit) => conduit.id) : [];
+  if (bare.length > 0) {
+    warnings.push({ code: "CABLE_IN_CONCRETE", message: `${bare.join(", ")}: a cable with no conduit lies inside the concrete outline. That is right when the outline stands for backfill, not for concrete.`, path: bare[0]! });
+  }
+  if (bank.heatSources?.length) {
+    assumptions.push("An outside heat source is a line source in the earth with its image above grade. Heat entered as W is steady. A surface temperature is held, and the heat it gives is worked out with the heat of the cables counted.");
   }
 
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
@@ -548,6 +594,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     alphaMode: bank.diffusivity.mode,
     depthToCenterIn,
     hasConcrete,
+    heatSources: bank.heatSources ?? [],
     rhoEarth,
     rhoConcrete,
     ambient: bank.ambientEarthC,

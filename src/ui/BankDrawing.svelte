@@ -49,14 +49,22 @@
   let text = $derived(span * 0.03);
 
   let pad = $derived(span * 0.17);
-  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
-  let viewTop = $derived(Math.min(-pad * 0.7, (tapeY ?? 0) - text * 1.8));
-  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0) ? 1.8 : 1));
-  let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
+  /** Room for a conduit or cable laid beside the concrete. */
+  let out = $derived({
+    left: Math.max(0, ...conduits.map((c) => -(c.xM - c.outerDiameterM / 2) * IN_PER_M)),
+    right: Math.max(0, ...conduits.map((c) => (c.xM + c.outerDiameterM / 2) * IN_PER_M - width)),
+    top: Math.max(0, ...conduits.map((c) => -(c.yM - c.outerDiameterM / 2) * IN_PER_M)),
+    low: Math.max(0, ...conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M - height)),
+  });
+  let noteLines = $derived((layout.heatNotes?.length ?? 0) * 1.1);
+  let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
+  let viewTop = $derived(Math.min(-pad * 0.7 - out.top, (tapeY ?? 0) - text * 1.8));
+  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 || out.right > 0) ? 1.8 : 1));
+  let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let names = $derived(nameTags(conduits, text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
-  let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
+  let covers = $derived(concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits }));
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
 
@@ -193,7 +201,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad} ${viewTop} ${width + pad + viewRight} ${height + pad * 1.9 - viewTop}`}
+  viewBox={`${-pad - out.left} ${viewTop} ${width + pad + viewRight + out.left + out.right} ${height + out.low + pad * 1.9 + noteLines * text - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}. The arrow keys move between conduits.`}
   onpointermove={move}
@@ -203,9 +211,9 @@
   onpointerleave={() => (ghost = null)}
 >
   {#if layout.envelope}
-    <rect x="0" y="0" {width} {height} class="concrete" class:changed={changed.bank} />
+    <rect x="0" y="0" {width} {height} class="concrete" class:earth={layout.noConcrete} class:changed={changed.bank} />
     <text x={width / 2} y={-text * 0.7} font-size={text} text-anchor="middle">
-      {layout.variant === "reinforced" ? "Reinforced · " : ""}Top at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · concrete {show(width)} × {show(height)}{changed.bank ? " · AI" : ""}
+      {layout.variant === "reinforced" ? "Reinforced · " : ""}{layout.noConcrete ? "In earth, no concrete · outline top" : "Top"} at {show(layout.envelope.topDepthM * IN_PER_M)} {units === "us" ? "in" : "mm"} · {layout.noConcrete ? "outline" : "concrete"} {show(width)} × {show(height)}{changed.bank ? " · AI" : ""}
     </text>
   {/if}
 
@@ -217,17 +225,17 @@
   {/if}
 
   {#each columns as x, i (x)}
-    <line x1={x} x2={x} y1={height * 0.98} y2={height + pad * 0.62} class="extension" />
+    <line x1={x} x2={x} y1={height * 0.98} y2={height + out.low + pad * 0.62} class="extension" />
     {#if i > 0}
-      <line x1={columns[i - 1]} x2={x} y1={height + pad * 0.5} y2={height + pad * 0.5} class="dimension" />
-      <text x={(columns[i - 1]! + x) / 2} y={height + pad * 0.5 - text * 0.35} font-size={text} text-anchor="middle">{show(x - columns[i - 1]!)}</text>
+      <line x1={columns[i - 1]} x2={x} y1={height + out.low + pad * 0.5} y2={height + out.low + pad * 0.5} class="dimension" />
+      <text x={(columns[i - 1]! + x) / 2} y={height + out.low + pad * 0.5 - text * 0.35} font-size={text} text-anchor="middle">{show(x - columns[i - 1]!)}</text>
     {/if}
   {/each}
   {#each rows as y, i (y)}
-    <line x1={width * 0.98} x2={width + pad * 0.62} y1={y} y2={y} class="extension" />
+    <line x1={width * 0.98} x2={width + out.right + pad * 0.62} y1={y} y2={y} class="extension" />
     {#if i > 0}
-      <line x1={width + pad * 0.5} x2={width + pad * 0.5} y1={rows[i - 1]} y2={y} class="dimension" />
-      <text x={width + pad * 0.5 + text * 0.3} y={(rows[i - 1]! + y) / 2 + text * 0.35} font-size={text}>{show(y - rows[i - 1]!)}</text>
+      <line x1={width + out.right + pad * 0.5} x2={width + out.right + pad * 0.5} y1={rows[i - 1]} y2={y} class="dimension" />
+      <text x={width + out.right + pad * 0.5 + text * 0.3} y={(rows[i - 1]! + y) / 2 + text * 0.35} font-size={text}>{show(y - rows[i - 1]!)}</text>
     {/if}
   {/each}
 
@@ -254,8 +262,8 @@
       onkeydown={(event) => key(event, conduit.id)}
     >
       {#if overlay?.ducts[conduit.id]}<title>{overlay.ducts[conduit.id]!.text}</title>{/if}
-      <circle {cx} {cy} {r} class="wall" />
-      <circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" style:fill={overlay?.ducts[conduit.id]?.fill} />
+      <circle {cx} {cy} {r} class="wall" class:earth={conduit.buried} />
+      {#if !conduit.buried || overlay?.ducts[conduit.id]?.fill}<circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" style:fill={overlay?.ducts[conduit.id]?.fill} />{/if}
       {#each conduit.cables as cable (cable.id)}
         {#if cable.centre}
           {@const x = cx + cable.centre.xM * IN_PER_M}
@@ -310,8 +318,11 @@
     <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
     <text x="0" y={tapeY - text * 0.35} font-size={text * 0.75}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
   {/if}
+  {#each layout.heatNotes ?? [] as note, i (i)}
+    <text x="0" y={height + out.low + pad * 1.55 + text * 1.1 * (i + (layout.drawingNotes ? 1 : 0))} font-size={text * 0.8}>{note}</text>
+  {/each}
   {#if layout.drawingNotes}
-    <text x="0" y={height + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
+    <text x="0" y={height + out.low + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
   {/if}
   {#if carry?.moved}
     <circle cx={carry.x * IN_PER_M} cy={carry.y * IN_PER_M} r={(carry.cable.diameterM / 2) * IN_PER_M} class="ghost" />
@@ -326,6 +337,7 @@
 <style>
   svg { display: block; width: 100%; max-height: 34rem; background: #faf8f3; border: 1px solid #c9c0b2; border-radius: 0.4rem; user-select: none; }
   .placing { cursor: crosshair; }
+  rect.earth, circle.earth { fill: none; stroke-dasharray: 0.6 0.4; }
   text { fill: #1c1915; pointer-events: none; font-variant-numeric: tabular-nums; }
   text.light { fill: #fff; }
   .concrete { fill: #e7e1d6; stroke: #1c1915; vector-effect: non-scaling-stroke; }

@@ -53,7 +53,7 @@ function measure(diameters: number[], innerDiameterM: number, { N11, N12 }: Stan
 
 /** `values` are the project's N# values, which a standards dataset can replace. */
 export function ductChecks(layout: BankLayout, values: StandardsValues = BUILTIN_VALUES): DuctCheck[] {
-  return layout.conduits.map((conduit) => check(layout, conduit, values));
+  return layout.conduits.filter((conduit) => !conduit.buried).map((conduit) => check(layout, conduit, values));
 }
 
 function check(layout: BankLayout, conduit: LayoutConduit, values: StandardsValues): DuctCheck {
@@ -92,8 +92,8 @@ function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[]
   });
   if (!next) return { size: null, reason: `No larger ${current.materialLabel} size clears both checks.` };
   const bigger = layout.conduits.map((item) => (item.id === conduit.id ? { ...item, outerDiameterM: next.odIn * M_PER_IN } : item));
-  const geometry = geometryIssues({ envelope: layout.envelope, conduits: bigger });
-  const before = new Set(geometryIssues({ envelope: layout.envelope, conduits: layout.conduits }).errors.map((issue) => issue.message));
+  const geometry = geometryIssues({ envelope: layout.noConcrete ? null : layout.envelope, conduits: bigger });
+  const before = new Set(geometryIssues({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits }).errors.map((issue) => issue.message));
   return {
     size: {
       typeId: next.id,

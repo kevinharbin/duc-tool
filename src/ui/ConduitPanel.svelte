@@ -35,7 +35,9 @@
   }
   let { bankId, conduits, layout, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry }: Props = $props();
 
-  let material = $state<ConduitMaterial | "project" | "other">("sch40-pvc");
+  let material = $state<ConduitMaterial | "project" | "other" | "none">("sch40-pvc");
+  let beside = $state(false);
+  let outside = $derived(!layout.noConcrete && (fixed || beside));
   let size = $state("");
   let innerDiameter = $state("");
   let outerDiameter = $state("");
@@ -53,13 +55,16 @@
   let drawn = $derived(layout.conduits.find((item) => item.id === selectedId) ?? null);
 
   function fields(): Raw {
+    const place = outside ? { beside: true } : {};
+    if (material === "none") return { directBuried: true, ...place };
     const wall = wallRho.trim() ? { wallRho: wallRho.trim() } : {};
     return material === "other"
-      ? { innerDiameter, outerDiameter, metallic: steel, magnetic: steel, ...wall }
-      : { typeId: size, ...wall };
+      ? { innerDiameter, outerDiameter, metallic: steel, magnetic: steel, ...wall, ...place }
+      : { typeId: size, ...wall, ...place };
   }
 
   function ready(): string {
+    if (material === "none") return "";
     if (material !== "other") return size ? "" : "Choose a size.";
     return innerDiameter.trim() && outerDiameter.trim() ? "" : "Enter the inside and outside diameter.";
   }
@@ -97,6 +102,7 @@
   }
 
   function typeLabel(conduit: Raw): string {
+    if (conduit.directBuried === true) return "No conduit";
     const type = findConduitType(shown(conduit.typeId), types);
     return type ? `${type.tradeSize} in ${type.materialLabel}` : "Entered size";
   }
@@ -143,14 +149,14 @@
           <tr class:selected={id === selectedId}>
             <td><button type="button" aria-pressed={id === selectedId} class:pressed={id === selectedId} onclick={() => onselect(id)}>{id}</button>{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</td>
             <td>{typeLabel(conduit)}</td>
-            <td><Field hideLabel tip="conduitX" label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked || fixed} oncommit={set(id, "x")} /></td>
-            <td><Field hideLabel tip="conduitY" label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked || fixed} oncommit={set(id, "y")} /></td>
+            <td><Field hideLabel tip="conduitX" label={`${id} x`} value={place ? entryLength(place.xM, units) : shown(conduit.x)} disabled={locked || (fixed && conduit.beside !== true)} oncommit={set(id, "x")} /></td>
+            <td><Field hideLabel tip="conduitY" label={`${id} y`} value={place ? entryLength(place.yM, units) : shown(conduit.y)} disabled={locked || (fixed && conduit.beside !== true)} oncommit={set(id, "y")} /></td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre. Click a heading to sort the list.{fixed ? " The vendor spacer sets both. Rows and columns are in the Geometry step." : ""}</p>
+  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre. Click a heading to sort the list.{fixed ? " The vendor spacer sets both, except for conduits beside the concrete. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
 {#if !fixed}
@@ -162,11 +168,11 @@
   {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
   <div class="grid">
     <Field label="Id" tip="conduitId" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
-    <Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
+    {#if selected.directBuried !== true}<Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       placeholder={pvcWallText(selected.typeId, units)}
-      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (IEC 60287-2-1)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />
+      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (IEC 60287-2-1)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
   </div>
-  <p class="note">{selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
+  <p class="note">{selected.directBuried === true ? "Cables laid in the earth with no conduit. The dashed circle goes round them." : selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
   {#if drawn}
     {#if check && check.cableCount > 0}
       <p><Term tip="fill">Fill</Term> {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
@@ -182,21 +188,22 @@
   {#if confirming === selectedId}<button type="button" onclick={() => (confirming = "")}>Keep</button>{/if}
 {/if}
 
-{#if !fixed}
-<h3>Add a conduit</h3>
+<h3>{fixed ? "Add a conduit beside the concrete" : "Add a conduit"}</h3>
+{#if !fixed && !layout.noConcrete}<label class="check" data-tip="besideConcrete"><input type="checkbox" bind:checked={beside} disabled={locked} /> <span class="tip">Beside the concrete, in the earth</span></label>{/if}
 <div class="grid">
   <label data-tip="conduitType"><span class="tip">Type</span>
     <select bind:value={material} disabled={locked} onchange={() => { size = ""; onplacing(null); }}>
       {#each CONDUIT_MATERIALS as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
       {#if types.some((type) => type.material === "project")}<option value="project">Project types</option>{/if}
       <option value="other">Other</option>
+      <option value="none">No conduit (cable in earth)</option>
     </select>
   </label>
   {#if material === "other"}
     <label data-tip="innerDiameter"><span class="tip">ID ({unit})</span> <input bind:value={innerDiameter} inputmode="decimal" disabled={locked} /></label>
     <label data-tip="outerDiameter"><span class="tip">OD ({unit})</span> <input bind:value={outerDiameter} inputmode="decimal" disabled={locked} /></label>
     <label class="check" data-tip="magneticSteel"><input type="checkbox" bind:checked={steel} disabled={locked} /> <span class="tip">Magnetic steel</span></label>
-  {:else}
+  {:else if material !== "none"}
     <label data-tip="tradeSize"><span class="tip">Trade size</span>
       <select bind:value={size} disabled={locked} onchange={() => onplacing(null)}>
         <option value="">Choose</option>
@@ -204,11 +211,13 @@
       </select>
     </label>
   {/if}
-  <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" placeholder={material === "other" ? "" : pvcWallText(size, units)} disabled={locked} /></label>
+  {#if material !== "none"}<label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" placeholder={material === "other" ? "" : pvcWallText(size, units)} disabled={locked} /></label>{/if}
   <label data-tip="conduitX"><span class="tip">x ({unit})</span> <input bind:value={x} inputmode="decimal" disabled={locked} /></label>
   <label data-tip="conduitY"><span class="tip">y ({unit})</span> <input bind:value={y} inputmode="decimal" disabled={locked} /></label>
 </div>
+{#if outside}<p class="note">x runs from the left face of the concrete: below 0 is to its left, above {entryLength(layout.envelope?.widthM ?? 0, units)} is to its right. y runs down from the top of the concrete.</p>{/if}
 <button type="button" disabled={locked} onclick={add}>Add at x, y</button>
+{#if material !== "none"}
 <button type="button" disabled={locked} aria-pressed={placing != null} class:pressed={placing != null} onclick={togglePlacing}>
   {placing ? "Stop placing" : "Place on drawing"}
 </button>

@@ -9,7 +9,7 @@ import { bankSvg, showLength } from "../drawing/bank-svg.ts";
 import type { BankSolveReport, CircuitReport } from "../engine/report.ts";
 import type { Issue, NormalizedBank, NormalizedCircuit } from "../engine/types.ts";
 import { edgeDistanceM } from "../engine/reinforced.ts";
-import { IN_PER_M } from "../engine/units.ts";
+import { IN_PER_M, M_PER_FT } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ABOUT } from "../library/help.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
@@ -156,11 +156,19 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const inputs: string[][] = [
     ["Ambient earth temperature", `${neat(bank.ambientEarthC)} °C${ambient.flag}`, ambient.source],
     ["Earth thermal resistivity ρ", rho(bank.earthRhoKmPerW) + earth.flag, earth.source],
-    ...(bank.envelope ? [
+    ...(bank.envelope && bank.installation !== "duct-bank" ? [
+      ["Installation", "Laid directly in the earth, no concrete", sourceOf(`${input.path}.installation`)],
+      ["Depth to the top of the outline", length(bank.envelope.topDepthM), sourceOf(`${input.path}.envelope.topDepth`)],
+    ] : bank.envelope ? [
       ["Concrete thermal resistivity ρ", rho(bank.concreteRhoKmPerW) + concrete.flag, concrete.source],
       ["Depth to top of concrete", length(bank.envelope.topDepthM), sourceOf(`${input.path}.envelope.topDepth`)],
       ["Concrete envelope, width × height", `${length(bank.envelope.widthM)} × ${length(bank.envelope.heightM)}`, sourceOf(`${input.path}.envelope.width`)],
     ] : []),
+    ...(bank.heatSources ?? []).map((source, i) => {
+      const found = run?.result.normal?.heatSources?.[i]?.wattsPerM;
+      const heat = (perM: number) => (us ? `${neat(perM * M_PER_FT, 4)} W/ft` : `${neat(perM, 4)} W/m`);
+      return [`Heat source ${esc(source.id)}`, `centre at x ${length(source.xM)}, ${length(source.depthM)} below grade, ${length(source.diameterM)} across, ${source.wattsPerM != null ? heat(source.wattsPerM) : `surface at ${neat(source.surfaceC!)} °C${found == null ? "" : `, which gives ${heat(found)}`}`}`, sourceOf(`${input.path}.heatSources[${i}].depth`)];
+    }),
     ["Frequency", `${neat(bank.frequencyHz)} Hz`, sourceOf(`${input.path}.frequencyHz`)],
     ...(geometry ? [
       ["Soil thermal diffusivity", `${us ? `${neat(geometry.diffusivityIn2PerHour, 4)} in²/h` : `${neat(diffusivityMm2PerS(geometry.diffusivityIn2PerHour), 4)} mm²/s`}${flagged(`${input.path}.diffusivity.alphaIn2PerHour`)}`, geometry.diffusivityMode === "from-rho" ? "worked out from the earth ρ" : "constant"],
@@ -247,8 +255,8 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     return {
       type,
       place,
-      size: type ? `${type.tradeSize} in` : place ? `${length(place.innerDiameterM)} ID` : DASH,
-      material: type?.materialLabel ?? (conduit.metallic === false ? "Nonmetallic" : conduit.magnetic === false ? "Metallic, nonmagnetic" : "Metallic"),
+      size: place?.buried ? "No conduit" : type ? `${type.tradeSize} in` : place ? `${length(place.innerDiameterM)} ID` : DASH,
+      material: place?.buried ? "Cable in the earth" : type?.materialLabel ?? (conduit.metallic === false ? "Nonmetallic" : conduit.magnetic === false ? "Metallic, nonmagnetic" : "Metallic"),
     };
   };
   const buried = bank.installation === "direct-buried-cable";
@@ -433,7 +441,8 @@ function neutralText(circuit: Raw, sets: number): string {
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
   if (!neutral) return DASH;
   const fraction = text(neutral.currentFraction);
-  return `${sets} × ${[sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${neutral.currentCarrying === true ? `current-carrying${fraction ? ` at ${fraction} of phase current` : ""}` : "0 A"}`;
+  const own = isRaw(neutral.cable) && neutral.cable.sizeKcmil != null ? `${text(neutral.cable.libraryId) || `${text(neutral.cable.sizeKcmil)} kcmil`}` : "";
+  return `${sets} × ${own || [sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${neutral.currentCarrying === true ? `current-carrying${fraction ? ` at ${fraction} of phase current` : ""}` : "0 A"}`;
 }
 
 /** Circuits that their entered loads take over the limit. */

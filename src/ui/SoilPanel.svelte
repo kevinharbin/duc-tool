@@ -2,7 +2,7 @@
 <script lang="ts">
   /** Soil and thermal values. Offered defaults stay grey, and are not used, until they are accepted. */
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
-  import { isRaw, type Raw } from "../schema/layout.ts";
+  import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
   import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -32,11 +32,12 @@
   let entering = $state(false);
 
   let earthDefault = $derived(units === "us" ? `${defaults.earthRhoCcmPerW} Ccm/W` : `${defaults.earthRhoCcmPerW / 100} K·m/W`);
+  let inEarth = $derived(bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable");
   let values = $derived(([
     { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: earthDefault },
     { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: "" },
     { key: "ambientEarthC", tip: "ambientEarth", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
-  ] as const).map((item) => {
+  ] as const).filter((item) => item.key !== "concreteRho" || !inEarth).map((item) => {
     const key = bank[item.key] == null && bank[item.alias] != null ? item.alias : item.key;
     const value = bank[key];
     return {
@@ -65,6 +66,21 @@
 
   let missing = $derived(values.some((item) => !item.value));
   let giver = $derived(others.filter((item) => item.has).at(-1) ?? null);
+
+  const update = (fields: Raw) => edit({ command: "bank.update", bankId, bank: fields });
+  let sources = $derived(rawList(bank.heatSources));
+  let unit = $derived(units === "us" ? "in" : "mm");
+  const blankSource = () => ({ id: "", x: "", depth: "", diameter: "", kind: "heat", value: "" });
+  let draft = $state(blankSource());
+  const plain = (source: Raw): Raw => Object.fromEntries(Object.entries(source).filter(([key]) => key !== "provenance"));
+
+  function addSource() {
+    const { kind, value, ...rest } = draft;
+    problem = update({ heatSources: [...sources.map(plain), { ...rest, [kind]: value }] }) ?? "";
+    if (!problem) draft = blankSource();
+  }
+  const setSource = (index: number, key: string) => (text: string) => update({ heatSources: sources.map((item, i) => (i === index ? { ...plain(item), [key]: text } : plain(item))) });
+  const removeSource = (index: number) => (problem = update({ heatSources: sources.filter((_, i) => i !== index).map(plain) }) ?? "");
 
   function useCautious() {
     problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: "Assumed" } }) ?? "";
@@ -138,9 +154,45 @@
     hint={alpha == null ? "The standard value is used until one is entered." : "EXAMPLE DATA"} />
 {/if}
 <p class="note">Diffusivity only matters when a load factor is below 100%.</p>
+<p class="note">For special backfill in place of concrete, enter the size of the backfill as the concrete size and its thermal resistivity as the concrete ρ.</p>
+
+<h3>Outside heat sources</h3>
+<p class="note">A steam line, or another duct bank beside or across this one. A crossing is calculated as if it ran alongside, which is on the safe side. For another bank, use the heat shown for it under Results, All banks.</p>
+{#each sources as source, i (i)}
+  <fieldset>
+    <legend>{shown(source.id)}</legend>
+    <div class="grid">
+      <Field label="Name" tip="heatSourceName" numeric={false} value={shown(source.id)} disabled={locked} oncommit={setSource(i, "id")} />
+      <Field label="x from left face" tip="heatSourceX" value={shownIn(source.x, units, "section")} disabled={locked} oncommit={setSource(i, "x")} />
+      <Field label="Depth to centre" tip="heatSourceDepth" value={shownIn(source.depth, units, "section")} disabled={locked} oncommit={setSource(i, "depth")} />
+      <Field label="Diameter" tip="heatSourceDiameter" value={shownIn(source.diameter, units, "section")} disabled={locked} oncommit={setSource(i, "diameter")} />
+      {#if source.heat != null}<Field label="Heat" tip="heatSourceHeat" value={shown(source.heat)} disabled={locked} oncommit={setSource(i, "heat")} />
+      {:else}<Field label="Surface (°C)" tip="heatSourceSurface" value={shown(source.surfaceC)} disabled={locked} oncommit={setSource(i, "surfaceC")} />{/if}
+    </div>
+    <button type="button" disabled={locked} onclick={() => removeSource(i)}>Remove {shown(source.id)}</button>
+  </fieldset>
+{/each}
+<details>
+  <summary>Add a heat source</summary>
+  <div class="grid">
+    <label data-tip="heatSourceName"><span class="tip">Name</span> <input bind:value={draft.id} placeholder="such as Steam" disabled={locked} /></label>
+    <label data-tip="heatSourceX"><span class="tip">x from left face ({unit})</span> <input bind:value={draft.x} inputmode="decimal" disabled={locked} /></label>
+    <label data-tip="heatSourceDepth"><span class="tip">Depth to centre ({unit})</span> <input bind:value={draft.depth} inputmode="decimal" disabled={locked} /></label>
+    <label data-tip="heatSourceDiameter"><span class="tip">Diameter ({unit})</span> <input bind:value={draft.diameter} inputmode="decimal" disabled={locked} /></label>
+    <label data-tip="heatSourceKind"><span class="tip">Known</span>
+      <select bind:value={draft.kind} disabled={locked}><option value="heat">Heat per length</option><option value="surfaceC">Surface temperature</option></select>
+    </label>
+    {#if draft.kind === "heat"}<label data-tip="heatSourceHeat"><span class="tip">Heat ({units === "us" ? "W/ft" : "W/m"})</span> <input bind:value={draft.value} inputmode="decimal" disabled={locked} /></label>
+    {:else}<label data-tip="heatSourceSurface"><span class="tip">Surface (°C)</span> <input bind:value={draft.value} inputmode="decimal" disabled={locked} /></label>{/if}
+  </div>
+  <button type="button" disabled={locked} onclick={addSource}>Add heat source</button>
+</details>
+
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.6rem; margin: 0.4rem 0 0.6rem; align-items: start; }
+  fieldset { border: 1px solid #c9c0b2; border-radius: 0.4rem; margin: 0 0 0.7rem; }
   .value { margin: 0 0 0.9rem; }
   .source { display: grid; gap: 0.15rem; font-size: 0.9rem; margin: 0.3rem 0; }
   .offer { margin: 0.3rem 0; }

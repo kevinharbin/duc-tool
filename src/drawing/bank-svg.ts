@@ -78,10 +78,11 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   const maxX = Math.max(width, right);
   const maxY = Math.max(height, low);
   const rightPad = text * (layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 ? 22 : 13);
-  const box = { x: minX - text * 6, y: minY - text * 7, w: maxX - minX + rightPad, h: maxY - minY + text * 18 };
+  const box = { x: minX - text * 6, y: minY - text * 7, w: maxX - minX + rightPad, h: maxY - minY + text * (18 + 1.2 * (layout.heatNotes?.length ?? 0)) };
   const show = (inches: number) => showLength(inches, units);
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
+  const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
   const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "", colour = INK) =>
     out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${colour}" stroke-width="${n(line)}"${extra}/>`);
   const say = (x: number, y: number, content: string, extra = "", size = text) =>
@@ -92,8 +93,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   const variant = layout.variant === "reinforced" ? " Reinforced" : "";
   say(box.x + text, box.y + text * 1.6, `${layout.name}${variant} ${overlay?.title ?? "cross-section"}${projectName ? `, ${projectName}` : ""}`, ' font-weight="bold"', text * 1.2);
   if (layout.envelope) {
-    out.push(`<rect id="concrete" x="0" y="0" width="${n(width)}" height="${n(height)}" fill="#e7e1d6" stroke="${INK}" stroke-width="${n(line * 1.5)}"/>`);
-    say(box.x + text, box.y + text * 3, `Top at ${show(layout.envelope.topDepthM * IN_PER_M)} ${unit}, concrete ${show(width)} x ${show(height)} ${unit}`);
+    out.push(`<rect id="concrete" x="0" y="0" width="${n(width)}" height="${n(height)}" fill="${layout.noConcrete ? "none" : "#e7e1d6"}" stroke="${INK}" stroke-width="${n(line * 1.5)}"${layout.noConcrete ? dash : ""}/>`);
+    say(box.x + text, box.y + text * 3, `${layout.noConcrete ? "In earth, no concrete. Outline top" : "Top"} at ${show(layout.envelope.topDepthM * IN_PER_M)} ${unit}, ${layout.noConcrete ? "outline" : "concrete"} ${show(width)} x ${show(height)} ${unit}`);
   }
   if (layout.variant === "reinforced" && layout.cage && !layout.hideRebar) {
     const { x0M, y0M, x1M, y1M } = layout.cage;
@@ -106,7 +107,6 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     }
   }
 
-  const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
   const columns = centreLines(layout.conduits.map((conduit) => conduit.xM));
   const rows = centreLines(layout.conduits.map((conduit) => conduit.yM));
   const below = maxY + text * 2.6;
@@ -134,8 +134,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     const r = (conduit.outerDiameterM / 2) * IN_PER_M;
     out.push(`<g data-conduit="${xml(conduit.id)}">`);
     const duct = overlay?.ducts[conduit.id];
-    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#c9c0b2" stroke="${duct?.over ? "#a11d1d" : INK}" stroke-width="${n(duct?.over ? line * 4 : line)}"/>`);
-    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n((conduit.innerDiameterM / 2) * IN_PER_M)}" fill="${duct?.fill ?? "#ffffff"}" stroke="#8a8175" stroke-width="${n(line * 0.7)}"/>`);
+    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${conduit.buried ? "none" : "#c9c0b2"}"${conduit.buried ? dash : ""} stroke="${duct?.over ? "#a11d1d" : INK}" stroke-width="${n(duct?.over ? line * 4 : line)}"/>`);
+    if (!conduit.buried || duct?.fill) out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n((conduit.innerDiameterM / 2) * IN_PER_M)}" fill="${duct?.fill ?? "#ffffff"}" stroke="#8a8175" stroke-width="${n(line * 0.7)}"/>`);
     for (const cable of conduit.cables) {
       if (!cable.centre) continue;
       const x = cx + cable.centre.xM * IN_PER_M;
@@ -154,13 +154,13 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     const size = results.size;
     tags.push(() => lines.forEach((content, i) => {
       const y = cy - r - size * (0.25 + 1.1 * (lines.length - 1 - i));
-      say(cx, y, content, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(size * 0.35)}" stroke-linejoin="round" aria-hidden="true"`, size);
+      say(cx, y, content, `${middle} font-weight="bold" stroke="${layout.envelope && !layout.noConcrete && cx > 0 && cx < width ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(size * 0.35)}" stroke-linejoin="round" aria-hidden="true"`, size);
       say(cx, y, content, `${middle} font-weight="bold"`, size);
     }));
     out.push("</g>");
   }
 
-  for (const cover of overlay ? [] : concreteCover({ envelope: layout.envelope, conduits: layout.conduits })) {
+  for (const cover of overlay ? [] : concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits })) {
     const conduit = layout.conduits.find((item) => item.id === cover.conduitId)!;
     const cx = conduit.xM * IN_PER_M;
     const cy = conduit.yM * IN_PER_M;
@@ -208,7 +208,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
   say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
   if (notice) say(0, barY + text * 3.1, notice, "", text * 0.8);
-  if (layout.drawingNotes) say(0, barY + text * (notice ? 4.3 : 3.1), layout.drawingNotes, "", text * 0.8);
+  [...(layout.drawingNotes ? [layout.drawingNotes] : []), ...(layout.heatNotes ?? [])].forEach((note, i) => say(0, barY + text * ((notice ? 4.3 : 3.1) + 1.2 * i), note, "", text * 0.8));
 
   const svg = `<svg xmlns="${SVG_NS}" width="${n(box.w)}in" height="${n(box.h)}in" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" font-family="Arial, Helvetica, sans-serif">\n<title>${xml(layout.name)} cross-section</title>\n${out.join("\n")}\n</svg>\n`;
   return { svg, widthIn: box.w, heightIn: box.h };

@@ -13,7 +13,7 @@ import {
   mutualResistancePerTotalWatt,
   steelDuctWallPerTotalWatt,
 } from "./thermal.ts";
-import { M_PER_FT } from "./units.ts";
+import { IN_PER_M, M_PER_FT } from "./units.ts";
 
 export interface ThermalField {
   rgap: number;
@@ -64,7 +64,7 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
       outerDiameterIn: de,
       gb: prep.gb ?? 0,
       dxIn: prep.dxIn,
-      hasConcrete: prep.hasConcrete && prep.gb != null,
+      hasConcrete: conduit.inConcrete && prep.gb != null,
     });
     fields.set(id, {
       rgap: conduit.odIn > 0 ? gap.resistance : 0,
@@ -86,7 +86,7 @@ export interface MutualRise {
   parts: MutualContribution[];
 }
 
-/** Every conduit of a duct bank is inside its one envelope. */
+/** The one envelope. A path uses it when both its ends are inside. */
 function envelopeOf(prep: Prepared): { rhoCcmPerW: number; gb: number } | null {
   return prep.hasConcrete && prep.gb != null ? { rhoCcmPerW: prep.rhoConcrete, gb: prep.gb } : null;
 }
@@ -107,6 +107,7 @@ function mutualTable(prep: Prepared): Map<string, Map<string, number>> {
 export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, withParts = true): Map<string, MutualRise> {
   const table = mutualTable(prep);
   const out = new Map<string, MutualRise>();
+  const sources = prep.heatSources.length > 0 ? sourceHeats(prep, fields) : null;
   for (const id of prep.conduitOrder) {
     let total = 0;
     const parts: MutualContribution[] = [];
@@ -124,9 +125,47 @@ export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, wi
         kelvinMeterPerWatt: rm / (1 / M_PER_FT),
       });
     }
+    prep.heatSources.forEach((source, i) => {
+      const q = sources!.wPerFt[i]!;
+      const rm = sources!.toConduit[i]!.get(id)!;
+      total += q * rm;
+      if (withParts) parts.push({ fromConduitId: source.id, deltaTC: q * rm, thermalOhmFoot: rm, kelvinMeterPerWatt: rm * M_PER_FT });
+    });
     out.set(id, { total, parts });
   }
   return out;
+}
+
+/** Earth resistance between a line source and a point, thermal ohm-feet. */
+function lineOhmFt(prep: Prepared, mu: number, a: { xIn: number; depthIn: number }, b: { xIn: number; depthIn: number }): number {
+  return mutualResistancePerTotalWatt({
+    rhoEarthCcmPerW: prep.rhoEarth,
+    mu,
+    spacingIn: Math.hypot(a.xIn - b.xIn, a.depthIn - b.depthIn),
+    imageSpacingIn: Math.hypot(a.xIn - b.xIn, a.depthIn + b.depthIn),
+    dxIn: prep.dxIn,
+  });
+}
+
+/** Heat of each outside source, W/ft, and its resistance to each conduit. */
+export function sourceHeats(prep: Prepared, fields: Map<string, ThermalField>): { wPerFt: number[]; toConduit: Map<string, number>[] } {
+  const at = prep.heatSources.map((source) => ({ xIn: source.xM * IN_PER_M, depthIn: source.depthM * IN_PER_M }));
+  const wPerFt = prep.heatSources.map((source) => (source.wattsPerM ?? 0) * M_PER_FT);
+  const wanted = prep.heatSources.map((source, i) => {
+    if (source.surfaceC == null) return null;
+    const rise = source.surfaceC - prep.ambient;
+    const u = (2 * source.depthM) / source.diameterM;
+    const fromCables = prep.conduitOrder.reduce((sum, id) => sum + (fields.get(id)?.qEarth ?? 0) * lineOhmFt(prep, prep.conduits.get(id)!.mu, prep.conduits.get(id)!, at[i]!), 0);
+    return { ohmFt: 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: rise - fromCables };
+  });
+  for (let pass = 0; pass < 30; pass++) {
+    wanted.forEach((item, i) => {
+      if (!item) return;
+      const others = wPerFt.reduce((sum, q, j) => (j === i ? sum : sum + q * lineOhmFt(prep, 1, at[j]!, at[i]!)), 0);
+      wPerFt[i] = Math.max(0, (item.riseC - others) / item.ohmFt);
+    });
+  }
+  return { wPerFt, toConduit: at.map((spot) => new Map(prep.conduitOrder.map((id) => [id, lineOhmFt(prep, 1, spot, prep.conduits.get(id)!)]))) };
 }
 
 export function temperatureFrom(
@@ -165,6 +204,6 @@ function mutualBetween(prep: Prepared, fromId: string, toId: string): number {
     spacingIn: spacing,
     imageSpacingIn: image,
     dxIn: prep.dxIn,
-    concrete: envelopeOf(prep),
+    concrete: from.inConcrete && to.inConcrete ? envelopeOf(prep) : null,
   });
 }

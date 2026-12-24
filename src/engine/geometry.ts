@@ -50,6 +50,11 @@ function placeOf(envelope: { widthM: number; heightM: number }, conduit: Geometr
   return "crossing";
 }
 
+/** True for a conduit wholly in the earth beside, above or below the concrete. */
+export function outsideConcrete(envelope: { widthM: number; heightM: number } | null, conduit: GeometryConduit): boolean {
+  return envelope != null && placeOf(envelope, conduit) === "outside";
+}
+
 /** Cover from the nearest conduit inside the concrete to each face. Empty when there is no envelope or no conduit inside. */
 export function concreteCover(input: GeometryInput): Cover[] {
   const envelope = input.envelope;
@@ -90,7 +95,7 @@ export function geometryIssues(input: GeometryInput): { errors: Issue[]; warning
     if (place === "crossing") {
       errors.push({ code: "CONDUIT_CROSSES_CONCRETE", message: `Conduit ${a.id} crosses the concrete edge. Move it fully inside or fully outside.`, path: a.id });
     } else if (place === "outside") {
-      warnings.push({ code: "CONDUIT_OUTSIDE_CONCRETE", message: `Conduit ${a.id} is outside the concrete. The heat calculation still treats it as inside the envelope.`, path: a.id });
+      warnings.push({ code: "CONDUIT_OUTSIDE_CONCRETE", message: `Conduit ${a.id} is outside the concrete. It is calculated as laid in the earth.`, path: a.id });
     }
   });
   for (const cover of concreteCover(input)) {

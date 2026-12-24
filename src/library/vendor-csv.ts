@@ -470,7 +470,7 @@ export function vendorRowFrom(row: CableRow, id: string): VendorRow {
 }
 
 /** One voltage, in kV. A sheet that prints two ratings gives the one for the row's insulation level, and otherwise none. */
-function ratedKv(row: CableRow): string | null {
+export function ratedKv(row: CableRow): string | null {
   const printed = row.voltage_rating ?? "";
   const one = /^(\d+)(?:\/\d+)?\s*(k?)V$/i.exec(printed);
   if (one && !printed.includes("/")) return String(one[2] ? Number(one[1]) : Number(one[1]) / 1000);

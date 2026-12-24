@@ -104,6 +104,8 @@ export interface NormalizedCircuit {
   singlePhase?: true;
   /** A cable of 2 kV or less rated above 75 °C, in a bank with no termination limit. */
   terminationOpen?: true;
+  /** Set when the cable is rated above 25 kV. The spec takes dielectric loss as negligible up to there. */
+  above25Kv?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];
   /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
@@ -136,6 +138,19 @@ export interface NormalizedConduit {
   directBuried: boolean;
 }
 
+/** A steam line, or anything else in the earth that gives heat. Exactly one of the last two is set. */
+export interface HeatSource {
+  id: string;
+  /** Metres from the left face of the concrete, as for a conduit. */
+  xM: number;
+  /** Centre below grade, metres. */
+  depthM: number;
+  diameterM: number;
+  wattsPerM: number | null;
+  /** Temperature of its outside surface, held whatever the cables do. */
+  surfaceC: number | null;
+}
+
 export interface NormalizedBank {
   id: string;
   name: string;
@@ -143,6 +158,7 @@ export interface NormalizedBank {
   solveMode: SolveMode;
   /** Highest temperature that the terminations allow. It caps the limit of every cable of 2 kV or less. */
   terminationLimitC?: number;
+  heatSources?: HeatSource[];
   frequencyHz: number;
   ambientEarthC: number;
   earthRhoKmPerW: number;

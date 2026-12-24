@@ -113,7 +113,7 @@ function conduitRow(
   const id = shown(conduit.id) || `conduit-${index + 1}`;
   const place = input.layout?.conduits.find((item) => item.index === index);
   const parts = conduitTypeParts(shown(conduit.typeId) || null);
-  const contents = place?.circuitIds.join(", ") || "";
+  const contents = place?.circuitIds.join(", ") || (place?.purpose ? `Reserved: ${place.purpose}` : "");
   if (kind === "positions") {
     return {
       id,

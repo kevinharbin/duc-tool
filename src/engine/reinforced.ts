@@ -10,6 +10,7 @@
 
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { readLength } from "../schema/parse.ts";
+import { outsideConcrete } from "./geometry.ts";
 import type { Issue, NormalizedBank } from "./types.ts";
 import { IN_PER_M, M_PER_IN } from "./units.ts";
 
@@ -263,18 +264,20 @@ export function readDrawingNotes(bank: Raw): string {
  * change; rebar and drawing-only items are left out.
  */
 export function reinforcedSolverBank(bank: NormalizedBank, raw: Raw, units: "us" | "si"): NormalizedBank | null {
-  if (!bank.envelope) return null;
+  if (!bank.envelope || bank.installation !== "duct-bank") return null;
   const settings = readReinforced(raw, units, bank.envelope.topDepthM);
   if (!settings) return null;
-  const derived = deriveReinforced(bank.conduits.filter((c) => !c.directBuried), settings);
+  const derived = deriveReinforced(bank.conduits.filter((c) => !c.directBuried && !outsideConcrete(bank.envelope, c)), settings);
   if (!derived) return null;
   const byId = new Map(derived.conduits.map((c) => [c.id, c]));
   return {
     ...bank,
     envelope: derived.envelope,
+    ...(bank.heatSources ? { heatSources: bank.heatSources.map((source) => ({ ...source, xM: source.xM + derived.shiftXM })) } : {}),
     conduits: bank.conduits.map((conduit) => {
       const moved = byId.get(conduit.id);
-      if (!moved) return conduit;
+      // In the earth beside the concrete: the same depth below grade.
+      if (!moved) return { ...conduit, xM: conduit.xM + derived.shiftXM, depthM: conduit.depthM ?? bank.envelope!.topDepthM + conduit.yM };
       const oldDepth = conduit.depthM ?? bank.envelope!.topDepthM + conduit.yM;
       const newDepth = oldDepth + (settings.topDepthM + moved.yM) - (bank.envelope!.topDepthM + conduit.yM);
       return { ...conduit, xM: moved.xM, yM: moved.yM, depthM: conduit.depthM == null ? null : newDepth };

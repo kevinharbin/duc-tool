@@ -12,7 +12,7 @@
  */
 
 import { fillerExampleReason } from "./filler.ts";
-import type { ThermalField } from "./heat.ts";
+import { sourceHeats, type ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
 import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
@@ -799,6 +799,7 @@ function finish(
       depthToCenterM: prep.depthToCenterIn == null ? null : prep.depthToCenterIn * M_PER_IN,
     },
     conduits: conduitReports,
+    ...(prep.heatSources.length > 0 && final ? { heatSources: sourceHeats(prep, relaxed.fields).wPerFt.map((q, i) => ({ id: prep.heatSources[i]!.id, wattsPerM: q / M_PER_FT })) } : {}),
     conductors,
     circuits,
   };
