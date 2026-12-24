@@ -79,6 +79,9 @@
   let entered = $derived({ insulationRho, jacketRho, shieldRdc20 });
   // A project row carries its own shield resistance.
   let needsShield = $derived(row != null && !row.vendorRow && isShieldedRow(row));
+  /** Phases of the circuit being added. A shielded or multi-conductor cable is always three-phase. */
+  let newPhases = $state("3");
+  let asksPhases = $derived(picking?.circuitId === null && row != null && Number(row.cores) === 1 && !isShieldedRow(row));
 
   $effect(() => {
     // Another conduit starts with the form closed, so a cable is never added to the wrong one.
@@ -119,6 +122,7 @@
     if (held) ({ insulationRho, jacketRho, shieldRdc20 } = held);
     valuesFor = startRow;
     rowId = null;
+    newPhases = "3";
     picking = { circuitId };
   }
 
@@ -149,7 +153,7 @@
     }
     const cableRow = { id: rowId, insulationRho, jacketRho, ...(needsShield ? { shieldRdc20 } : {}) };
     problem = (picking.circuitId == null
-      ? edit({ command: "circuit.add", bankId, conduitId: conduit.id, cableRow })
+      ? edit({ command: "circuit.add", bankId, conduitId: conduit.id, cableRow, ...(asksPhases && newPhases !== "3" ? { circuit: phaseFields(null, newPhases) } : {}) })
       : edit({ command: "circuit.update", bankId, id: picking.circuitId, cableRow })) ?? "";
     if (problem) return;
     last = { rowId, units, ...entered };
@@ -173,10 +177,13 @@
   }
 
   /** The phases of a circuit. A line-to-neutral circuit always has a neutral that carries the line current. */
-  function setPhases(circuit: Raw, value: string): string | null {
-    const neutral = value === "1" ? { ...neutralOf(circuit), currentCarrying: true, currentFraction: 1 } : phaseCountOf(circuit) === 1 ? null : undefined;
-    return edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { phases: Number(value), ...(neutral === undefined ? {} : { neutral }) } });
+  function phaseFields(circuit: Raw | null, value: string): Raw {
+    const neutral = value === "1" ? { ...(circuit ? neutralOf(circuit) : {}), currentCarrying: true, currentFraction: 1 } : circuit && phaseCountOf(circuit) === 1 ? null : undefined;
+    return { phases: Number(value), ...(neutral === undefined ? {} : { neutral }) };
   }
+
+  const setPhases = (circuit: Raw, value: string): string | null =>
+    edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: phaseFields(circuit, value) });
 
   function fillMotor(circuit: Raw) {
     const id = shown(circuit.id);
@@ -278,6 +285,12 @@
   }
 </script>
 
+{#snippet phaseChoices()}
+  <option value="3">Three-phase</option>
+  <option value="1">Single-phase, line to neutral</option>
+  <option value="2">Single-phase, line to line</option>
+{/snippet}
+
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
@@ -293,6 +306,12 @@
         <label data-tip="shieldResistance"><span class="tip">Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"})</span> <input bind:value={shieldRdc20} inputmode="decimal" /></label>
       {/if}
     </div>
+    {#if asksPhases}
+      <label data-tip="phases"><span class="tip">Phases</span>
+        <select bind:value={newPhases} disabled={locked}>{@render phaseChoices()}</select>
+      </label>
+      {#if newPhases === "1"}<p class="note">A neutral is added too. It carries the same current as the line.</p>{/if}
+    {/if}
     {#if offer && (offer.insulationRho || offer.jacketRho || (needsShield && offer.shieldRdc20))}
       <p class="offer">{taken ? "The boxes hold the values offered for this cable:" : "Offered for this cable:"}
         {[
@@ -348,9 +367,7 @@
         {#if single && (!hasShield || phaseCountOf(circuit) !== 3)}
           <label data-tip="phases"><span class="tip">Phases</span>
             <select value={String(phaseCountOf(circuit))} disabled={locked} onchange={(event) => choose(event, (value) => setPhases(circuit, value), String(phaseCountOf(circuit)))}>
-              <option value="3">Three-phase</option>
-              <option value="1">Single-phase, line to neutral</option>
-              <option value="2">Single-phase, line to line</option>
+              {@render phaseChoices()}
             </select>
           </label>
         {/if}

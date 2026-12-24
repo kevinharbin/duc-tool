@@ -101,6 +101,16 @@ describe("single-phase circuits", () => {
     expect(normal(session).circuits[0]!.temperatureC).toBeCloseTo(three, 6);
   });
 
+  it("can be added as such, the same as when changed afterwards", () => {
+    const [direct, later] = [bank(), bank()];
+    add(direct, "D1", "SW-10005-12", { phases: 1, neutral: { currentCarrying: true, currentFraction: 1 } });
+    add(later, "D1", "SW-10005-12");
+    lighting(later);
+    expect(circuit(direct)).toEqual(circuit(later));
+    add(direct, "D2", "SW-10005-12", { phases: 2 });
+    expect(circuitPlaces(circuit(direct, 1)).map((place) => place.phase)).toEqual(["A", "B"]);
+  });
+
   it("can be chosen after the sets were spread out", () => {
     const session = bank();
     add(session, "D1", "SW-10006-8", { sets: 2 });
