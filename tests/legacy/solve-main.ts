@@ -24,7 +24,7 @@ import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "../..
 import {
   b8Factor,
   circulatingLossFraction,
-  eddyLossFractionExample,
+  eddyLossFraction,
   shieldMutualReactance,
   standingVoltageV,
   type ShieldGeometry,
@@ -1064,12 +1064,13 @@ function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> 
         ysc = matrixYsc.get(id)!;
         geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
       } else ysc = yscClosed;
-      yse = eddyLossFractionExample({
+      yse = eddyLossFraction({
         shieldResistanceOhmPerM: rs / M_PER_FT,
         conductorRdcOhmPerM: rdcM,
         shieldMeanDiameterM: shield.meanDiameterM,
         spacingM: xmGeom.spacingIn * M_PER_IN,
         frequencyHz: prep.frequency,
+        ...(bonding === "both-ends" ? { closedShieldReactanceOhmPerM: xm.ohmPerM } : {}),
       });
     }
     const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
@@ -1819,14 +1820,6 @@ function finish(
     const nHeat = Math.max(1, prep.conduits.get(work.src.conduitId)!.phaseCount);
     const qs = (1 + snap.yc + snap.ys) / (1 + snap.yc);
     const qe = (1 + snap.yc + snap.ys + snap.yp) / (1 + snap.yc);
-    if (snap.yse > 1e-6) {
-      exampleData.push({
-        quantity: "yse",
-        where: id,
-        label: "EXAMPLE DATA",
-        reason: "Sheath eddy loss is an in-house thin-sheath approximation with no published numeric check in this build.",
-      });
-    }
     const pipe = prep.conduits.get(work.src.conduitId)!;
     if (snap.yp > 0 && pipe.pipeLossOverride == null && pipe.src.magnetic && !exampleData.some((flag) => flag.quantity === "yp" && flag.where === pipe.src.id)) {
       exampleData.push({

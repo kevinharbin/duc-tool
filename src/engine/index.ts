@@ -62,7 +62,7 @@ export {
   shieldMutualReactance,
   circulatingLossFraction,
   b8Factor,
-  eddyLossFractionExample,
+  eddyLossFraction,
   standingVoltageV,
   XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ,
 } from "./shield.ts";

@@ -12,7 +12,7 @@ import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepar
 import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
 import {
   circulatingLossFraction,
-  eddyLossFractionExample,
+  eddyLossFraction,
   shieldMutualReactance,
   type ShieldGeometry,
 } from "./shield.ts";
@@ -432,12 +432,13 @@ function shieldLoss(
       ysc = inPipe * matrixYsc;
       geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
     } else ysc = yscClosed;
-    yse = eddyLossFractionExample({
+    yse = inPipe * eddyLossFraction({
       shieldResistanceOhmPerM: rs / M_PER_FT,
       conductorRdcOhmPerM: rdcM,
       shieldMeanDiameterM: shield.meanDiameterM,
       spacingM: xmGeom.spacingIn * M_PER_IN,
       frequencyHz: prep.frequency,
+      ...(bonding === "both-ends" ? { closedShieldReactanceOhmPerM: xm.ohmPerM } : {}),
     });
   }
   const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
