@@ -28,7 +28,7 @@
   let { bankId, conduits, circuits, layout, units, locked, drawing, changed, unvalidatedPaths, ownCables, dryRun, commit, ondrawing }: Props = $props();
 
   let kind = $state<TableKind>("positions");
-  let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCableIds: ownCables.map((item) => item.row.id) });
+  let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCables, units });
   let rows = $derived(rowsFor(kind, { conduits, circuits, layout, units, unvalidatedPaths, ownCables }));
 </script>
 

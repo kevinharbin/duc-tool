@@ -209,7 +209,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     if (circuit.construction === "1/C" && circuit.arrangementEntered === false && steelIds.length > 0) {
       warnings.push({
         code: "STEEL_ARRANGEMENT",
-        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Enter equilateral, cradled or flat.`,
+        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Choose the cable arrangement on the circuit, under Conduits & cables.`,
         path: circuit.id,
       });
     }

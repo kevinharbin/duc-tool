@@ -725,6 +725,13 @@ function finish(
         path: circuit.id,
       });
     }
+    const pushed = circuits.filter((circuit) => circuit.overLimit && bank.circuits.find((item) => item.id === circuit.id)?.role === "fixed-current").map((circuit) => circuit.id);
+    if (bank.solveMode === "B" && rating === "normal" && pushed.length > 0 && bank.circuits.some((circuit) => circuit.role === "solve-for")) {
+      prep.warnings.push({
+        code: "MODE_B_FIXED_LOAD",
+        message: `Solve mode B does not hold fixed loads (${pushed.join(", ")}) to their limits, so the ampacities found here cannot all be used together. Mode A also keeps the fixed loads within their limits.`,
+      });
+    }
   }
   if (relaxed.cancelled && !prep.errors.some((issue) => issue.code === "CANCELLED")) {
     prep.errors.push({

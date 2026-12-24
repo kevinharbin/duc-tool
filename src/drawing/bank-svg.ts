@@ -9,7 +9,7 @@
 import { concreteCover } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import type { BankLayout } from "../schema/layout.ts";
-import { resultTags } from "./result-tags.ts";
+import { nameTags, resultTags } from "./result-tags.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 export const CIRCUIT_COLOURS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
@@ -127,7 +127,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
 
   const tags: (() => void)[] = [];
   const circuits = [...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))];
-  const results = overlay ? resultTags(layout.conduits, Object.fromEntries(Object.entries(overlay.ducts).map(([id, duct]) => [id, duct.label])), text) : null;
+  const results = overlay ? resultTags(layout.conduits, Object.fromEntries(Object.entries(overlay.ducts).map(([id, duct]) => [id, duct.label])), text) : nameTags(layout.conduits, text);
   for (const conduit of layout.conduits) {
     const cx = conduit.xM * IN_PER_M;
     const cy = conduit.yM * IN_PER_M;
@@ -150,9 +150,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
       }
     }
     // Drawn last, over a halo, so a dimension line never runs through a label.
-    const label = `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}`;
-    const lines = results?.lines[conduit.id] ?? [label];
-    const size = results?.size ?? text;
+    const lines = results.lines[conduit.id]!;
+    const size = results.size;
     tags.push(() => lines.forEach((content, i) => {
       const y = cy - r - size * (0.25 + 1.1 * (lines.length - 1 - i));
       say(cx, y, content, `${middle} font-weight="bold" stroke="${layout.envelope ? "#e7e1d6" : "#ffffff"}" stroke-width="${n(size * 0.35)}" stroke-linejoin="round" aria-hidden="true"`, size);

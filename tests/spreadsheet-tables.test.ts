@@ -50,7 +50,7 @@ function must(session: Session, request: CommandRequest) {
 function ctxOf(session: Session): SheetContext {
   const bank = (session.document!.raw as { banks: Raw[] }).banks[0]!;
   const layout = bankLayout(session.document!.raw, "B")!;
-  return { bankId: "B", conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), conduitIds: layout.conduits.map((item) => item.id) };
+  return { bankId: "B", conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), conduitIds: layout.conduits.map((item) => item.id), units: "us" };
 }
 
 function dry(session: Session) {

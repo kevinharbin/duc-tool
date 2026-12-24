@@ -12,7 +12,7 @@ import { ductLabel, heatColour, heatScale, OVER_MARK, type ResultsSummary } from
 import type { BankLayout } from "../schema/layout.ts";
 import { cableTextSize, centreLines, showLength } from "./bank-svg.ts";
 import { blockName, DxfBlock, dxfFile, type DxfFormat, type DxfLayer } from "./dxf.ts";
-import { resultTags } from "./result-tags.ts";
+import { nameTags, resultTags } from "./result-tags.ts";
 
 /** Layers that are left out unless they are asked for. */
 export const DXF_OPTIONS = ["comments", "results", "heat-map"] as const;
@@ -116,12 +116,15 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   }
 
   // ---- conduits and what is in them
+  const names = nameTags(conduits, t * (IN_PER_M / scale));
+  const nameSize = names.size * (scale / IN_PER_M);
   for (const conduit of conduits) {
     const x = across(conduit.xM);
     const y = up(conduit.yM);
     out.circle("CONDUITS", [x, y], across(conduit.outerDiameterM / 2));
     out.circle("CONDUITS", [x, y], across(conduit.innerDiameterM / 2));
-    out.text("TEXT", [x, y + across(conduit.outerDiameterM / 2) + t * 0.3], t, `${conduit.id}${conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}`, "middle");
+    const label = names.lines[conduit.id]!;
+    label.forEach((line, i) => out.text("TEXT", [x, y + across(conduit.outerDiameterM / 2) + nameSize * (0.3 + 1.2 * (label.length - 1 - i))], nameSize, line, "middle"));
     for (const cable of conduit.cables) {
       if (!cable.centre) continue;
       const at = [x + across(cable.centre.xM), y + up(cable.centre.yM)] as const;

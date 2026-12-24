@@ -39,7 +39,7 @@ import {
 import { circuitPlaces, isNeutralPlace, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
 import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
-import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
+import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
 
 export interface EditorRequest {
@@ -1086,19 +1086,26 @@ function circuitAdd(ctx: Context, request: EditorRequest): Write[] {
   return [{ path: `${ctx.path}.circuits[${ctx.circuits.length}]`, value: dropBlank(circuit) }];
 }
 
-/** The same circuit again in other conduits: cable, load, neutral and grounds. The comment stays with the first. */
+/**
+ * The same circuit again in other conduits: cable, load, neutral and grounds.
+ * A circuit in several conduits takes as many for each copy, in the same order.
+ * The comment stays with the first.
+ */
 function circuitCopy(ctx: Context, request: EditorRequest): Write[] {
   const source = ctx.circuits[indexOf(ctx.circuits, request.id, "Circuit")]!;
   const to = request.conduitIds ?? [];
   if (to.length === 0) throw new Refusal("CONDUIT", "Choose a conduit for the copy.");
-  if (Array.isArray(source.placements) || isSplit(source)) throw new Refusal("CIRCUIT", `Circuit ${String(source.id)} is in more than one conduit. Put it back together before copying it.`);
+  if (rawList(source.placements).some((place) => place.x != null || place.y != null || place.depth != null)) throw new Refusal("CIRCUIT", `Circuit ${String(source.id)} is buried without conduit, so it cannot be copied to a conduit.`);
+  for (const conduitId of to) indexOf(ctx.conduits, conduitId, "Conduit");
+  const places = circuitPlaces(source);
+  const used = [...new Set(places.map((place) => place.conduitId))];
+  if (to.length % used.length !== 0 || new Set(to).size !== to.length) throw new Refusal("CONDUIT", `Circuit ${String(source.id)} is in ${used.length} conduits, so each copy needs ${used.length} different conduits.`);
   const list = [...ctx.circuits];
-  return to.map((conduitId) => {
-    indexOf(ctx.conduits, conduitId, "Conduit");
-    const { comment: _, ...kept } = structuredClone(source);
-    const next: Raw = { ...kept, id: newId(list, undefined, "C", "Circuit"), conduitId };
-    if (isRaw(next.neutral)) delete next.neutral.conduitId;
-    for (const ground of rawList(next.grounds)) delete ground.conduitId;
+  return Array.from({ length: to.length / used.length }, (_, copy) => {
+    const { comment: _comment, ...kept } = structuredClone(source);
+    const moved = places.map((place) => ({ ...place, conduitId: to[copy * used.length + used.indexOf(place.conduitId)]! }));
+    const next = dropBlank({ ...kept, ...placesToFields(kept, moved), id: newId(list, undefined, "C", "Circuit") });
+    checkPlaces(ctx, next);
     list.push(next);
     return { path: `${ctx.path}.circuits[${list.length - 1}]`, value: next };
   });
@@ -1148,8 +1155,14 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
     if (Array.isArray(merged.placements) || isSplit(merged)) checkPlaces(ctx, merged);
   }
   const at = `${ctx.path}.circuits[${index}]`;
+  const lib = library;
+  const kept = request.cableRow && lib
+    ? keptLimits(current.cable, libraryCable(current.cable, (rowId, entry) => lib.cable(rowId, entry, ctx.root)), fields.cable as Raw)
+    : {};
   return [
     ...Object.entries(fields).map(([key, value]) => ({ path: `${at}.${key}`, value: value === "" || value === null ? undefined : value })),
+    ...Object.entries(kept).map(([key, value]) => ({ path: `${at}.cable.${key}`, value, provenance: "user" })),
+    ...("tempEmergC" in kept ? [{ path: `${at}.cable.tempEmergSource`, value: "user", provenance: "user" }] : []),
     ...cableValueWrites(ctx, request, current, `${at}.cable`),
   ];
 }

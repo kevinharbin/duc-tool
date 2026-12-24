@@ -19,13 +19,13 @@
   import CommentBox from "./CommentBox.svelte";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
-  import { OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
+  import { carryValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank } from "../library/picker.ts";
   import type { CableRow } from "../library/types.ts";
-  import { isSplit, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
+  import { circuitPlaces, isSplit, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
   import SplitTable from "./SplitTable.svelte";
-  import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
-  import { cableFromRow } from "../library/to-cable.ts";
+  import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
+  import { cableFromRow, type CableEntry } from "../library/to-cable.ts";
   import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit } from "./edit-types.ts";
   import { formatResultNumber } from "./model.ts";
@@ -62,8 +62,8 @@
   let groundSize = $state<Record<string, string>>({});
   let groundBare = $state<Record<string, boolean>>({});
 
-  /** The cable whose offered values were taken. They are cleared when another cable has different ones. */
-  let offeredFor: CableRow | null = null;
+  /** The cable that the entry boxes were filled for. */
+  let valuesFor: CableRow | null = null;
   /** Where the picker starts. */
   let start = $state.raw<Record<string, string>>({});
   /** Conduits ticked for a copy or for the parallel sets, by circuit. */
@@ -85,23 +85,22 @@
     problem = "";
   });
 
-  const sameOffer = (a: CableRow, b: typeof entered) => JSON.stringify(offeredText(a, units)) === JSON.stringify(b);
+  /** The boxes hold just what is offered for the cable. */
+  let taken = $derived(offer != null && isOffer("insulationRho", insulationRho, offer.insulationRho, units) && isOffer("jacketRho", jacketRho, offer.jacketRho, units) && (!needsShield || isOffer("shieldRdc20", shieldRdc20, offer.shieldRdc20, units)));
 
   function takeOffer() {
     if (!row || !offer) return;
     ({ insulationRho, jacketRho, shieldRdc20 } = offer);
-    offeredFor = row;
+    valuesFor = row;
   }
 
   function resolved(id: string | null) {
     rowId = id;
     const next = rowOf(id);
-    if (!next || !offeredFor || next.id === offeredFor.id) return;
-    // Values of another insulation must not be carried over unseen.
-    if (sameOffer(offeredFor, entered) && !sameOffer(next, entered)) {
-      insulationRho = jacketRho = shieldRdc20 = "";
-      offeredFor = null;
-    } else offeredFor = next;
+    if (!next) return;
+    // Values of the old cable must not pass to the new one unseen.
+    if (valuesFor) ({ insulationRho, jacketRho, shieldRdc20 } = carryValues(valuesFor, next, entered, units));
+    valuesFor = next;
   }
 
   /** Opens the cable form at the cable of the circuit, or at the last one used. */
@@ -116,10 +115,19 @@
     const startRow = held ? rowOf(held.rowId) : null;
     start = startRow ? selectionOf(startRow) : {};
     if (held) ({ insulationRho, jacketRho, shieldRdc20 } = held);
-    offeredFor = startRow && sameOffer(startRow, entered) ? startRow : null;
+    valuesFor = startRow;
     rowId = null;
     picking = { circuitId };
   }
+
+  /** The limit that stays with the circuit under a new cable. */
+  let keeps = $derived.by(() => {
+    const cable = circuits.find((item) => picking != null && shown(item.id) === picking.circuitId)?.cable;
+    const lookup = (id: string, entry: CableEntry) => { const found = rowOf(id); return found ? cableFromRow(found, entry) : { ok: false as const, message: "" }; };
+    const next = row && cable ? { tempNormalC: row.temp_normal_C } : null;
+    const limit = next ? keptLimits(cable, libraryCable(cable, lookup), next).tempNormalC : null;
+    return limit == null ? "" : `The ${limit} °C limit you entered stays with the circuit.`;
+  });
 
   const tick = (held: string[], id: string, on: boolean) => (on ? [...held, id] : held.filter((item) => item !== id));
   /** In the order of the bank, so set 1 goes to the first one ticked. */
@@ -233,15 +241,16 @@
         <label data-tip="shieldResistance"><span class="tip">Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"})</span> <input bind:value={shieldRdc20} inputmode="decimal" /></label>
       {/if}
     </div>
-    {#if offer && row && (offer.insulationRho || offer.jacketRho || (needsShield && offer.shieldRdc20)) && !sameOffer(row, entered)}
-      <p class="offer">Offered for this cable:
+    {#if offer && (offer.insulationRho || offer.jacketRho || (needsShield && offer.shieldRdc20))}
+      <p class="offer">{taken ? "The boxes hold the values offered for this cable:" : "Offered for this cable:"}
         {[
           offer.insulationRho && `insulation ${offer.insulationRho}`,
           offer.jacketRho && `jacket ${offer.jacketRho}`,
         ].filter(Boolean).join(", ")}{#if offer.insulationRho || offer.jacketRho}{" "}{units === "us" ? "C·cm/W" : "K·m/W"} ({OFFERED_RHO_SOURCE}){/if}{#if needsShield && offer.shieldRdc20}; shield {offer.shieldRdc20} {units === "us" ? "µΩ/ft" : "Ω/m"}, the least it can be for its printed size. A real tape is higher, so this gives a lower ampacity{/if}.
         Marked EXAMPLE DATA.
-        <button type="button" disabled={locked} onclick={takeOffer}>Use the offered values</button></p>
+        {#if !taken}<button type="button" disabled={locked} onclick={takeOffer}>Use the offered values</button>{/if}</p>
     {/if}
+    {#if keeps}<p class="offer">{keeps}</p>{/if}
     <button type="button" disabled={locked} onclick={applyCable}>{picking?.circuitId == null ? "Add circuit" : "Use this cable"}</button>
     <button type="button" onclick={() => { picking = null; problem = ""; }}>Cancel</button>
   </div>
@@ -308,6 +317,16 @@
             {/if}
           </select>
         </label>
+        {#if single}
+          <label data-tip="arrangement"><span class="tip">Cable arrangement</span>
+            <select value={shown(circuit.arrangement)} disabled={locked} onchange={(event) => choose(event, set(id, "arrangement"), shown(circuit.arrangement))}>
+              <option value="">Not entered</option>
+              <option value="equilateral">Triangle</option>
+              <option value="cradled">Cradled</option>
+              <option value="flat">Flat</option>
+            </select>
+          </label>
+        {/if}
         {#if hasShield && (bonding === "single-point" || bonding === "cross-bonded")}
           <Field tip="runLength" label={`${bonding === "cross-bonded" ? "Section" : "Run"} length (${units === "us" ? "ft" : "m"})`} value={shownIn(circuit.runLength, units, "run")} disabled={locked} oncommit={set(id, "runLength")} />
         {/if}
@@ -373,16 +392,20 @@
         <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>
       </p>
 
-      {#if !isSplit(circuit) && conduitIds.length > 1}
+      {#if conduitIds.length > 1}
+        {@const used = [...new Set(circuitPlaces(circuit).map((place) => place.conduitId))]}
+        {@const free = conduits.filter((item) => !used.includes(item.id))}
+        {@const chosen = copyTo[id]?.length ?? 0}
         <details>
           <summary>Copy to other conduits…</summary>
           <div class="ticks">
-            {#each conduits.filter((item) => item.id !== conduit.id) as other (other.id)}
+            {#each free as other (other.id)}
               <label class="check" data-tip="copyCircuit"><input type="checkbox" checked={copyTo[id]?.includes(other.id) ?? false} disabled={locked} onchange={(event) => (copyTo[id] = tick(copyTo[id] ?? [], other.id, event.currentTarget.checked))} /> <span class="tip">{other.id}{other.circuitIds.length ? ` (holds ${other.circuitIds.join(", ")})` : ""}</span></label>
             {/each}
           </div>
           <button type="button" disabled={locked} onclick={() => (copyTo[id] = conduits.filter((item) => item.circuitIds.length === 0).map((item) => item.id))}>Tick all empty conduits</button>
-          <button type="button" disabled={locked || !copyTo[id]?.length} onclick={() => copyCircuit(id)}>Copy circuit {id}</button>
+          <button type="button" disabled={locked || chosen === 0 || chosen % used.length !== 0} onclick={() => copyCircuit(id)}>Copy circuit {id}</button>
+          {#if used.length > 1}<p class="note">Tick {used.length} conduits for each copy. {chosen} {chosen === 1 ? "is" : "are"} ticked.</p>{/if}
         </details>
       {/if}
       {#if single}<SplitTable {bankId} {circuit} {conduits} {locked} {edit} />{/if}

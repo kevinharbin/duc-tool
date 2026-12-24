@@ -5,6 +5,9 @@
  * action, and a valid action is one undo step.
  */
 
+import { carryValues } from "../../library/offered-values.ts";
+import { isShieldedRow } from "../../library/to-cable.ts";
+import type { CableRow } from "../../library/types.ts";
 import type { CommandRequest } from "../../commands/dispatch.ts";
 import { builtinCables } from "../../library/builtin.ts";
 import { findRow } from "../../library/picker.ts";
@@ -51,8 +54,10 @@ export interface SheetContext {
   conduits: Raw[];
   circuits: Raw[];
   conduitIds: string[];
-  /** Ids of the project's own cable rows. */
-  ownCableIds?: string[];
+  /** The project's own cable rows. */
+  ownCables?: { row: CableRow }[];
+  /** Units of the project. */
+  units: "us" | "si";
 }
 
 export type DryRun = (request: CommandRequest) => string | null;
@@ -398,8 +403,14 @@ function cableCommands(
   if (libraryId === current && writes.libraryId !== "") {
     return { ok: true, commands: Object.keys(given).length === 0 ? [] : [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableValues: given }] };
   }
-  if (!findRow(builtinCables, libraryId) && !ctx.ownCableIds?.includes(libraryId)) return { ok: false, message: libraryId ? `There is no cable '${libraryId}'.` : "Choose a cable down to one library row.", columnId: "libraryId" };
-  const cableRow = { id: libraryId, insulationRho: shown(cable.insulationRho), jacketRho: shown(cable.jacketRho), shieldRdc20: shown(shield?.rdc20), ...given };
+  if (!findRow(builtinCables, libraryId) && !ctx.ownCables?.some((item) => item.row.id === libraryId)) return { ok: false, message: libraryId ? `There is no cable '${libraryId}'.` : "Choose a cable down to one library row.", columnId: "libraryId" };
+  const rowOf = (id: string) => findRow(builtinCables, id) ?? ctx.ownCables?.find((item) => item.row.id === id)?.row;
+  const from = rowOf(current);
+  const to = rowOf(libraryId);
+  const held = { insulationRho: shown(cable.insulationRho), jacketRho: shown(cable.jacketRho), shieldRdc20: shown(shield?.rdc20) };
+  // Values that belong to the old cable must not pass to the new one unseen.
+  const cableRow = { id: libraryId, ...(from && to ? carryValues(from, to, held, ctx.units) : held), ...given };
+  if (from && to && !to.vendorRow && isShieldedRow(to) && !cableRow.shieldRdc20) return { ok: false, message: `${libraryId} needs a shield resistance of its own. Use Change cable on the circuit, or paste the cable and the resistance together.`, columnId: "libraryId" };
   return { ok: true, commands: [{ command: "circuit.update", bankId: ctx.bankId, id: rowId, cableRow }] };
 }
 
