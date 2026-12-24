@@ -16,6 +16,7 @@ import { rowLabel, sourceTag } from "../library/picker.ts";
 import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
 import { groupMessages } from "../results/group-messages.ts";
+import { groupFlags } from "../results/example-data.ts";
 import { ductLabel, heatColour, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
@@ -354,7 +355,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   section("Assumptions and limitations", list([
     ...(iec ? [] : ["Steady state, with daily load variation by the load-factor method."]),
     `One soil thermal resistivity for the whole site${bank.envelope ? ", plus the concrete envelope" : ""}.`,
-    ...(circuits.some(isSplit) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
+    ...(circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
     ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets share the current equally."] : []),
     "Voltage drop and charging current are not included.",
     "Grounds carry 0 A. A neutral makes heat only when it is set as current-carrying.",
@@ -409,7 +410,7 @@ export function projectReport(project: ProjectHeader, reports: readonly string[]
 
 const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
 const comment = (value: unknown) => (text(value) ? `<span class="comment">${esc(value)}</span>` : DASH);
-const contentText = (item: string) => item.replace(/^(.*) \((.*)\)$/, "$1: phase $2, split");
+const contentText = (item: string) => item.replace(/^(.*) \((.*)\)$/, (_, id: string, held: string) => (/^sets? /.test(held) ? `${id}: ${held}` : `${id}: phase ${held}, split`));
 const modeText = (summary: ResultsSummary) => summary.caption.split(" · ").slice(1).join(" · ").replace(/^mode/, "Mode");
 
 function sourceText(tag: ProvenanceTag | undefined): string {
@@ -429,16 +430,6 @@ function neutralText(circuit: Raw, sets: number): string {
   if (!neutral) return DASH;
   const fraction = text(neutral.currentFraction);
   return `${sets} × ${[sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${neutral.currentCarrying === true ? `current-carrying${fraction ? ` at ${fraction} of phase current` : ""}` : "0 A"}`;
-}
-
-/** The same flag on many conductors is one line. */
-function groupFlags(flags: ResultsSummary["exampleFlags"]): string[] {
-  const groups = new Map<string, string[]>();
-  for (const { quantity, where, reason } of flags) {
-    const key = `${quantity}. ${reason}`;
-    groups.set(key, [...(groups.get(key) ?? []), where]);
-  }
-  return [...groups].map(([what, where]) => `${what} At: ${where.join(", ")}.`);
 }
 
 /** Circuits that their entered loads take over the limit. */

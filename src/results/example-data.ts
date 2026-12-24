@@ -35,3 +35,13 @@ export function exampleFlagsOf(...reports: (BankSolveReport | null | undefined)[
   }
   return [...out.values()];
 }
+
+/** The same flag on many conductors is one line. */
+export function groupFlags(flags: ExampleFlag[]): string[] {
+  const groups = new Map<string, string[]>();
+  for (const { quantity, where, reason } of flags) {
+    const key = `${quantity}. ${reason}`;
+    groups.set(key, [...(groups.get(key) ?? []), where]);
+  }
+  return [...groups].map(([what, where]) => `${what} At: ${where.join(", ")}.`);
+}

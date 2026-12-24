@@ -349,6 +349,10 @@
                 class:invalid={problem !== ""}
                 role="gridcell"
                 aria-selected={inRange(row.id, column.id)}
+                onmousedown={(event) => {
+                  // The browser would mark the text between the two cells.
+                  if (event.shiftKey && !(event.target instanceof HTMLInputElement)) event.preventDefault();
+                }}
                 onclick={(event) => {
                   // Clicks inside an open box or a dropdown belong to it.
                   if (event.target instanceof HTMLInputElement) return;

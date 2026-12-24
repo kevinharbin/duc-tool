@@ -3,6 +3,7 @@
 
 import type { UnitKind } from "../schema/unit-fields.ts";
 import { isRaw, type Raw } from "../schema/layout.ts";
+import { readTemperature } from "../schema/parse.ts";
 import type { CableEntry, CableResult } from "./to-cable.ts";
 
 export const CABLE_VALUES: { key: string; label: string; kind: UnitKind | "temperature" }[] = [
@@ -22,4 +23,20 @@ export function libraryCable(cable: unknown, lookup: (id: string, entry: CableEn
   const shield = isRaw(cable.shield) ? cable.shield : {};
   const built = lookup(cable.libraryId, { insulationRho: cable.insulationRho, jacketRho: cable.jacketRho, shieldRdc20: shield.rdc20 });
   return built.ok ? built.value.cable : null;
+}
+
+const LIMITS = ["tempNormalC", "tempEmergC"] as const;
+
+/**
+ * Temperature limits typed over the library row of `cable`, such as 75 °C for
+ * terminations. They belong to the circuit, so a new cable keeps each one that
+ * is below its own limit. A higher one was the old cable's, and is dropped.
+ */
+export function keptLimits(cable: unknown, row: Raw | null, next: Raw): Partial<Record<(typeof LIMITS)[number], number>> {
+  if (!isRaw(cable) || !row) return {};
+  return Object.fromEntries(LIMITS.flatMap((key) => {
+    const entered = readTemperature(cable[key]);
+    const own = readTemperature(next[key]);
+    return entered != null && entered !== readTemperature(row[key]) && own != null && entered < own ? [[key, entered]] : [];
+  }));
 }

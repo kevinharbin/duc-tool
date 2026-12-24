@@ -13,6 +13,7 @@
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
+  import { groupFlags } from "./results/example-data.ts";
   import { isSplit, movedCable, placesText, setCountOf, setsApart, splitIssues } from "./schema/split.ts";
   import { FIRST_BANK, firstBankEnvelope, spacerIssues, spacerSetup } from "./library/array-layout.ts";
   import { M_PER_IN } from "./engine/units.ts";
@@ -1457,8 +1458,8 @@
         {#if summary}<ResultDetails {summary} {units} stale={shownRun.stale} selected={highlight.conduits} onselect={chooseConduit} />{/if}
         {#if view.exampleFlags.length > 0}
           <ul>
-            {#each view.exampleFlags as flag (`${flag.where}:${flag.quantity}:${flag.reason}`)}
-              <li><span class="flag">EXAMPLE DATA</span> {flag.where} {flag.quantity}. {flag.reason}</li>
+            {#each groupFlags(view.exampleFlags) as line (line)}
+              <li><span class="flag">EXAMPLE DATA</span> {line}</li>
             {/each}
           </ul>
         {/if}

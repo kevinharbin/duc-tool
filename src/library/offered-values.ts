@@ -6,6 +6,7 @@
  */
 
 import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
+import { numberIn, type UnitSystem } from "../schema/unit-fields.ts";
 import type { CableRow } from "./types.ts";
 
 export const OFFERED_RHO_SOURCE = "IEC 60287-2-1, as listed by Cableizer";
@@ -71,5 +72,34 @@ export function offeredText(row: CableRow, units: "us" | "si"): Record<keyof Off
     insulationRho: rho(offer.insulationRho),
     jacketRho: rho(offer.jacketRho),
     shieldRdc20: ohm == null ? "" : String(units === "us" ? ohm : Number((ohm / 1e6 / 0.3048).toPrecision(3))),
+  };
+}
+
+export type EnteredValues = Record<keyof OfferedValues, string>;
+
+const KINDS = { insulationRho: "rho", jacketRho: "rho", shieldRdc20: "resistance" } as const;
+
+/** True when an entry box holds the offered value, whatever unit is written with it. */
+export function isOffer(key: keyof OfferedValues, entered: string, offered: string, units: UnitSystem): boolean {
+  if (!entered.trim() || !offered) return !entered.trim() && !offered;
+  const value = numberIn(entered, units, KINDS[key]);
+  return value != null && Math.abs(value - Number(offered)) <= 1e-4 * Number(offered);
+}
+
+/**
+ * The entered values when a circuit goes from one cable to another. An accepted
+ * offer becomes the offer for the new cable. A typed resistivity stays only with
+ * the same material, and a typed shield resistance only with the same cable.
+ */
+export function carryValues(from: CableRow, to: CableRow, held: EnteredValues, units: UnitSystem): EnteredValues {
+  if (from.id === to.id) return held;
+  const was = offeredText(from, units);
+  const now = offeredText(to, units);
+  const next = (key: keyof OfferedValues, same: boolean) =>
+    !held[key].trim() ? "" : isOffer(key, held[key], was[key], units) ? now[key] : same ? held[key] : "";
+  return {
+    insulationRho: next("insulationRho", from.ins_material != null && from.ins_material === to.ins_material),
+    jacketRho: next("jacketRho", from.jacket_material != null && from.jacket_material === to.jacket_material),
+    shieldRdc20: next("shieldRdc20", false),
   };
 }

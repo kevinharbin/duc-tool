@@ -232,13 +232,16 @@ describe("project rows", () => {
       const bank = rawBanks(session.document!.raw)[0]!.bank;
       const ownCables = pickerCables(session.document!.raw, true);
       const input = { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: null, units: "us" as const, unvalidatedPaths: [], ownCables };
-      return { row: rowsFor("cables", input)[0]!.values, ctx: { bankId: "B", ...input, conduitIds: ["D1"], ownCableIds: ownCables.map((item) => item.row.id) } };
+      return { row: rowsFor("cables", input)[0]!.values, ctx: { bankId: "B", ...input, conduitIds: ["D1"] } };
     };
     expect(table().row).toMatchObject({ libraryId: GOOD.type_id, family: "Project cables", cableSize: "500 kcmil", example: "" });
     send(session, { command: "circuit.update", id: "C1", cableValues: { conductorDiameter: "0.8 in" } });
     expect(send(session, { command: "circuit.update", id: "C1", resetCable: ["conductorDiameter"] }).errors).toEqual([]);
     expect((rawList(rawBanks(session.document!.raw)[0]!.bank.circuits)[0]!.cable as Raw).conductorDiameter).toBe("0.789 in");
-    const planned = commandsForWrites("cables", "C1", { libraryId: LV.type_id! }, table().ctx);
+    // Another insulation, and no resistivity on its row: the old one is not carried over.
+    const bare = commandsForWrites("cables", "C1", { libraryId: LV.type_id! }, table().ctx);
+    expect(bare.ok && send(session, { command: "batch", commands: bare.commands }).errors[0]!.message).toMatch(/insulation thermal resistivity/);
+    const planned = commandsForWrites("cables", "C1", { libraryId: LV.type_id!, insulationRho: "350" }, table().ctx);
     if (!planned.ok) throw new Error(planned.message);
     expect(send(session, { command: "batch", commands: planned.commands }).errors).toEqual([]);
     expect(table().row.libraryId).toBe(LV.type_id);

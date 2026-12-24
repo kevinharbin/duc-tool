@@ -40,3 +40,17 @@ export function resultTags<T extends TagConduit>(conduits: readonly T[], labels:
   const stacked = build(false);
   return { size: Math.min(text, stacked.fits), lines: stacked.lines };
 }
+
+interface NamedConduit extends TagConduit {
+  contents: string[];
+}
+
+/**
+ * Conduit names with the circuits they hold. The circuits go on a line of their
+ * own, and the letters get smaller, where neighbours would overlap.
+ */
+export function nameTags<T extends NamedConduit>(conduits: readonly T[], text: number, nameOf: (conduit: T) => string = (conduit) => conduit.id): ResultTags {
+  const tags = resultTags(conduits, Object.fromEntries(conduits.map((conduit) => [conduit.id, conduit.contents.length > 0 ? [conduit.contents.join(", ")] : []])), text, nameOf);
+  // Never so small that it cannot be read. A label that long is a split circuit's, and the table gives it too.
+  return { ...tags, size: Math.max(tags.size, text * 0.45) };
+}

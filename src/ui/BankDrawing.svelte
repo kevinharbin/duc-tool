@@ -5,7 +5,7 @@
    * centre-line dimensions. A conduit is moved by dragging it, or placed by a
    * click. Each drop is one change.
    */
-  import { resultTags } from "../drawing/result-tags.ts";
+  import { nameTags, resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
   import { cableTextSize, centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
@@ -55,6 +55,7 @@
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let conduits = $derived(layout.conduits.map((conduit) => (drag?.id === conduit.id ? { ...conduit, xM: drag.x, yM: drag.y } : conduit)));
   let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
+  let names = $derived(nameTags(conduits, text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let covers = $derived(concreteCover({ envelope: layout.envelope, conduits }));
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
@@ -183,7 +184,10 @@
 {/snippet}
 
 {#snippet tag(conduit: BankLayout["conduits"][number], cx: number, top: number)}
-  <text x={cx} y={top - text * 0.25} font-size={text} text-anchor="middle" class="tag">{conduit.id}{conduit.circuitIds.length ? ` · ${conduit.contents.join(", ")}` : ""}{isChanged(conduit) ? " · AI" : ""}</text>
+  {@const lines = names.lines[conduit.id] ?? []}
+  {#each lines as line, i (i)}
+    <text x={cx} y={top - names.size * (0.25 + 1.1 * (lines.length - 1 - i))} font-size={names.size} text-anchor="middle" class="tag">{line}</text>
+  {/each}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
