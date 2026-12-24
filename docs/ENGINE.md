@@ -240,7 +240,7 @@ The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there 
 
 ## 9. Direct-buried cable
 
-`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of 1.594 times one cable's outside diameter (Neher-McGrath, AIEE 57-660, the diameter where the earth path begins; not the 2.15 duct circumscribing factor). One cable uses its own outside diameter. There is no air gap and no duct wall.
+`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of `2^(2/3)` = 1.587 times one cable's outside diameter, not the 2.15 duct circumscribing factor. The number is derived from the earth resistance and mutual heating factor of Neher-McGrath, AIEE 57-660, for three equal cables in contact; the paper does not print it. Owner decision, Kevin Harbin, 2026-12-24; it replaces 1.594, which had no source, and lowers ampacity by less than 0.1%. One cable uses its own outside diameter. There is no air gap and no duct wall.
 
 A conduit of a duct bank with `directBuried: true` is such a place for cables, with the same rule. `installation: "direct-buried-conduit"` is a bank with no concrete: the envelope is then only an outline, and its resistivity is not used.
 
