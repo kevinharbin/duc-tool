@@ -104,8 +104,8 @@ export interface NormalizedCircuit {
   singlePhase?: true;
   /** A cable of 2 kV or less rated above 75 °C, in a bank with no termination limit. */
   terminationOpen?: true;
-  /** Set when the dielectric loss is worked out from the permittivity and loss factor of the cable. */
-  dielectricListed?: true;
+  /** Which values behind the dielectric loss are general ones for the material, not this cable's own. */
+  dielectricListed?: string;
   /** Set when the cable is rated 25 kV or more, or looks it, and has no values for dielectric loss. */
   dielectricMissing?: true;
   /** What was assumed about this circuit. The result carries it. */

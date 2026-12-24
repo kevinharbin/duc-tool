@@ -46,7 +46,11 @@ function dielectricOf(kv: number | null, material: string, outer: number, thickn
   const permittivity = given.permittivity ?? listed?.permittivity;
   const insulationLossFactor = given.insulationLossFactor ?? listed?.insulationLossFactor;
   if (kv == null || kv < DIELECTRIC_FROM_KV || !thickness || outer <= 2 * thickness || permittivity == null || insulationLossFactor == null) return {};
-  return { dielectricInnerDiameter: inch(outer - 2 * thickness), dielectricOuterDiameter: inch(outer), permittivity, insulationLossFactor };
+  return {
+    dielectricInnerDiameter: inch(outer - 2 * thickness), dielectricOuterDiameter: inch(outer), permittivity, insulationLossFactor,
+    ...(given.permittivity == null ? { permittivitySource: "listed" } : {}),
+    ...(given.insulationLossFactor == null ? { insulationLossFactorSource: "listed" } : {}),
+  };
 }
 
 const inch = (value: number) => `${Number(value.toFixed(6))} in`;

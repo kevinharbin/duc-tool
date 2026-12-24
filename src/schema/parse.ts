@@ -611,6 +611,7 @@ function parseCircuit(
     return;
   }
   const enteredLoss = raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd;
+  const listed = [["permittivity", "permittivity"], ["insulationLossFactor", "loss factor"]].flatMap(([key, name]) => (cable[`${key}Source`] === "listed" ? [name!] : []));
   const insulated = enteredLoss == null && shield != null ? dielectricOf(cable, frequencyHz, units, path, errors) : null;
   const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMetre(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
@@ -727,7 +728,7 @@ function parseCircuit(
     arrangementEntered: raw.arrangement != null,
     ...(notes.length > 0 ? { notes } : {}),
     ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
-    ...(insulated && insulated.wattsPerM > 0 ? { dielectricListed: true as const } : {}),
+    ...(insulated && insulated.wattsPerM > 0 && listed.length > 0 ? { dielectricListed: listed.join(" and ") } : {}),
     ...(enteredLoss == null && !insulated && shield != null && (cable.ratedKv != null ? Number(cable.ratedKv) >= 25 : (insulationOuter - conductorDiameter) / 2 > THICK_INSULATION_M) ? { dielectricMissing: true as const } : {}),
     ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,

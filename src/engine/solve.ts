@@ -535,7 +535,7 @@ function finish(
     quantity: "dielectricLoss",
     where: circuit.id,
     label: "EXAMPLE DATA",
-    reason: "The loss factor of the insulation is not on the cable's sheet. It is a listed value until the maker's is entered.",
+    reason: `Listed values for the insulation material, not from the cable's sheet: ${circuit.dielectricListed}. Enter the maker's under Cable values.`,
   }));
   const conductors: ConductorReport[] = [];
   for (const id of prep.order) {

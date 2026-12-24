@@ -104,6 +104,9 @@ const CABLE: Schema = {
   dielectricOuterDiameter: { input: true },
   permittivity: { input: true },
   insulationLossFactor: { input: true },
+  /** "listed" for a general value of the material, "user" when typed. Absent when the cable's row gives it. */
+  permittivitySource: { input: true },
+  insulationLossFactorSource: { input: true },
   tempEmergC: { input: true },
   tempEmergSource: { input: true },
   dielectricLoss: { input: true },

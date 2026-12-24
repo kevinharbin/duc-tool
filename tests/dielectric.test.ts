@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
+import { libraryUpdateWrites, type RowSource } from "../src/commands/data-snapshot.ts";
 import { builtinCables } from "../src/library/builtin.ts";
 import { cableFromRow } from "../src/library/to-cable.ts";
 import { parseProject } from "../src/schema/parse.ts";
@@ -128,6 +129,45 @@ describe("dielectric loss", () => {
     must(session, { command: "circuit.update", id: "C1", resetCable: ["insulationLossFactor"] } as CommandRequest);
     expect(watts(session)).toBeCloseTo(before, 9);
     expect(change(bank(["SW-46301-1_0-672622"]), { permittivity: "3" }).errors[0]!.code).toBe("CABLE");
+  });
+
+  it("calls only listed values example data, not ones that were entered", () => {
+    const session = bank([BIG]);
+    const reasons = () => solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss").map((item) => item.reason);
+    expect(reasons()[0]).toContain(": permittivity and loss factor.");
+    // The maker may well give the same number.
+    change(session, { insulationLossFactor: "0.02" });
+    expect(reasons()[0]).toContain(": permittivity.");
+    change(session, { permittivity: "2.9" });
+    expect(reasons()).toEqual([]);
+    must(session, { command: "circuit.update", id: "C1", resetCable: ["permittivity", "insulationLossFactor"] } as CommandRequest);
+    expect(reasons()[0]).toContain(": permittivity and loss factor.");
+  });
+
+  it("follows a corrected library row, keeps an entered value, and fills an older file", () => {
+    const row = builtinCables.find((item) => item.id === BIG)!;
+    const updated = (edit: (cable: Raw) => void) => {
+      const session = bank([BIG]);
+      const raw = structuredClone(session.document!.raw) as Raw;
+      const cable = rawList(rawBanks(raw)[0]!.bank.circuits)[0]!.cable as Raw;
+      cable.dielectricOuterDiameter = "1.9 in";
+      cable.dielectricInnerDiameter = "1.21 in";
+      cable.insulationOuterDiameter = cableFromOld().insulationOuterDiameter;
+      edit(cable);
+      // The file was made when the row had a larger insulation.
+      raw.dataSnapshot = { cables: [{ ...structuredClone(row), ins_od_in: 1.9 }] };
+      const changes = libraryUpdateWrites(raw, { row: (id) => builtinCables.find((item) => item.id === id), build: cableFromRow } as RowSource);
+      return changes.find((item) => item.path.endsWith(".cable"))!.value as Raw;
+    };
+    const cableFromOld = () => {
+      const made = cableFromRow({ ...row, ins_od_in: 1.9 }, { insulationRho: "500", jacketRho: "500", shieldRdc20: "50" });
+      if (!made.ok) throw new Error(made.message);
+      return made.value.cable;
+    };
+    expect(updated(() => {}).dielectricOuterDiameter).toBe("1.863 in");
+    expect(updated((cable) => Object.assign(cable, { insulationLossFactor: 0.005, insulationLossFactorSource: "user" }))).toMatchObject({ dielectricOuterDiameter: "1.863 in", insulationLossFactor: 0.005, insulationLossFactorSource: "user" });
+    expect(updated((cable) => { for (const key of ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"]) delete cable[key]; }))
+      .toMatchObject({ dielectricOuterDiameter: "1.863 in", permittivity: 3, insulationLossFactor: 0.02, insulationLossFactorSource: "listed" });
   });
 
   it("warns on an older file, whose 25 kV and 35 kV cables have no such values", () => {
