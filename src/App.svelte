@@ -208,7 +208,9 @@
   /** The variant on the drawing. Its results are never the other one's. */
   let overlayVariant = $derived(summary?.variants.find((item) => item.variant === (drawn?.variant === "reinforced" ? "reinforced" : "basic")) ?? null);
   /** Warnings that are not shown beside the drawing already. */
-  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
+  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "AIR_GAP_RANGE" && issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
+  /** Notes that ask for nothing but care, so they do not stand among the warnings. */
+  let runNotes = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code === "AIR_GAP_RANGE").map((issue) => issue.message)));
   let overlay = $derived.by(() => {
     const variant = overlayVariant;
     if (step !== "results" || !variant?.normal || (variant.heatMap && !showHeat)) return null;
@@ -1399,6 +1401,13 @@
             <strong>{runWarnings.length === 1 ? "1 warning" : `${runWarnings.length} warnings`} from this run</strong>
             <ul>{#each runWarnings as message (message)}<li>{message}</li>{/each}</ul>
           </div>
+        {/if}
+        {#if runNotes.length > 0}
+          <details class="run-notes">
+            <summary>{runNotes.length === 1 ? "1 note" : `${runNotes.length} notes`} on accuracy</summary>
+            <p>There is nothing to correct. Treat the result as less certain, and keep a margin.</p>
+            <ul>{#each runNotes as message (message)}<li>{message}</li>{/each}</ul>
+          </details>
         {/if}
       {/if}
       {#if view.iec}

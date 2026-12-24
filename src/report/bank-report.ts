@@ -208,7 +208,10 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   if (run && rating) section("Summary", summaryTable({ result: run.result, atLoad: input.atLoad, atLoadNote: input.atLoadNote, rating }, bank, circuits, caption + mark, cableText, conduitsText));
 
   // ---- 3. Warnings
-  const warnings = groupMessages(run?.warnings.map((issue) => issue.message) ?? []);
+  const ofRun = (accuracy: boolean) => groupMessages((run?.warnings ?? []).filter((issue) => (issue.code === "AIR_GAP_RANGE") === accuracy).map((issue) => issue.message));
+  const warnings = ofRun(false);
+  /** Notes that ask for nothing but care. They are listed with the warnings and counted apart. */
+  const accuracy = ofRun(true).map((message) => `Note on accuracy. ${message} There is nothing to correct. Treat the result as less certain, and keep a margin.`);
   const generic = [...new Set(circuits.flatMap((circuit) => {
     const { row } = cableOf(circuit);
     return row && rowLabel(row, checked) === "Generic" ? [`Circuit ${text(circuit.id)} uses a generic cable row, not a cited vendor product.`] : [];
@@ -217,7 +220,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const { id, row } = cableOf(circuit);
     return (row?.data_warnings ?? []).map((item) => `Circuit ${text(circuit.id)}, cable ${id}: ${item}`);
   });
-  const notes = [...hotAtLoad(input.atLoad), ...warnings, ...generic, ...aboutData];
+  const notes = [...hotAtLoad(input.atLoad), ...warnings, ...generic, ...aboutData, ...accuracy];
   const flags = shown?.exampleFlags ?? [];
   if (notes.length > 0 || flags.length > 0) section("Warnings",
     notes.length > 0 ? list(notes) : "",
@@ -255,7 +258,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const check = input.checks.find((item) => item.conduitId === text(conduit.id));
     const contents = [...(place?.contents ?? []).map((item) => contentText(item)), ...groundsIn(conduit)];
     return [
-      esc(conduit.id), esc(size), esc(material), esc(contents.join("; ")) || "Empty",
+      esc(conduit.id), esc(size), esc(material), esc(contents.join("; ")) || (place?.purpose ? `Empty, reserved for ${esc(place.purpose)}` : "Empty"),
       check && check.cableCount > 0 ? `${check.fillPercent.toFixed(1)}%${check.fillOver ? ` <span class="over">over ${check.fillLimitPercent}%</span>` : ""}` : DASH,
       check?.jamRatio != null ? `<span${check.jamInBand ? ' class="over"' : ""}>${check.jamInBand ? "BAD" : "OK"} ${check.jamRatio.toFixed(2)}</span>` : "n/a",
       comment(conduit.comment),
@@ -377,7 +380,8 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const flagLine = [
     ...(iec ? [IEC_LABEL] : []),
     ...(example ? ["EXAMPLE DATA: a value used here has no cited source"] : []),
-    ...(notes.length > 0 ? [`${notes.length} ${notes.length === 1 ? "warning" : "warnings"}`] : []),
+    ...(notes.length > accuracy.length ? [`${notes.length - accuracy.length} ${notes.length - accuracy.length === 1 ? "warning" : "warnings"}`] : []),
+    ...(accuracy.length > 0 ? [`${accuracy.length} ${accuracy.length === 1 ? "note" : "notes"} on accuracy`] : []),
     ...(extraNotes.length > 0 ? [`${extraNotes.length} more for the Reinforced variant, in the appendix`] : []),
     ...(input.override ? ["Replaced standards values in use"] : []),
   ].join(" · ") || "None";

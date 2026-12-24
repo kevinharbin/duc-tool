@@ -80,7 +80,7 @@ describe("geometry commands", () => {
     must(session, { command: "conduit.update", id: "D2", conduit: { x: "10", y: "5" } });
     const out = run(session);
     expect(out.ok).toBe(true);
-    expect(out.warnings.map((issue) => issue.code).sort()).toEqual(["CONDUIT_GAP", "COVER", "COVER"]);
+    expect(out.warnings.map((issue) => issue.code).sort()).toEqual(["CONDUIT_GAP", "COVER", "COVER", "TERMINATION_LIMIT"]);
   });
 
   it("does not call touching conduits or exact cover a fault", () => {

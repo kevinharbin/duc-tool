@@ -2,6 +2,7 @@
 <script lang="ts">
   /** Calculation method and solve mode of one bank. */
   import type { Raw } from "../schema/layout.ts";
+  import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
   import { IEC_NOTICE, SOLVE_MODES } from "./model.ts";
 
@@ -35,8 +36,13 @@
   </select>
 </label>
 <p class="note">{SOLVE_MODES.find((item) => item.id === mode)?.about ?? ""}</p>
+<div class="limit">
+  <Field label="Termination limit (°C)" tip="terminationLimit" value={shown(bank.terminationLimitC)} disabled={locked}
+    hint="For every cable of 2 kV or less in this bank. Often 75." oncommit={(text) => edit({ command: "bank.update", bankId, bank: { terminationLimitC: text } })} />
+</div>
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
   label { display: grid; gap: 0.15rem; font-size: 0.9rem; margin: 0 0 0.6rem; }
+  .limit { margin: 0 0 0.6rem; }
 </style>

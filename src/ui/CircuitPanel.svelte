@@ -22,7 +22,7 @@
   import { carryValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank } from "../library/picker.ts";
   import type { CableRow } from "../library/types.ts";
-  import { circuitPlaces, gatherQuestion, isSplit, oneSetEach, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
+  import { circuitPlaces, gatherQuestion, isSplit, oneSetEach, phaseCountOf, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
   import { readNumber } from "../schema/parse.ts";
   import SplitTable from "./SplitTable.svelte";
   import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
@@ -34,7 +34,7 @@
   interface Props {
     bankId: string;
     circuits: Raw[];
-    conduits: { id: string; metallic: boolean; circuitIds: string[] }[];
+    conduits: { id: string; metallic: boolean; circuitIds: string[]; purpose?: string }[];
     conduit: LayoutConduit | null;
     report: BankSolveReport | null;
     units: "us" | "si";
@@ -69,6 +69,7 @@
   let start = $state.raw<Record<string, string>>({});
   /** Conduits ticked for a copy or for the parallel sets, by circuit. */
   let copyTo = $state<Record<string, string[]>>({});
+  let motorAmps = $state<Record<string, string>>({});
   let spreadTo = $state<Record<string, string[]>>({});
 
   const rowOf = (id: string | null): CableRow | null =>
@@ -169,6 +170,22 @@
     const reason = act(select.value);
     tell(reason);
     if (reason) select.value = before;
+  }
+
+  /** The phases of a circuit. A line-to-neutral circuit always has a neutral that carries the line current. */
+  function setPhases(circuit: Raw, value: string): string | null {
+    const neutral = value === "1" ? { ...neutralOf(circuit), currentCarrying: true, currentFraction: 1 } : phaseCountOf(circuit) === 1 ? null : undefined;
+    return edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { phases: Number(value), ...(neutral === undefined ? {} : { neutral }) } });
+  }
+
+  function fillMotor(circuit: Raw) {
+    const id = shown(circuit.id);
+    const amps = readNumber(motorAmps[id]);
+    if (amps == null || !(amps > 0)) return tell("Enter the full-load current of the motor.");
+    const neat = (value: number) => Number(value.toFixed(2));
+    const reason = edit({ command: "load.set", bankId, id, circuit: { currentA: neat(amps / setCountOf(circuit)), requiredA: neat(amps * 1.25) } });
+    tell(reason);
+    if (!reason) delete motorAmps[id];
   }
 
   function currentHint(circuit: Raw): string {
@@ -313,6 +330,15 @@
         {#if single && (!Array.isArray(circuit.placements) || oneSetEach(circuit))}
           <Field label="Sets per phase" tip="sets" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
         {/if}
+        {#if single && (!hasShield || phaseCountOf(circuit) !== 3)}
+          <label data-tip="phases"><span class="tip">Phases</span>
+            <select value={String(phaseCountOf(circuit))} disabled={locked} onchange={(event) => choose(event, (value) => setPhases(circuit, value), String(phaseCountOf(circuit)))}>
+              <option value="3">Three-phase</option>
+              <option value="1">Single-phase, line to neutral</option>
+              <option value="2">Single-phase, line to line</option>
+            </select>
+          </label>
+        {/if}
         <label data-tip="circuitLoad"><span class="tip">Load</span>
           <select value={role} disabled={locked} onchange={(event) => choose(event, load(id, "role"), role)}>
             <option value="solve-for">Find the ampacity</option>
@@ -353,9 +379,18 @@
         {/if}
       </div>
 
+      {#if role !== "fixed-temperature"}
+        <details>
+          <summary>Fill in for a motor…</summary>
+          <label data-tip="motorCurrent"><span class="tip">Motor full-load current (A)</span> <input bind:value={motorAmps[id]} inputmode="decimal" disabled={locked} /></label>
+          <button type="button" disabled={locked} onclick={() => fillMotor(circuit)}>Fill in current and feeder amps</button>
+          <p class="note">Feeder amps become 125% of it.</p>
+        </details>
+      {/if}
+
       {#if single && setCountOf(circuit) > 1}
         {@const sets = setCountOf(circuit)}
-        {@const ticked = spreadTo[id] ?? spreadConduits(circuit, conduits.map((item) => ({ id: item.id })), circuits)}
+        {@const ticked = spreadTo[id] ?? spreadConduits(circuit, conduits.map((item) => ({ id: item.id, purpose: item.purpose })), circuits)}
         <div class="spread" role="group" aria-label={`Conduits for the sets of ${id}`}>
           <p>{#if oneSetEach(circuit)}<Term tip="spreadSets">Conduits of the {sets} sets</Term>{:else}{setsApart(circuit) ? `The ${sets} sets share conduits` : `All ${sets} sets are ${isSplit(circuit) ? "split between conduits" : `in ${conduit.id}`}`}. <Term tip="spreadSets">Give each set its own conduit?</Term>{/if}</p>
           <div class="ticks">
@@ -383,12 +418,12 @@
 
       {#if single}
         <label class="check" data-tip="neutral">
-          <input type="checkbox" checked={neutral != null} disabled={locked} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: false } : null)} />
+          <input type="checkbox" checked={neutral != null} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: false } : null)} />
           <span class="tip">Neutral, same cable as the phases</span>
         </label>
         {#if neutral}
           <label class="check" data-tip="neutralCarrying">
-            <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
+            <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
             <span class="tip">Current-carrying</span>
           </label>
           {#if neutral.currentCarrying === true}
@@ -424,7 +459,7 @@
               <label class="check" data-tip="copyCircuit"><input type="checkbox" checked={copyTo[id]?.includes(other.id) ?? false} disabled={locked} onchange={(event) => (copyTo[id] = tick(copyTo[id] ?? [], other.id, event.currentTarget.checked))} /> <span class="tip">{other.id}{other.circuitIds.length ? ` (holds ${other.circuitIds.join(", ")})` : ""}</span></label>
             {/each}
           </div>
-          <button type="button" disabled={locked} onclick={() => (copyTo[id] = conduits.filter((item) => item.circuitIds.length === 0).map((item) => item.id))}>Tick all empty conduits</button>
+          <button type="button" disabled={locked} onclick={() => (copyTo[id] = conduits.filter((item) => item.circuitIds.length === 0 && !item.purpose).map((item) => item.id))}>Tick all empty conduits</button>
           <button type="button" disabled={locked || chosen === 0 || chosen % used.length !== 0} onclick={() => copyCircuit(id)}>Copy circuit {id}</button>
           {#if used.length > 1}<p class="note">Tick {used.length} conduits for each copy. {chosen} {chosen === 1 ? "is" : "are"} ticked.</p>{/if}
         </details>

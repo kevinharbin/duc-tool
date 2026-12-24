@@ -47,6 +47,8 @@ export interface LayoutConduit {
   metallic: boolean;
   typeId: string | null;
   comment: string;
+  /** What an empty conduit is kept for, such as Fiber. */
+  purpose?: string;
   circuitIds: string[];
   /** The circuits as shown on the drawing: "C3 (A)" for a split one. */
   contents: string[];
@@ -229,6 +231,8 @@ function conduitLayout(
   for (const cable of new Map(cables.filter((item) => item.diameterM > place.innerDiameterM).map((item) => [item.circuitId ?? item.id, item])).values()) {
     hints.push(`Cable OD ${toIn(cable.diameterM)} in${cable.circuitId ? ` on circuit ${cable.circuitId}` : ""} is larger than the ${toIn(place.innerDiameterM)} in duct ID.`);
   }
+  const purpose = typeof conduit.purpose === "string" ? conduit.purpose.trim() : "";
+  if (purpose && circuitIds.length > 0) hints.push(`Conduit ${id} is reserved for ${purpose}, but it holds ${circuitIds.join(", ")}.`);
   const items: PackItem[] = cables.map((cable) => ({ id: cable.id, diameter: cable.diameterM }));
   const packed = packDuct(place.innerDiameterM, items, circuitIds.length === 1 ? arrangement : null);
   const oversize = cables.filter((cable) => cable.diameterM > place.innerDiameterM).length;
@@ -240,6 +244,7 @@ function conduitLayout(
     metallic: conduit.metallic == null ? true : Boolean(conduit.metallic),
     typeId: typeof conduit.typeId === "string" ? conduit.typeId : null,
     comment: typeof conduit.comment === "string" ? conduit.comment : "",
+    ...(purpose ? { purpose } : {}),
     circuitIds,
     contents: circuits.filter((circuit) => circuitIds.includes(typeof circuit.id === "string" ? circuit.id : "")).map((circuit) => {
       const held = splitContents(circuit, id);

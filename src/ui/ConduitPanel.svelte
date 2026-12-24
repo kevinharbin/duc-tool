@@ -174,6 +174,7 @@
     {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}
   {/if}
+  <Field label="Reserved for" tip="conduitPurpose" numeric={false} value={shown(selected.purpose)} placeholder="such as Fiber spare" hint="Shown on the drawing while the conduit is empty" disabled={locked} oncommit={set(selectedId, "purpose")} />
   <CommentBox label="Conduit comment" tip="conduitComment" value={shown(selected.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(selectedId, "comment")} />
   <button type="button" disabled={locked} onclick={() => remove(selectedId, drawn?.circuitIds ?? [])}>
     {confirming === selectedId ? `Delete with ${drawn?.circuitIds.join(", ")}` : "Delete conduit"}

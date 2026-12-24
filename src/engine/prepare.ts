@@ -321,6 +321,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
 
   const circuits = new Map<string, WorkCircuit>();
   for (const circuit of bank.circuits) {
+    assumptions.push(...(circuit.notes ?? []));
     const mu = circuit.lossFactor ?? lossFactorFromLoadFactor(circuit.loadFactor);
     if (circuit.lossFactor != null) {
       assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
@@ -361,7 +362,8 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     let rJacketPerTotal = 0;
     let fillerG2 = 0;
     let coreAssembly: CoreAssembly | null = null;
-    const phaseMembers = members.filter((c) => c.kind === "phase");
+    // In a line-to-neutral circuit the neutral carries the load back, so it counts as one of the cables in the duct.
+    const phaseMembers = members.filter((c) => c.kind === "phase" || (c.kind === "neutral" && circuitOf(c.circuitId)?.singlePhase === true));
     if (threeC) {
       const circuit = circuitOf(members[0]?.circuitId ?? "");
       const core = phaseMembers[0];
@@ -411,6 +413,14 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       coreAssembly,
       tmC: 60,
       wallTempC: bank.ambientEarthC,
+    });
+  }
+
+  const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
+  if (open.length > 0) {
+    warnings.push({
+      code: "TERMINATION_LIMIT",
+      message: `${open.length === 1 ? "Circuit" : "Circuits"} ${open.join(", ")}: rated above 75 °C, and the bank has no termination limit. Equipment terminations are often rated 60 °C or 75 °C [NEC 110.14(C)]. Enter the termination limit in the Run step. Enter the cable's own limit there if the terminations allow it.`,
     });
   }
 

@@ -69,6 +69,7 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
     insulationOuterDiameter: inch(insulationOd),
     insulationRho,
     tempNormalC: at("temp_normal_C"),
+    ...(at("voltage_kV") != null ? { voltageClass: at("voltage_kV")! <= 2 ? "LV" : "MV" } : {}),
   };
   const jacketRho = blank(entry.jacketRho) ? onRow("jacket_rho") : entry.jacketRho;
   if (!blank(jacketRho)) cable.jacketRho = jacketRho;
@@ -137,6 +138,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
     insulationOuterDiameter: inch(insulationOd),
     insulationRho: entry.insulationRho,
     tempNormalC: row.temp_normal_C,
+    voltageClass: /^L/.test(row.family ?? "") ? "LV" : "MV",
   };
   if (!blank(entry.jacketRho)) cable.jacketRho = entry.jacketRho;
   if (row.cores === 1) cable.jacketOuterDiameter = inch(overall);

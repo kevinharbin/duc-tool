@@ -8,6 +8,8 @@ interface TagConduit {
   xM: number;
   yM: number;
   outerDiameterM: number;
+  /** Shown on an empty conduit. */
+  purpose?: string;
 }
 
 export interface ResultTags {
@@ -30,7 +32,7 @@ export function resultTags<T extends TagConduit>(conduits: readonly T[], labels:
     if (Math.abs(a.yM - b.yM) < Math.max(a.outerDiameterM, b.outerDiameterM) / 2 && a.xM !== b.xM) pitch = Math.min(pitch, Math.abs(a.xM - b.xM) * IN_PER_M);
   }));
   const build = (oneLine: boolean) => {
-    const lines = Object.fromEntries(conduits.map((conduit) => [conduit.id, tagLines(nameOf(conduit), labels[conduit.id] ?? [], oneLine)]));
+    const lines = Object.fromEntries(conduits.map((conduit) => [conduit.id, tagLines(nameOf(conduit), labels[conduit.id] ?? (conduit.purpose ? [conduit.purpose] : []), oneLine)]));
     /** Size at which the longest line leaves a gap to the next label. */
     const fits = pitch / (0.64 * Math.max(1, ...Object.values(lines).flat().map((line) => line.length)));
     return { lines, fits };
@@ -50,7 +52,7 @@ interface NamedConduit extends TagConduit {
  * own, and the letters get smaller, where neighbours would overlap.
  */
 export function nameTags<T extends NamedConduit>(conduits: readonly T[], text: number, nameOf: (conduit: T) => string = (conduit) => conduit.id): ResultTags {
-  const tags = resultTags(conduits, Object.fromEntries(conduits.map((conduit) => [conduit.id, conduit.contents.length > 0 ? [conduit.contents.join(", ")] : []])), text, nameOf);
+  const tags = resultTags(conduits, Object.fromEntries(conduits.map((conduit) => [conduit.id, conduit.contents.length > 0 ? [conduit.contents.join(", ")] : undefined])), text, nameOf);
   // Never so small that it cannot be read. A label that long is a split circuit's, and the table gives it too.
   return { ...tags, size: Math.max(tags.size, text * 0.45) };
 }
