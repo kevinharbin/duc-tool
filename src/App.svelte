@@ -897,6 +897,8 @@
     selectedBankId = "";
     bank = null;
     heldByBank = {};
+    newBank = { name: "", width: "", height: "", topDepth: "" };
+    bankProblem = "";
     stopSolve();
     picked = null;
     applyDocumentView();
