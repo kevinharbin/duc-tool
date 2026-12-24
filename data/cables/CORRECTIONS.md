@@ -28,6 +28,8 @@ The vendor has not confirmed these.
 | `SW-46509-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
 | `SW-46510-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
 | `SW-46514-1000-TBA` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet | 2026-12-23 |
+| `SW-46709-1000-597784` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet. Its other diameters fit 1.060 in | 2026-12-24 |
+| `SW-46710-1000-597787` | Conductor diameter | 1.117 in | 1.060 in | Southwire's written correction for SPEC 10012, applied to this sheet. Its other diameters fit 1.060 in | 2026-12-24 |
 
 SW-45008-1000-TBA: its diameter over insulation is not printed, and is calculated from the 1.060 in conductor.
 
