@@ -1142,6 +1142,12 @@ function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at
       if (degrees == null) throw new Refusal("NUMBER", `The ${item.label.toLowerCase()} is not a number.`);
       put(key, degrees, "user");
       if (key === "tempEmergC") put("tempEmergSource", "user", "user");
+    } else if (item.kind === "number") {
+      const number = readNumber(value);
+      if (number == null || number < (key === "permittivity" ? 1 : 0) || (key === "insulationLossFactor" && number >= 1)) throw new Refusal("NUMBER", key === "permittivity" ? "The permittivity must be a number of 1 or more." : "The loss factor must be a number from 0 up to 1, such as 0.02.");
+      if (next.dielectricOuterDiameter == null) throw new Refusal("CABLE", "Dielectric loss is counted for shielded library cable rated 25 kV and up.");
+      put(key, number, "user");
+      put(`${key}Source`, "user", "user");
     } else put(key, length(value, item.label.toLowerCase(), ctx.units, key === "jacketThickness" ? "zero-up" : "positive"), "user");
   }
   if (reset.length > 0) {
@@ -1151,6 +1157,7 @@ function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at
     for (const key of reset) {
       put(key, row[key], "library");
       if (key === "tempEmergC") put("tempEmergSource", row.tempEmergSource, "library");
+      if (key === "permittivity" || key === "insulationLossFactor") put(`${key}Source`, row[`${key}Source`], "library");
     }
   }
   const [core, insulation, outside] = ["conductorDiameter", "insulationOuterDiameter", "jacketOuterDiameter"].map((key) => readLength(next[key], ctx.units));

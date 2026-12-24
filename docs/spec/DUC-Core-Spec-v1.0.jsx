@@ -123,7 +123,7 @@ export default function App() {
               "IEC 60853 hourly-profile cyclic rating (daily variation is covered by the load-factor method).",
               "Paper-insulated cables.",
               "Local or state NEC amendments: NFPA 70-2026 as published.",
-              "Voltage drop, charging current and dielectric loss (Wd = 0 in both methods).",
+              "Voltage drop and charging current. Dielectric loss below 25 kV (Wd = 0).",
               "Multiple soil ρ values: no backfill zones and no soil layers.",
               "Soil dry-out: soil ρ is used as estimated or measured (Kevin Harbin, 2026-12-24).",
               "Estimating soil thermal resistivity: ρ always comes from the user.",
@@ -347,7 +347,7 @@ export default function App() {
               ["`rdc_20C_ohm_kft`", "Ω/1000 ft at 20 °C", "Yes", "Checked against built-in conductor data within ±3%"],
               ["`ins_material`, `ins_thk_in`", "enum, in", "Yes", "From the extensible insulation table; thickness > 0"],
               ["`ins_rho`", "°C·cm/W", "No", "Defaults by material; flagged when defaulted"],
-              ["`ins_sic`, `ins_df`", "–", "No", "Stored if supplied but not used (no dielectric loss)"],
+              ["`ins_sic`, `ins_df`", "–", "No", "For dielectric loss at 25 kV and up. Blank uses the listed value for the insulation"],
               ["`shield_type`", "enum", "Yes", "none, tape, wire, concentric neutral, LC"],
               ["`shield_thk_in`, `shield_mean_dia_in`, `shield_rdc_ohm_kft`", "in, in, Ω/1000 ft", "If shielded", "Rs and DSM feed the B.8 check [N22] [N24]"],
               ["`armor_type`, `armor_thk_in`", "enum, in", "No", "Interlocked, wire, none"],
@@ -436,7 +436,7 @@ export default function App() {
               "The IEC-style method is labelled 'IEC-style, unverified' wherever a method name appears: method picker, results header, heat-map labels, PDF report (front page, running header and method section), DXF title text, CSV/XLSX headers, and every AI/MCP response (`method: \"iec-style\"`, `verified: false`). Choosing it shows a one-line note that Neher-McGrath is the validated reference.",
               "Both are in the MVP. The method is selected per bank; only the selected method runs, and results are labelled with it.",
               "Mutual heating: Kennelly image method. Duct bank envelope: geometric factor Gb.",
-              "Dielectric loss is zero (Wd = 0) in both methods; justified for MV-105 at 5 to 25 kV. A bank with cable rated above 25 kV shows a warning (2026-12-24).",
+              "Dielectric loss (Kevin Harbin, 2026-12-24): zero below 25 kV. For shielded cable rated 25 kV and up it is 2πf·C·U0²·tan δ at the rated voltage, steady at a loss factor of 1. Permittivity and tan δ by insulation: EPR 3 and 0.02, XLPE 2.5 and 0.004 [IEC 60287-1-1, as listed by Cableizer], editable on the circuit, EXAMPLE DATA.",
             ]}
           />
         </Section>
@@ -997,7 +997,7 @@ export default function App() {
               "The table cable constructions (insulation, jacket, shield or neutral size) are entered as user cable types, because the built-in MV list is MV-105 only. Neutral sizes are given as a fraction of the phase conductance and entered as Rs.",
               "The duct wall material used by the tables isn't a built-in conduit, so it's entered as a user conduit type with its own wall ρ.",
               "The tables don't state the concrete envelope outline. The suite uses one fixed edge clearance for every case, recorded in the private file, and reports how much the results move if it changes.",
-              "Expected small differences are listed in the validation report, not tuned away: the tables include dielectric loss (the tool uses Wd = 0, negligible at 5–15 kV), use an alternative skin and proximity formula, and use their own resistance basis.",
+              "Expected small differences are listed in the validation report, not tuned away: the tables include dielectric loss (the tool uses Wd = 0 below 25 kV, negligible at 5–15 kV), use an alternative skin and proximity formula, and use their own resistance basis.",
               "Tolerance (decided 18 Nov 2026): each published value passes at 2% or less and fails above 2%. Worked-example intermediate values and final ampacities must be within 1%.",
             ]}
           />
@@ -1074,7 +1074,7 @@ export default function App() {
             "Templates, presets or a common-layout dropdown.",
             "Backfill zones and layered soils (more than one soil ρ).",
             "IEC 60853 hourly-profile cyclic rating.",
-            "Voltage drop, charging current and dielectric loss.",
+            "Voltage drop and charging current.",
             "More built-in cable types now left to vendor CSV: other 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
           ]}
         />

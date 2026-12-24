@@ -6,7 +6,7 @@ import { isRaw, type Raw } from "../schema/layout.ts";
 import { readTemperature } from "../schema/parse.ts";
 import type { CableEntry, CableResult } from "./to-cable.ts";
 
-export const CABLE_VALUES: { key: string; label: string; kind: UnitKind | "temperature" }[] = [
+export const CABLE_VALUES: { key: string; label: string; kind: UnitKind | "temperature" | "number" }[] = [
   { key: "rdc20", label: "Conductor DC resistance at 20 °C", kind: "resistance" },
   { key: "conductorDiameter", label: "Conductor diameter", kind: "section" },
   { key: "insulationOuterDiameter", label: "Diameter over insulation", kind: "section" },
@@ -15,6 +15,8 @@ export const CABLE_VALUES: { key: string; label: string; kind: UnitKind | "tempe
   { key: "jacketOuterDiameter", label: "Overall diameter", kind: "section" },
   { key: "tempNormalC", label: "Normal temperature limit (°C)", kind: "temperature" },
   { key: "tempEmergC", label: "Emergency temperature limit (°C)", kind: "temperature" },
+  { key: "permittivity", label: "Insulation permittivity", kind: "number" },
+  { key: "insulationLossFactor", label: "Insulation loss factor (tan δ)", kind: "number" },
 ];
 
 /** The cable as its library row gives it, with the resistivities already entered. Null for an entered cable. */

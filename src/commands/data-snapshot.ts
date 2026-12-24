@@ -32,8 +32,11 @@ export interface LibraryChange {
   uses: { path: string; bank: string; item: string }[];
 }
 
+/** An older file lacks these. They cannot be cleared by hand, so a missing one is not the user's choice. */
+const DIELECTRIC = ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"];
+
 /** Cable fields that come from the row. The rest are the user's. */
-const FROM_ROW = ["libraryId", "material", "rdc20", "conductorDiameter", "insulationOuterDiameter", "tempNormalC", "tempEmergC", "tempEmergSource", "jacketOuterDiameter", "jacketThickness", "shield", "coreAssembly"];
+const FROM_ROW = ["libraryId", "material", "rdc20", "conductorDiameter", "insulationOuterDiameter", "tempNormalC", "tempEmergC", "tempEmergSource", "jacketOuterDiameter", "jacketThickness", "shield", "coreAssembly", ...DIELECTRIC];
 
 interface Use {
   kind: "cable" | "conduit";
@@ -76,7 +79,7 @@ function present(use: Use, before: Raw, source: RowSource | null): Raw | null {
   if (!built?.ok) return null;
   const was = source!.build(before as unknown as CableRow, entry);
   const old: Raw = was.ok ? was.value.cable : {};
-  const typed = (key: string) => was.ok && !same(cable[key], old[key]);
+  const typed = (key: string) => was.ok && !same(cable[key], old[key]) && !(cable[key] === undefined && DIELECTRIC.includes(key));
   const kept = Object.fromEntries(Object.entries(cable).filter(([key]) => !FROM_ROW.includes(key) || typed(key)));
   const taken = Object.fromEntries(Object.entries(built.value.cable).filter(([key]) => !FROM_ROW.includes(key) || !typed(key)));
   return { cable: { ...taken, ...kept }, construction: built.value.construction, overallDiameter: built.value.overallDiameter ?? undefined };

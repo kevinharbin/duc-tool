@@ -305,7 +305,7 @@ function parseBank(
   circuitRaw.forEach((item, i) => {
     const at = `${path}.circuits[${i}]`;
     const before = circuits.length;
-    parseCircuit(item, at, units, installation, conduits, errors, assumptions, circuits, conductors, termination);
+    parseCircuit(item, at, units, installation, conduits, errors, assumptions, circuits, conductors, termination, frequency ?? 60);
     const added = circuits[before];
     if (!added) return;
     if (circuits.slice(0, before).some((other) => other.id === added.id)) {
@@ -443,6 +443,7 @@ function parseCircuit(
   circuits: NormalizedCircuit[],
   conductors: NormalizedConductor[],
   termination: number | null,
+  frequencyHz: number,
 ): void {
   if (!isRecord(raw)) {
     errors.push({ code: "CIRCUIT", message: "Circuit must be an object.", path });
@@ -609,7 +610,10 @@ function parseCircuit(
     });
     return;
   }
-  const dielectricWPerM = parseWattsPerMetre(raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
+  const enteredLoss = raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd;
+  const listed = [["permittivity", "permittivity"], ["insulationLossFactor", "loss factor"]].flatMap(([key, name]) => (cable[`${key}Source`] === "listed" ? [name!] : []));
+  const insulated = enteredLoss == null && shield != null ? dielectricOf(cable, frequencyHz, units, path, errors) : null;
+  const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMetre(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
   let neutralFraction = 0;
   if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
@@ -622,6 +626,7 @@ function parseCircuit(
   const notes: string[] = [];
   if (capped) notes.push(`Circuit ${id || path}: rated at ${termination} °C, the termination limit of the bank [NEC 110.14(C)], not at the ${ownLimit} °C of its cable.`);
   if (isRecord(raw.neutral) && raw.neutral.size != null && !isRecord(raw.neutral.cable)) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
+  if (insulated && insulated.wattsPerM > 0) notes.push(`Circuit ${id || path}: dielectric loss of ${(insulated.wattsPerM * 0.3048).toFixed(3)} W/ft in each phase, at the rated ${insulated.kv} kV and ${frequencyHz} Hz, with permittivity ${insulated.permittivity} and loss factor ${insulated.lossFactor}. It is steady heat, whatever the load.`);
   if (phaseCount === 1 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
   if (phaseCount === 2 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each set. Proximity effect uses the three-phase formula.`);
   const conductorIds: string[] = [];
@@ -665,7 +670,7 @@ function parseCircuit(
   /** A neutral with a cable of its own, read in the same way as the cable of a circuit. */
   const ownNeutral = (circuit: Record<string, unknown>, own: Record<string, unknown>): NormalizedConductor | null => {
     const read: NormalizedConductor[] = [];
-    parseCircuit({ id, cable: own, construction: "1/C", conduitId: conduits[0]?.id ?? "-", phases: 1, loadFactor: circuit.loadFactor, role: "solve-for" }, `${path}.neutral`, units, "duct-bank", conduits, errors, [], [], read, termination);
+    parseCircuit({ id, cable: own, construction: "1/C", conduitId: conduits[0]?.id ?? "-", phases: 1, loadFactor: circuit.loadFactor, role: "solve-for" }, `${path}.neutral`, units, "duct-bank", conduits, errors, [], [], read, termination, frequencyHz);
     return read[0] ?? null;
   };
   const neutralPlaces = new Map<number, string>();
@@ -723,7 +728,8 @@ function parseCircuit(
     arrangementEntered: raw.arrangement != null,
     ...(notes.length > 0 ? { notes } : {}),
     ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
-    ...(Number(cable.ratedKv) > 25 ? { above25Kv: true as const } : {}),
+    ...(insulated && insulated.wattsPerM > 0 && listed.length > 0 ? { dielectricListed: listed.join(" and ") } : {}),
+    ...(enteredLoss == null && !insulated && shield != null && (cable.ratedKv != null ? Number(cable.ratedKv) >= 25 : (insulationOuter - conductorDiameter) / 2 > THICK_INSULATION_M) ? { dielectricMissing: true as const } : {}),
     ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,
     construction,
@@ -732,6 +738,30 @@ function parseCircuit(
     conductorIds,
   });
 }
+
+/**
+ * Dielectric loss of one shielded core, W/m: 2πf · C · U0² · tan δ, with
+ * C = 2π·ε0·ε / ln(D/d) and U0 the rated voltage to ground [IEC 60287-1-1; N1].
+ */
+function dielectricOf(cable: Record<string, unknown>, frequencyHz: number, units: UnitSystem, path: string, errors: Issue[]): { wattsPerM: number; kv: number; permittivity: number; lossFactor: number } | null {
+  if (["ratedKv", "dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor"].some((key) => cable[key] == null)) return null;
+  const at = (key: string) => `${path}.cable.${key}`;
+  const [inner, outer] = ["dielectricInnerDiameter", "dielectricOuterDiameter"].map((key) => requiredLength(cable[key], at(key), units, LENGTH_SECTION, errors));
+  const [kv, permittivity, lossFactor] = ["ratedKv", "permittivity", "insulationLossFactor"].map((key) => numberAt(cable[key], at(key), errors));
+  mustBe(errors, kv, "positive", "rated voltage", at("ratedKv"));
+  mustBe(errors, permittivity, "positive", "insulation permittivity", at("permittivity"));
+  mustBe(errors, lossFactor, "fraction", "insulation loss factor", at("insulationLossFactor"));
+  if (inner == null || outer == null || kv == null || permittivity == null || lossFactor == null) return null;
+  if (!(inner > 0 && outer > inner)) {
+    errors.push({ code: "INSULATION", message: "The diameter over the insulation must be larger than the diameter under it.", path: at("dielectricOuterDiameter") });
+    return null;
+  }
+  const farads = (2 * Math.PI * 8.8541878e-12 * permittivity) / Math.log(outer / inner);
+  return { wattsPerM: 2 * Math.PI * frequencyHz * farads * ((kv * 1000) ** 2 / 3) * lossFactor, kv, permittivity, lossFactor };
+}
+
+/** Insulation with its semiconducting layers, on 25 kV cable and up. In the library the thickest 15 kV cable has 0.285 in and the thinnest 25 kV cable 0.301 in. */
+const THICK_INSULATION_M = 0.293 * 0.0254;
 
 function coreAssemblyOf(
   construction: Construction,

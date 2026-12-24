@@ -359,7 +359,7 @@ function shieldLoss(
       ? inPipe * proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
       : 0;
     const rac = rdc * (1 + ycs + ycp);
-    const shieldC = work.tempC - work.currentA * work.currentA * rac * ri;
+    const shieldC = work.tempC - work.currentA * work.currentA * rac * ri - 0.5 * dielectricOf(work, circuit) * ri;
     const shield = work.src.shield;
     const rs = shield == null ? null : scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
     return {
@@ -401,7 +401,7 @@ function shieldLoss(
   const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
   const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
   const wCond = work.currentA * work.currentA * rac;
-  const shieldC = work.tempC - wCond * ri;
+  const shieldC = work.tempC - wCond * ri - 0.5 * dielectricOf(work, circuit) * ri;
   let ysc = 0;
   let yscClosed = 0;
   let b8Geometry = circuit.src.arrangement;
@@ -519,6 +519,11 @@ function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<strin
   return out;
 }
 
+/** Dielectric loss of one conductor, W/ft. Only the phases have voltage to ground. */
+function dielectricOf(work: WorkConductor, circuit: WorkCircuit): number {
+  return work.src.kind === "phase" ? circuit.dielectricWPerFt : 0;
+}
+
 export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Snapshot> {
   syncNeutralCurrents(prep);
   const matrixYsc = circulatingFromMatrix(prep, ignoreShield);
@@ -530,7 +535,7 @@ export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Sna
     const loss = shieldLoss(prep, work, matrixYsc.has(id) ? matrixYsc.get(id) : undefined, ignoreShield, "heat");
     const yp = pipeLossYp(prep, conduit, circuit, loss.rdcOhmPerFt);
     const wPipe = work.currentA * work.currentA * loss.rdcOhmPerFt * yp;
-    const wDielectric = circuit.dielectricWPerFt;
+    const wDielectric = dielectricOf(work, circuit);
     out.set(id, {
       rdcOhmPerFt: loss.rdcOhmPerFt,
       racOhmPerFt: loss.racOhmPerFt,
@@ -551,7 +556,7 @@ export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Sna
       wPipe,
       wDielectric,
       shieldC: loss.shieldC,
-      surfaceC: work.tempC - loss.wCond * loss.ri - (loss.wCond + loss.wShield) * loss.rj,
+      surfaceC: work.tempC - loss.wCond * loss.ri - (loss.wCond + loss.wShield) * loss.rj - wDielectric * (0.5 * loss.ri + loss.rj),
       proximityApproximate: loss.proximityApproximate,
       xm: loss.xm,
       bonding: loss.bonding,

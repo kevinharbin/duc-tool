@@ -234,6 +234,7 @@ export function positionColumns(units: "us" | "si", positions: PositionResult[])
     col("ys", "Ys", "", 4, (c) => c.ys),
     col("conductorLoss", "Conductor loss", loss, 3, (c) => (us ? c.losses.conductorWPerFt : c.losses.conductorWPerM)),
     col("shieldLoss", "Shield loss", loss, 3, (c) => (us ? c.losses.shieldWPerFt : c.losses.shieldWPerM)),
+    ...(positions.some(({ conductor }) => conductor.losses.dielectricWPerFt) ? [col("dielectricLoss", "Dielectric loss", loss, 3, (c) => (us ? c.losses.dielectricWPerFt : c.losses.dielectricWPerM) ?? 0)] : []),
     col("ri", "Ri", heat, 3, (c) => per(c, "ri")),
     col("rj", "Rj", heat, 3, (c) => per(c, "rj")),
     ...(multicore ? [col("rFiller", "R filler", heat, 3, (c) => per(c, "rFiller")), col("rJacketOverall", "R overall jacket", heat, 3, (c) => per(c, "rJacketOverall"))] : []),

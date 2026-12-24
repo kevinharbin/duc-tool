@@ -24,7 +24,7 @@ const FIELDS: Record<string, UnitKind> = {
   ...Object.fromEntries([
     "width", "height", "topDepth", "x", "y", "depth", "innerDiameter", "idIn", "wallThickness", "outerDiameter",
     "overallDiameter", "phaseSpacing", "conductorDiameter", "insulationOuterDiameter", "insulationThickness",
-    "jacketThickness", "jacketOuterDiameter", "thickness", "wireSize", "wireDiameter", "meanDiameter",
+    "jacketThickness", "jacketOuterDiameter", "dielectricInnerDiameter", "dielectricOuterDiameter", "thickness", "wireSize", "wireDiameter", "meanDiameter",
     "x0", "pitchH", "pitchV", "barDiameter", "spacing", "clear", "cover", "minClear", "minCover", "minTopDepth", "diameter",
   ].map((key) => [key, "section" as const])),
   ...Object.fromEntries([
