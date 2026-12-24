@@ -21,7 +21,7 @@ import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
 import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
 import { diffusivityMm2PerS } from "../schema/soil.ts";
-import { isSplit, placesText, setCountOf } from "../schema/split.ts";
+import { isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
 import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
 import { REPORT_STYLE } from "./print-style.ts";
@@ -271,12 +271,12 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
       const grounds = rawList(circuit.grounds).map((ground) => `${groundText(ground)}${text(ground.conduitId) && isSplit(circuit) ? ` in ${text(ground.conduitId)}` : ""}`);
       if (row?.cores === 3 && row.ground_size) grounds.push(`${sizeText(row.ground_size)} EGC (in cable)`);
       return [
-        `${esc(id)}${isSplit(circuit) ? '<span class="tag">split</span>' : ""}`, esc(conduitsText(circuit)) || DASH, esc(cableText(circuit)), String(sets),
+        `${esc(id)}${isSplit(circuit) ? `<span class="tag">${setsApart(circuit) ? "sets apart" : "split"}</span>` : ""}`, esc(conduitsText(circuit)) || DASH, esc(cableText(circuit)), String(sets),
         esc(neutralText(circuit, sets)), esc(grounds.join("; ")) || DASH, load == null ? DASH : one(load * sets),
         ...(rating ? [one(shown?.solveMode === "C" ? solved?.temperatureC : solved?.currentA == null ? null : solved.currentA * sets)] : []), comment(circuit.comment),
       ];
     })),
-    `<p class="foot">Currents are totals for all parallel sets. Grounds carry 0 A.${circuits.some(isSplit) ? " All conduits of a split circuit are nonmetallic [N29]." : ""}</p>`);
+    `<p class="foot">Currents are totals for all parallel sets. Grounds carry 0 A.${circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? " All conduits of a split circuit are nonmetallic [N29]." : ""}</p>`);
 
   // ---- 7. Intermediate values
   if (rating) section("Intermediate values", ...positionTables(rating, units, input.allPositions, caption + mark));
@@ -496,7 +496,7 @@ function summaryTable(input: Solved & { atLoadNote: string | null; rating: Ratin
     const solved = normal.get(circuit.id);
     const total = (value: number | null | undefined) => (value == null ? DASH : one(value * sets));
     const tags = [
-      ...(isSplit(raw) ? ["split-phase"] : []),
+      ...(isSplit(raw) ? [setsApart(raw) ? "sets in separate conduits" : "split-phase"] : []),
       ...(mode === "D" ? [circuit.role === "solve-for" ? "solve-for" : circuit.role === "fixed-current" ? "fixed load" : "fixed temp"] : circuit.role === "fixed-current" && mode !== "C" ? ["fixed load"] : circuit.role === "fixed-temperature" && mode !== "C" ? ["fixed temp"] : []),
     ];
     const fixed = circuit.role === "fixed-current" && mode !== "C";

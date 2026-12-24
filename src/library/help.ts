@@ -67,6 +67,7 @@ export const HELP = {
   replaceRows: "When a row in the file has the same type_id as one in the project, the new one takes its place. Without this, such a row is refused.",
   pasteRows: "Copy rows in a spreadsheet and paste them here. The columns are the ones in the template.",
   newCableRow: "A unique name for the cable you are about to enter.",
+  unusableCables: "Also lists cables whose data sheet leaves out a value the calculation needs, or has a suspected misprint in one. They can be looked at but not added.",
   draftCables: "Also lists cables you entered that no second person has checked and approved yet.",
 
   // Running
@@ -94,9 +95,13 @@ export const HELP = {
 
   // Circuits
   circuitId: "A short name for the circuit, such as C1. It names the circuit in the drawing and the results.",
-  sets: "Number of parallel cables per phase. Two sets means two cables on each phase that share the current equally.",
+  sets: "Number of parallel cables per phase. Two sets means two cables on each phase that share the current equally. They start in one conduit; use One set per conduit to spread them out.",
   circuitLoad: "What is known about this circuit. Find its ampacity, give its current, or give its conductor temperature.",
-  conductorTemperature: "The temperature this circuit's conductors are held at. The tool finds the current that gives it.",
+  temperatureLimit: "The highest conductor temperature the rating may use. It starts at the cable's own limit. Set 75 °C here when the terminations are rated 75 °C [NEC 110.14(C)].",
+  spreadSets: "Puts each parallel set in a conduit of its own, with its own neutral and grounds. The sets still count as one circuit and carry equal current.",
+  copyCircuit: "Makes the same circuit again in each conduit you tick, with its cable, load, neutral and grounds.",
+  totalCurrent: "Current of the whole circuit: the current in one conductor times the number of parallel sets.",
+  conductorTemperature: "The temperature this circuit's conductors are held at, used only when the load is Fixed temperature. The tool finds the current that gives it.",
   current: "Current in one conductor. With parallel sets, this is the share of one cable and not the whole circuit.",
   loadFactor: "Average load over a day divided by the peak load in that day. 100% is steady full load. A lower value lets the soil cool between peaks.",
   lossFactor: "Average heat loss over a day divided by the loss at peak load. Leave it blank to work it out from the load factor.",
@@ -141,9 +146,9 @@ export const HELP = {
   overallOd: "Outside diameter of the finished cable.",
   catalogNumber: "The maker's order number.",
   libraryId: "The name of this row in the cable library.",
-  insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it.",
+  insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it, so a published value for the material is offered.",
   jacketRho: "Thermal resistivity of the jacket. Leave it blank to use the insulation value.",
-  shieldResistance: "Resistance of the metal shield to direct current. It decides how much current circulates when both ends are bonded.",
+  shieldResistance: "Resistance of the metal shield to direct current. It decides how much current circulates when both ends are bonded. The offered value is the least this shield can have, worked out from its size. A real tape is higher, so the offer gives a lower ampacity.",
   phaseSpacing: "Distance between the centres of neighbouring phase cables. It is only used for the resistance shown in this picker.",
   racOverride: "Rac is the resistance of the conductor to alternating current, which is a little higher than to direct current. A value entered here replaces the computed one in this picker.",
 
@@ -240,7 +245,7 @@ export const TABLE_HELP: Record<string, Record<string, HelpKey>> = {
   positions: { id: "conduitId", x: "conduitX", y: "conduitY", contents: "tableContents" },
   conduits: { id: "conduitId", material: "conduitType", size: "tradeSize", wallRho: "wallRho", comment: "conduitComment", contents: "tableContents" },
   circuits: {
-    id: "circuitId", conduit: "moveCircuit", sets: "sets", role: "circuitLoad", currentA: "current", temperatureC: "conductorTemperature",
+    id: "circuitId", conduit: "moveCircuit", sets: "sets", role: "circuitLoad", currentA: "current", temperatureC: "conductorTemperature", limitC: "temperatureLimit",
     loadFactor: "loadFactor", lossFactor: "lossFactor", bonding: "bonding", comment: "circuitComment",
   },
   cables: {

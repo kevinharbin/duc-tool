@@ -22,7 +22,7 @@
 </script>
 
 <h3>Drawing-only items</h3>
-<p class="note">Bare ground, warning tape and notes are drawn only. They carry 0 A and do not enter the calculation. A bare number is read in {unit}.</p>
+<p class="note">Bare ground, warning tape and notes are drawn only. They carry 0 A and do not enter the calculation. A plain number is taken as {unit === "in" ? "inches" : "millimetres"}.</p>
 
 <h4>Bare ground in concrete</h4>
 {#each grounds as ground (shown(ground.id))}

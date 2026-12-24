@@ -157,7 +157,11 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
         });
       }
       const metallic = phaseConduits.filter((id) => conduitById.get(id)?.metallic);
-      if (metallic.length > 0) {
+      // Parallel sets that are each complete in one conduit are not split phases.
+      const homes = new Map<number | undefined, Set<string>>();
+      for (const c of members) if (c.kind === "phase") homes.set(c.set, (homes.get(c.set) ?? new Set()).add(c.conduitId));
+      const wholeSets = !homes.has(undefined) && [...homes.values()].every((used) => used.size === 1);
+      if (metallic.length > 0 && !wholeSets) {
         errors.push({
           code: "SPLIT_METALLIC",
           message: `Circuit ${circuit.id} is split across metallic conduit (${metallic.join(", ")}). A circuit's conductors stay together in metallic conduit [N29].`,

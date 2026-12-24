@@ -54,7 +54,7 @@ describe("cascading cable picker", () => {
       }
       expect(state.resolvedId).toBe(row.id);
       expect(state.matchCount).toBe(1);
-      expect(state.note).toContain("five picker levels");
+      expect(state.note).toContain("more detail");
     }
     expect(uniqueAtFive).toBeGreaterThan(0);
     expect(neededExtra).toBeGreaterThan(0);

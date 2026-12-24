@@ -6,6 +6,8 @@ import type { Issue } from "../engine/types.ts";
 /** Offered for a blank entry [N4]. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, ambientEarthC: 20 } as const;
 export const N4_SOURCE = "Annex B, B.2 basis [N4]";
+/** High end of the usual range for concrete. Offered as an assumption, so it stays EXAMPLE DATA. */
+export const CAUTIOUS_CONCRETE_CCM_PER_W = 85;
 export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", "Assumed"];
 
 const RANGE_CCM_PER_W = { low: 30, high: 300 };

@@ -93,7 +93,7 @@ describe("the workbook", () => {
     set(session, "conduits[0].x", "0.5 ft");
     set(session, "circuits[0].cable.shield", { rdc20: "0.05 ohm/kft" });
     set(session, "circuits[0].loadFactor", "62.5%");
-    expect(read(save(session, "xlsx").tables!.base64!, { type: "base64" }).Sheets.Circuits!.G3).toMatchObject({ t: "n", v: 0.625 });
+    expect(read(save(session, "xlsx").tables!.base64!, { type: "base64" }).Sheets.Circuits!.H3).toMatchObject({ t: "n", v: 0.625 });
     expect(table(sheets(session).Circuits!)[0]!["Load factor"]).toBe("62.5%");
     const book = sheets(session);
     expect(table(book.Conduits!)[0]!["Wall ρ (C·cm/W)"]).toBe("480");

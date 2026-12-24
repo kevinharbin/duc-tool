@@ -20,6 +20,10 @@
     oniterations: (value: number) => void;
     ontimecap: (value: number) => void;
     onraisecap: () => void;
+    bankCount: number;
+    /** What a run of all banks is doing now. Empty when there is none. */
+    allBusy: string;
+    onrunall: () => void;
   }
   let {
     methodLabel,
@@ -36,6 +40,9 @@
     oniterations,
     ontimecap,
     onraisecap,
+    bankCount,
+    allBusy,
+    onrunall,
   }: Props = $props();
 
   function readPositive(event: Event, fallback: number): number {
@@ -45,7 +52,7 @@
 </script>
 
 <div class="run-panel">
-  <p>{methodLabel || "No bank open"}{solveMode ? `, solve mode ${solveMode}` : ""}</p>
+  <p>{methodLabel || (blocked ? "No bank open" : "This bank still needs some values. Results lists them.")}{methodLabel && solveMode ? `, solve mode ${solveMode}` : ""}</p>
   {#if estimate}
     <p class="estimate">Pre-run estimate: {estimate.label}.</p>
     {#if estimate.overCap}
@@ -61,10 +68,13 @@
     <input type="number" min="1" step="1" value={timeCapS} disabled={running} onchange={(event) => ontimecap(readPositive(event, DEFAULT_TIME_CAP_MS / 1000))} />
   </label>
   <p class="actions">
-    <button type="button" disabled={blocked || running} onclick={onrun}>Run</button>
-    <button type="button" disabled={!running} onclick={oncancel}>Cancel</button>
+    <button type="button" disabled={blocked || running || allBusy !== ""} onclick={onrun}>Run</button>
+    {#if bankCount > 1}<button type="button" disabled={blocked || running || allBusy !== ""} onclick={onrunall}>Run all {bankCount} banks</button>{/if}
+    <button type="button" disabled={!running && !allBusy} onclick={oncancel}>Cancel</button>
   </p>
-  {#if running && progress}
+  {#if allBusy}
+    <p class="progress" role="status">{allBusy}</p>
+  {:else if running && progress}
     <p class="progress" role="status">
       Iteration {progress.iteration}, residual {Number.isFinite(progress.residualC) ? progress.residualC.toFixed(4) : "—"} °C,
       {Number.isFinite(progress.residualA) ? progress.residualA.toFixed(4) : "—"} A,

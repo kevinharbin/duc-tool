@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Values the data sheets leave out, offered for one library row. Nothing here
+ * is used until the user accepts it, and an accepted resistivity still counts
+ * as EXAMPLE DATA.
+ */
+
+import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
+import type { CableRow } from "./types.ts";
+
+export const OFFERED_RHO_SOURCE = "IEC 60287-2-1, as listed by Cableizer";
+
+export interface OfferedValues {
+  /** °C·cm/W. */
+  insulationRho: number | null;
+  jacketRho: number | null;
+  /** µΩ/ft at 20 °C. The least the shield can have, see leastShieldOhm. */
+  shieldRdc20: number | null;
+}
+
+/** Thermal resistivity by material, °C·cm/W. EPR and PVC insulation depend on the voltage class. */
+function insulationRho(row: CableRow): number | null {
+  const name = row.ins_material ?? "";
+  const medium = /^M/.test(row.family ?? "");
+  if (/EPR/.test(name)) return medium ? 500 : 350;
+  if (/XLPE/.test(name)) return 350;
+  if (/PVC/.test(name)) return medium ? 600 : 500;
+  return null;
+}
+
+/**
+ * Least DC resistance of a copper shield at 20 °C, µΩ/ft, from its printed
+ * size: all the copper of the lapped tape carries current straight along the
+ * cable, or the neutral wires have no lay. A real shield is higher. For a
+ * power cable shield the lower value gives more shield loss, so it errs
+ * toward a lower ampacity.
+ */
+export function leastShieldOhm(row: CableRow): number | null {
+  if (!/copper|concentric/i.test(row.shield_type ?? "")) return null;
+  let cmil: number;
+  if (/concentric/i.test(row.shield_type ?? "")) {
+    const awg = Number(String(row.cn_wire_awg ?? "").replace(/\D/g, ""));
+    const count = Number(row.cn_wire_count);
+    if (!(awg > 0) || !(count > 0)) return null;
+    cmil = count * (5 * 92 ** ((36 - awg) / 39)) ** 2;
+  } else {
+    const lap = parseFloat(String(row.shield_tape_overlap_pct ?? ""));
+    if (typeof row.shield_tape_thk_mil !== "number" || typeof row.ins_shield_od_in !== "number" || !(lap >= 0 && lap < 100)) return null;
+    // A tape lapped by L puts 1 / (1 − L) layers of copper round the cable. π d t square mils is 4 d t circular mils.
+    cmil = (4 * (row.ins_shield_od_in * 1000 + row.shield_tape_thk_mil) * row.shield_tape_thk_mil) / (1 - lap / 100);
+  }
+  return (CU_OHM_CMIL_PER_FT_20C / cmil) * 1e6;
+}
+
+export function offeredValues(row: CableRow): OfferedValues {
+  const shield = row.vendorRow ? null : leastShieldOhm(row);
+  return {
+    insulationRho: row.vendorRow ? null : insulationRho(row),
+    // PVC only: the list has no value for CPE.
+    jacketRho: !row.vendorRow && /^PVC/.test(row.jacket_material ?? "") ? 500 : null,
+    shieldRdc20: shield == null ? null : Number(shield.toPrecision(3)),
+  };
+}
+
+/** The offers as the text of the entry boxes, in project units. Blank where there is none. */
+export function offeredText(row: CableRow, units: "us" | "si"): Record<keyof OfferedValues, string> {
+  const offer = offeredValues(row);
+  const rho = (value: number | null) => (value == null ? "" : String(units === "us" ? value : value / 100));
+  const ohm = offer.shieldRdc20;
+  return {
+    insulationRho: rho(offer.insulationRho),
+    jacketRho: rho(offer.jacketRho),
+    shieldRdc20: ohm == null ? "" : String(units === "us" ? ohm : Number((ohm / 1e6 / 0.3048).toPrecision(3))),
+  };
+}

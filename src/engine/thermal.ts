@@ -55,9 +55,9 @@ export const GAP_FIT_MIN_DIAMETER_IN = 1;
 export const GAP_FIT_DROP_LOW_C = 10;
 export const GAP_FIT_DROP_HIGH_C = 40;
 
-/** Provenance of the AIR_GAP_RANGE warning band. There is no published source. */
+/** Provenance of the AIR_GAP_RANGE warning band: engineer direction, issue #6, 2026-12-14. */
 export const AIR_GAP_RANGE_SOURCE =
-  "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)";
+  "The range that sets off this warning is the project's own choice and has no published source"
 
 /**
  * Default thermal resistivity of the filler in a round 3/C cable.

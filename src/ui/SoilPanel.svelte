@@ -4,7 +4,7 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Field from "./Field.svelte";
   import { shownIn } from "../schema/unit-fields.ts";
@@ -21,9 +21,11 @@
     /** Name of the dataset that replaces them, or null. */
     defaultsFrom: string | null;
     origin: Origin;
+    /** The project's other banks, and whether each has soil values to give. */
+    others: { id: string; name: string; has: boolean }[];
     edit: Edit;
   }
-  let { bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, origin, edit }: Props = $props();
+  let { bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, origin, others, edit }: Props = $props();
 
   let problem = $state("");
   /** Set while the entered-value box is open but still empty. */
@@ -61,6 +63,13 @@
     problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { [item.key]: item.offered, [item.source]: defaultsFrom ? `${defaultsFrom} [N4]` : N4_SOURCE } }) ?? "";
   }
 
+  let missing = $derived(values.some((item) => !item.value));
+  let giver = $derived(others.filter((item) => item.has).at(-1) ?? null);
+
+  function useCautious() {
+    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: "Assumed" } }) ?? "";
+  }
+
   function chooseSource(event: Event, key: string) {
     problem = edit({ command: "soil.set", bankId, soil: { [key]: (event.currentTarget as HTMLSelectElement).value || null } }) ?? "";
   }
@@ -81,7 +90,10 @@
 </script>
 
 <h2>Soil / thermal</h2>
-<p class="note">A bare resistivity is read in {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
+<p class="note">A plain resistivity is taken as {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
+{#if missing && giver}
+  <p class="offer"><button type="button" disabled={locked} onclick={() => (problem = edit({ command: "soil.copy", bankId: giver!.id, toBankIds: [bankId] }) ?? "")}>Use the soil values of {giver.name}</button></p>
+{/if}
 {#each values as item (item.key)}
   <div class="value">
     <Field label={item.label} tip={item.tip} value={item.value} placeholder={item.offered} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
@@ -99,10 +111,17 @@
     {#if item.offered && item.value && item.note !== N4_SOURCE}
       <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} [N4]</button></p>
     {/if}
+    {#if item.key === "concreteRho" && !item.value}
+      <p class="offer">Not set. {units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} C·cm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`} is the cautious end of the usual range. <button type="button" disabled={locked} onclick={useCautious}>Use it as an assumption</button></p>
+    {/if}
     {#if item.range}<p class="hint" role="status">{item.range}</p>{/if}
   </div>
 {/each}
 <p class="note">Usual values: moist soil 60 to 90, dry or sandy soil 120 and up, concrete 55 to 85 °C·cm/W.</p>
+
+{#if others.length > 0 && !missing}
+  <p class="offer"><button type="button" disabled={locked} onclick={() => (problem = edit({ command: "soil.copy", bankId }) ?? "")}>Use these soil values in {others.length === 1 ? others[0]!.name : `all ${others.length} other banks`}</button></p>
+{/if}
 
 <h3>Soil diffusivity</h3>
 <label class="source" data-tip="diffusivityBasis"><span class="tip">Basis</span>

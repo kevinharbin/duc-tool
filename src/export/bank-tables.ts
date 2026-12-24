@@ -11,7 +11,7 @@ import { ABOUT } from "../library/help.ts";
 import { methodCaption, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import { rawList, type BankLayout, type Raw } from "../schema/layout.ts";
 import type { ProjectHeader } from "../schema/parse.ts";
-import { isSplit, placesText } from "../schema/split.ts";
+import { isSplit, placesText, setCountOf } from "../schema/split.ts";
 import { numberIn, type UnitKind } from "../schema/unit-fields.ts";
 import { shown } from "../ui/edit-types.ts";
 import { circuitRows, type CircuitResultRow } from "../ui/model.ts";
@@ -52,7 +52,7 @@ export const IEC_TEXT = "IEC-style, unverified. No calculation is run for this m
 const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
 const ROLE: Record<string, string> = { "solve-for": "Solve for", "fixed-current": "Fixed current", "fixed-temperature": "Fixed temp." };
 /** Entry columns that hold a quantity. All others are text, so an id such as 1-2 is never read as a date or a number. */
-const PLAIN = new Set(["sets", "currentA", "temperatureC", "loadFactor", "lossFactor"]);
+const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor"]);
 /** Those that may be typed in another unit than the header has. */
 const WITH_UNIT: Record<string, UnitKind> = { x: "section", y: "section", wallRho: "rho", insulationRho: "rho", jacketRho: "rho", shieldRdc20: "resistance" };
 
@@ -174,6 +174,7 @@ function resultTables(input: BankTablesInput): ExportTable[] {
         words(
           circuit?.construction === "3/C" && mode !== "C" && "3/C rating may read high",
           circuit?.construction === "3/C" && mode === "C" && "3/C temperature may read low",
+          circuit && setCountOf(circuit) > 1 && row.ampacityA != null && `all ${setCountOf(circuit)} sets ${(row.ampacityA * setCountOf(circuit)).toFixed(1)} A`,
           circuit && isSplit(circuit) && row.limitingConduitId && `hottest in ${row.limitingConduitId}`,
           row.loadEntered && row.ampacityA != null && mode !== "C" && "entered load",
           row.overLimitC != null && `over its ${row.overLimitC.toFixed(1)} °C limit`,

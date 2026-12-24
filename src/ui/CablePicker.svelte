@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { HelpKey } from "../library/help.ts";
   import { FAMILY_NAMES, type PickerChoice, type PickerLevel } from "../library/picker.ts";
   import "../commands/register-cables.ts";
@@ -15,14 +16,19 @@
     project?: Session;
     /** Changes with the document, so the rows are read again. */
     raw?: unknown;
+    /** The levels to start from, such as those of the last cable used. */
+    start?: Record<string, string>;
   }
-  let { units = "us", onresolve, project, raw }: Props = $props();
+  let { units = "us", onresolve, project, raw, start = {} }: Props = $props();
 
   const alone = createSession();
   let session = $derived((void raw, project ?? alone));
   let drafts = $state(false);
 
-  let selection = $state<Record<string, string>>({});
+  let showUnusable = $state(false);
+
+  // The start is read once. Later choices are the user's.
+  let selection = $state<Record<string, string>>(untrack(() => ({ ...start })));
   let overrideText = $state("");
   let spacingText = $state("");
 
@@ -40,6 +46,8 @@
       command: "cable.pick",
       selection,
       drafts,
+      usableOnly: !showUnusable,
+      fillSingle: true,
       racOverrideOhmPerFt: override == null ? undefined : override * 0.3048,
       spacingM,
     }),
@@ -98,12 +106,12 @@
 <section class="picker" aria-label="Cable picker">
   <h3>Cable picker</h3>
   <p>
-    Family, voltage and insulation level, material, configuration, then size.
-    Each level lists only values that exist for the choices above it, with the
-    number of matching rows. A row that has not been checked against its cited
-    sheet is marked EXAMPLE DATA. {onresolve ? "Nothing changes in the bank until the cable is added." : "This picker is read-only and does not change the open bank."}
+    Choose from the top down. Each list holds only what exists for the choices
+    above it, and one with a single value fills itself in. A row that has not
+    been checked against its cited sheet is marked EXAMPLE DATA. {onresolve ? "Nothing changes in the bank until the cable is added." : "This picker is read-only and does not change the open bank."}
   </p>
   {#if project}<label class="drafts" data-tip="draftCables"><span><input type="checkbox" bind:checked={drafts} /> <span class="tip">Show draft project cables</span></span></label>{/if}
+  <label class="drafts" data-tip="unusableCables"><span><input type="checkbox" bind:checked={showUnusable} /> <span class="tip">Show cables that cannot be calculated{view.hiddenRowCount ? ` (${view.hiddenRowCount})` : ""}</span></span></label>
   <p class="library">{view.libraryVersion} · {view.libraryRowCount} rows</p>
   {#if view.picker}
     <p class="match">{view.picker.matchCount} matching {view.picker.matchCount === 1 ? "row" : "rows"}</p>

@@ -101,6 +101,10 @@ export interface CommandRequest extends EditorRequest {
   ks?: number;
   kp?: number;
   racOverrideOhmPerFt?: number;
+  /** cable.pick: leaves out built-in rows that cannot be calculated. */
+  usableOnly?: boolean;
+  /** cable.pick: a level with one value left is chosen without asking. */
+  fillSingle?: boolean;
 }
 
 export interface CommandResponse {
@@ -167,6 +171,8 @@ export interface CommandResponse {
   changes?: { field: string; oldValue: unknown; newValue: unknown }[];
   libraryVersion?: string;
   libraryRowCount?: number;
+  /** cable.pick with usableOnly: rows left out. */
+  hiddenRowCount?: number;
   picker?: PickerState & { resolved: ResolvedCable | null };
 }
 
