@@ -12,6 +12,7 @@ import {
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
   FILLER_RHO_SOURCE,
+  UNSCREENED_FILLER_RHO_KM_PER_W,
   cylindricalResistance,
   diffusivityFromRho,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
@@ -422,7 +423,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
           boreRadius: dUnderIn / 2,
           outerRadius: dOverallIn / 2,
           insulationRho: core.insulationRhoKmPerW,
-          fillerRho: core.insulationRhoKmPerW,
+          fillerRho: coreAssembly === "screened" ? core.insulationRhoKmPerW : UNSCREENED_FILLER_RHO_KM_PER_W,
           jacketRho: core.jacketRhoKmPerW,
           tapeThickness: core.shield?.form === "tape" ? (core.shield.thicknessM ?? 0) * IN_PER_M : 0,
           outside: conduit.directBuried ? { earthRho: bank.earthRhoKmPerW } : { film: gapKmPerW * Math.PI * dOverallIn },
@@ -515,7 +516,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
     const assemblies = [...new Set(bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.coreAssembly ?? "unscreened"))];
     assumptions.push(
-      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. The filler takes the thermal resistivity of the insulation. ${FILLER_RHO_SOURCE}. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
+      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. The filler takes the thermal resistivity of the insulation when each core has a copper tape, and ${UNSCREENED_FILLER_RHO_KM_PER_W} K·m/W (1000 °C·cm/W) when the cores have none. ${FILLER_RHO_SOURCE}. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
     );
     assumptions.push(
       `The filler resistance is the exact heat flow from three round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,

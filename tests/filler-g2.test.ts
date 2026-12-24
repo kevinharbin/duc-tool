@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FILLER_RATIO_MIN, fillerResistancePerTotalWatt } from "../src/engine/filler.ts";
 import { threeCoreInteriorResistance, type ThreeCoreSection } from "../src/engine/three-core.ts";
 import { solveBank } from "../src/engine/solve.ts";
+import { kmPerWToThermalOhmFt } from "../src/engine/units.ts";
 import { parseProject } from "../src/schema/parse.ts";
 import { solveConcentricAnnulus, solveTouchingCores } from "./filler-fd.ts";
 
@@ -98,7 +99,7 @@ describe("three-core filler assemblies", () => {
     expect(solved.rFillerOhmFt).toBeGreaterThan(3 * at(0).thermalOhmFt);
     expect(solved.rFillerOhmFt).toBeLessThan(3 * at(1e9).thermalOhmFt);
     expect(solved.g2).toBeGreaterThan(at(0).g2);
-    expect(solved.rhoNote).toContain("takes the thermal resistivity of the insulation");
+    expect(solved.rhoNote).toContain("takes the thermal resistivity of the insulation when each core has a copper tape");
     expect(solved.example).toBe(false);
   });
 
@@ -110,6 +111,15 @@ describe("three-core filler assemblies", () => {
     expect(belted.g2).toBeCloseTo(bareCores.g2, 10);
     // Without the copper tape to spread the heat, more of it crowds at the contacts.
     expect(bareCores.rFillerOhmFt).toBeGreaterThan(run(tape).rFillerOhmFt);
+  });
+
+  it("keeps the filler at 10 K·m/W when the cores have no copper tape", () => {
+    const solved = run({});
+    // R = 3 phases · ρf/(6π) · G2, in thermal ohm-feet.
+    expect(solved.rFillerOhmFt).toBeCloseTo(kmPerWToThermalOhmFt((3 * 10 * solved.g2) / (6 * Math.PI)), 6);
+    expect(solved.rhoNote).toContain("10 K·m/W (1000 °C·cm/W) when the cores have none");
+    const taped = run(tape);
+    expect(taped.rFillerOhmFt).toBeCloseTo(kmPerWToThermalOhmFt((3 * 5 * taped.g2) / (6 * Math.PI)), 6);
   });
 
   it("refuses an unknown assembly", () => {
