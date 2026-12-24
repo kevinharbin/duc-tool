@@ -67,6 +67,16 @@ describe("return current of a single-phase circuit", () => {
     for (const circuits of [[cn("C1", "D1")], [cn("C1", "D1"), cn("C2", "D2")]]) for (const item of solve(circuits).conductors) expect(item.ysc).toBe(0);
   });
 
+  for (const labels of [["A"], ["A", "B", "C"]]) {
+    it(`two parallel sets of ${labels.length} with concentric neutrals carry what two circuits do`, () => {
+      const extra = { phases: labels.length, bonding: "single-point", ...NEUTRAL };
+      const two = solve(["D1", "D2"].map((duct, i) => circuit(`C${i + 1}`, duct, extra, 105, "wires")));
+      const placements = [1, 2].flatMap((set) => labels.map((phase) => ({ phase, set, conduitId: `D${set}` })));
+      const sets = solve([{ ...circuit("C1", "D1", { ...extra, sets: 2, placements }, 105, "wires"), conduitId: undefined }]);
+      expect(sets.circuits[0]!.currentA! / two.circuits[0]!.currentA!).toBeCloseTo(1, 3);
+    });
+  }
+
   it("gives back its own temperatures when a circuit beside it can carry nothing", () => {
     const circuits = [circuit("C1", "D1", { phases: 1, ...NEUTRAL }), circuit("C2", "D2", {}, 60), circuit("C3", "D3", { phases: 2 })];
     const found = solve(circuits);

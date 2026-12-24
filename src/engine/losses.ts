@@ -300,7 +300,8 @@ function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkC
     .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.shield?.form === "wires");
   if (phases.length === 0) return 0;
   const mean = phases.reduce((sum, other) => sum + other.currentA, 0) / phases.length;
-  const inThisShield = (circuit.neutralFraction * mean) / phases.length;
+  // Each parallel set brings back its own neutral current, in its own shields.
+  const inThisShield = (circuit.neutralFraction * mean * (circuit.src.sets ?? 1)) / phases.length;
   const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
   return (inThisShield * inThisShield * rs) / (work.currentA * work.currentA * rdc);
 }
