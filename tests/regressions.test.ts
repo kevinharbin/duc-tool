@@ -109,7 +109,16 @@ describe("shield loss units", () => {
 });
 
 describe("direct-buried triplex", () => {
-  it("runs without a conduit and uses 1.594 times one cable OD", () => {
+  it("takes its diameter from three separate heat sources in contact", () => {
+    // Self term plus two neighbours, each 0.012 ρ log10(image distance / distance), at depth L.
+    const [L, D] = [36, 1.2];
+    const three = Math.log10((4 * L) / D) + 2 * Math.log10((2 * L) / D);
+    const one = 3 * Math.log10((4 * L) / (TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR * D));
+    expect(one).toBeCloseTo(three, 12);
+    expect(TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR).toBeCloseTo(1.587, 3);
+  });
+
+  it("runs without a conduit and uses 1.587 times one cable OD", () => {
     const parsed = parseProject(project({
       method: "neher-mcgrath",
       solveMode: "B",

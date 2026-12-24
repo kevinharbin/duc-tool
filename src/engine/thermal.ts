@@ -253,19 +253,18 @@ export function mutualResistancePerTotalWatt(input: {
  * Diameter at the start of the earth path for three single-conductor cables
  * in contact (a triplex), as a multiple of one cable's outside diameter.
  *
- * Neher and McGrath, AIEE 57-660 (1957), separate this earth-portion diameter
- * from the circumscribing circle used inside a duct. The circumscribing factor
- * for three touching cables is 2.15 (Newton 2000, used here for the duct air
- * gap). The direct-buried triplex factor is 1.594. Public restatement of that
- * Neher-McGrath group diameter: three single conductors in contact, direct
- * buried, De = 1.594 × one-cable outside diameter.
+ * Derived, not printed, in Neher and McGrath, AIEE 57-660 (1957). Their earth
+ * resistance and mutual heating factor F treat each cable as its own heat
+ * source. Three equal cables of diameter D in contact, buried much deeper than
+ * D, then act as one cable of diameter D · 2^(2/3) = 1.587 D. This is not the
+ * 2.15 circumscribing circle used for the duct air gap.
  */
-export const TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR = 1.594;
+export const TRIPLEX_DIRECT_BURIED_DIAMETER_FACTOR = 2 ** (2 / 3);
 
 /**
  * Effective outside diameter for a direct-buried cable group, inches.
  * One cable, or a 3/C cable passed as a single overall diameter: that diameter.
- * Three or more single conductors in one triplex assembly: 1.594 × one-cable OD.
+ * Three or more single conductors in one triplex assembly: 1.587 × one-cable OD.
  */
 export function directBuriedEffectiveDiameterIn(oneCableOdIn: number, singleConductorCount: number, triplex: boolean): number {
   if (!(oneCableOdIn > 0)) {
