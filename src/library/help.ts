@@ -168,13 +168,14 @@ export const HELP = {
   enteredBy: "Initials of the person who typed the values in.",
   checkedBy: "Initials of a second person who compared the values with the data sheet.",
   entryDate: "The day the values were entered.",
+  permittivity: "How much charge the insulation holds, compared with air. It is used for dielectric loss, which is counted for shielded cable rated 25 kV and up.",
+  insulationLossFactor: "The share of the charging power that turns to heat in the insulation, also called tan δ or dissipation factor. This heat is there all day, whatever the load. The cable maker can give it. 0 leaves the loss out.",
   voltageRating: "Rated voltage of the cable in kilovolts.",
   insulationLevel: "How thick the insulation is for its voltage class. A higher level is for systems that take longer to clear a ground fault.",
   conductorArea: "Conductor cross-section in kcmil. It must match the size.",
   skinFactor: "Adjusts how much alternating current crowds toward the conductor surface. Blank means 1.",
   proximityFactor: "Adjusts how much nearby cables disturb the current in this one. Blank means 1.",
   insulationMaterial: "What the insulation is made of.",
-  keptOnly: "Kept with the row for reference. The calculation does not use it.",
   shieldType: "How the metal shield around the insulation is built.",
   shieldThickness: "Thickness of the shield tape, or the wire diameter for a wire shield.",
   shieldDiameter: "Diameter measured to the middle of the shield metal.",
@@ -221,6 +222,7 @@ export const HELP = {
   yc: "Extra conductor loss from alternating current, as a share of the direct-current loss.",
   ys: "Shield loss as a share of the conductor's direct-current loss.",
   conductorLoss: "Heat made in one conductor for each unit of length.",
+  dielectricLoss: "Steady heat that the voltage makes in the insulation of one cable for each unit of length. It does not depend on the current.",
   shieldLoss: "Heat made in the shield of one cable for each unit of length.",
   ri: "Thermal resistance of the insulation.",
   rj: "Thermal resistance of the jacket on each conductor.",
@@ -242,11 +244,12 @@ export type HelpKey = keyof typeof HELP;
 export const CABLE_VALUE_HELP: Record<string, HelpKey> = {
   rdc20: "conductorResistance", conductorDiameter: "conductorDiameter", insulationOuterDiameter: "insulationDiameter", insulationThickness: "insulationThickness",
   jacketThickness: "jacketThickness", jacketOuterDiameter: "overallOd", tempNormalC: "normalLimit", tempEmergC: "emergencyLimit",
+  permittivity: "permittivity", insulationLossFactor: "insulationLossFactor",
 };
 
 /** Columns of the intermediate values, by key. */
 export const POSITION_HELP: Record<string, HelpKey> = {
-  currentA: "current", temperatureC: "resultTemperature", rdc: "rdc", rac: "rac", yc: "yc", ys: "ys", conductorLoss: "conductorLoss", shieldLoss: "shieldLoss",
+  currentA: "current", temperatureC: "resultTemperature", rdc: "rdc", rac: "rac", yc: "yc", ys: "ys", conductorLoss: "conductorLoss", shieldLoss: "shieldLoss", dielectricLoss: "dielectricLoss",
   ri: "ri", rj: "rj", rFiller: "rFiller", rJacketOverall: "rJacketOverall", rsd: "rsd", rd: "rd", re: "re", mutual: "mutual",
 };
 
@@ -276,7 +279,7 @@ export const COLUMN_HELP: Record<string, HelpKey> = {
   catalog_rev_date: "catalogDate", source_url: "sourceUrl", entered_by: "enteredBy", checked_by: "checkedBy", entry_date: "entryDate",
   voltage_kV: "voltageRating", insulation_level_pct: "insulationLevel", cores: "configuration", cond_material: "material", cond_size: "size", cond_area_kcmil: "conductorArea",
   stranding: "stranding", ks: "skinFactor", kp: "proximityFactor", cond_od_in: "conductorDiameter", rdc_20C_ohm_kft: "conductorResistance",
-  ins_material: "insulationMaterial", ins_thk_in: "insulationThickness", ins_rho: "insulationRho", ins_sic: "keptOnly", ins_df: "keptOnly",
+  ins_material: "insulationMaterial", ins_thk_in: "insulationThickness", ins_rho: "insulationRho", ins_sic: "permittivity", ins_df: "insulationLossFactor",
   shield_type: "shieldType", shield_thk_in: "shieldThickness", shield_mean_dia_in: "shieldDiameter", shield_rdc_ohm_kft: "shieldResistance",
   armor_type: "armorType", armor_thk_in: "armorThickness", jacket_material: "jacket", jacket_thk_in: "jacketThickness", jacket_rho: "jacketRho", overall_od_in: "overallOd",
   temp_normal_C: "normalLimit", temp_emerg_C: "emergencyLimit", temp_sc_C: "shortCircuitLimit", temp_emerg_source: "emergencySource", notes: "rowNotes",

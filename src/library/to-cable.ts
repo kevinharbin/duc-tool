@@ -28,6 +28,27 @@ export interface CableForCircuit {
 
 export type CableResult = { ok: true; value: CableForCircuit } | { ok: false; message: string };
 
+/** Dielectric loss is counted from this rated voltage up (Kevin Harbin, 2026-12-24). */
+export const DIELECTRIC_FROM_KV = 25;
+
+/**
+ * Relative permittivity and loss factor of the insulation [IEC 60287-1-1, as
+ * listed by Cableizer]. The list has a lower loss factor above 30 kV. The higher
+ * one is used throughout, so the ampacity errs low.
+ */
+const DIELECTRIC: [RegExp, { permittivity: number; insulationLossFactor: number }][] = [
+  [/EPR/, { permittivity: 3, insulationLossFactor: 0.02 }],
+  [/XLPE/, { permittivity: 2.5, insulationLossFactor: 0.004 }],
+];
+
+function dielectricOf(kv: number | null, material: string, outer: number, thickness: number | null | undefined, given: { permittivity?: number | null; insulationLossFactor?: number | null } = {}): Record<string, unknown> {
+  const listed = DIELECTRIC.find(([name]) => name.test(material))?.[1];
+  const permittivity = given.permittivity ?? listed?.permittivity;
+  const insulationLossFactor = given.insulationLossFactor ?? listed?.insulationLossFactor;
+  if (kv == null || kv < DIELECTRIC_FROM_KV || !thickness || outer <= 2 * thickness || permittivity == null || insulationLossFactor == null) return {};
+  return { dielectricInnerDiameter: inch(outer - 2 * thickness), dielectricOuterDiameter: inch(outer), permittivity, insulationLossFactor };
+}
+
 const inch = (value: number) => `${Number(value.toFixed(6))} in`;
 
 export function isShieldedRow(row: CableRow): boolean {
@@ -96,6 +117,7 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
       rdc20: blank(entry.shieldRdc20) ? `${Number((at("shield_rdc_ohm_kft")! * 1000).toPrecision(9))} uOhm/ft` : entry.shieldRdc20,
     };
   }
+  if (shielded) Object.assign(cable, dielectricOf(at("voltage_kV"), text("ins_material"), insulationOd, at("ins_thk_in"), { permittivity: at("ins_sic"), insulationLossFactor: at("ins_df") }));
   if (three) cable.coreAssembly = shielded ? "screened" : "unscreened";
   return { ok: true, value: { cable, construction: three ? "3/C" : "1/C", overallDiameter: three ? inch(at("overall_od_in")!) : null, shielded, notes } };
 }
@@ -149,6 +171,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
   if (emergency) Object.assign(cable, { tempEmergC: emergency.value, tempEmergSource: emergency.source });
 
   if (shielded) {
+    Object.assign(cable, dielectricOf(cable.ratedKv as number | undefined ?? null, row.ins_material ?? "", row.ins_od_in!, (row.ins_thk_mil ?? 0) / 1000));
     if (blank(entry.shieldRdc20)) return { ok: false, message: "Enter the DC resistance of the metallic shield at 20 °C. The data sheets do not give it." };
     const over = row.ins_shield_od_in ?? insulationOd;
     const wire = typeof row.cn_wire_awg === "string" || typeof row.cn_wire_awg === "number" ? Number(String(row.cn_wire_awg).replace(/\D/g, "")) : NaN;

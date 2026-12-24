@@ -35,6 +35,7 @@ export interface CableRow {
   cond_od_in?: number | null;
   ins_od_in?: number | null;
   ins_material?: string | null;
+  ins_thk_mil?: number | null;
   jacket_thk_mil?: number | null;
   shield_tape_thk_mil?: number | null;
   shield_tape_overlap_pct?: string | number | null;

@@ -449,8 +449,8 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
-  const lossy = bank.circuits.filter((circuit) => circuit.above25Kv && circuit.dielectricWPerM === 0).map((circuit) => circuit.id);
-  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: cable rated above 25 kV. Its dielectric loss is not counted, so the ampacity shown is too high: by about 1% for one circuit alone, and by up to about 6% in a crowded bank.`, path: lossy[0]! });
+  const lossy = bank.circuits.filter((circuit) => circuit.dielectricMissing).map((circuit) => circuit.id);
+  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: this looks like cable of 25 kV or more, and its dielectric loss is not counted, so the ampacity shown is too high. Choose the cable again to count it.`, path: lossy[0]! });
   const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
   if (open.length > 0) {
     warnings.push({

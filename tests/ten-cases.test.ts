@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Conduits outside the concrete, cables in earth, outside heat and a larger neutral, 2026-12-24. */
-import { solveBank } from "../src/engine/solve.ts";
-import { builtinCables } from "../src/library/builtin.ts";
-import { cableFromRow } from "../src/library/to-cable.ts";
-import { parseProject } from "../src/schema/parse.ts";
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
@@ -216,34 +212,5 @@ describe("the drawings and the report", () => {
     const next = run(session, { command: "report.export" }).report!.html;
     expect(next).toContain("no concrete");
     expect(next).not.toContain("Concrete thermal resistivity");
-  });
-});
-
-describe("35 kV cable", () => {
-  it("is in the library, and warns that its dielectric loss is not counted", () => {
-    const rows = builtinCables.filter((row) => row.voltage_rating === "35 kV");
-    expect(rows).toHaveLength(28);
-    const codes = (id: string, over: Raw = {}) => {
-      const made = cableFromRow(builtinCables.find((row) => row.id === id)!, { insulationRho: "500 Ccm/W", jacketRho: "500 Ccm/W", shieldRdc20: "50 uOhm/ft" });
-      if (!made.ok) throw new Error(made.message);
-      const document = { schemaVersion: "1.0", projectUnits: "us", banks: [{ id: "B", ambientEarthC: 20, earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", solveMode: "A", envelope: { width: "12 in", height: "12 in", topDepth: "36 in" },
-        conduits: [{ id: "D1", type: "PVC", innerDiameter: "6.031 in", outerDiameter: "6.625 in", x: "6 in", y: "6 in" }],
-        circuits: [{ id: "C1", conduitId: "D1", construction: "1/C", loadFactor: 1, bonding: "single-point", cable: made.value.cable, placements: ["A", "B", "C"].map((phase) => ({ conduitId: "D1", phase })), ...over }] }] };
-      const parsed = parseProject(document);
-      const report = solveBank(parsed.banks[0]!);
-      expect(report.final).toBe(true);
-      return report.warnings.map((issue) => issue.code);
-    };
-    for (const row of rows) expect(codes(row.id)).toContain("DIELECTRIC_LOSS");
-    expect(codes(rows[0]!.id, { dielectricLoss: "0.12 W/ft" })).not.toContain("DIELECTRIC_LOSS");
-    expect(codes("SW-46501-1_0-554733")).not.toContain("DIELECTRIC_LOSS");
-
-    // The same through the commands that the screens use.
-    const session = bank();
-    add(session, "D1");
-    must(session, { command: "circuit.update", id: "C1", cableRow: { id: "SW-46701-500-555888", insulationRho: "500", jacketRho: "500", shieldRdc20: "50" }, circuit: { bonding: "single-point" } } as CommandRequest);
-    const codesNow = run(session, { command: "calc.run" }).warnings.map((issue) => issue.code);
-    expect(codesNow).toContain("DIELECTRIC_LOSS");
-    expect(codesNow).not.toContain("UNKNOWN_FIELD");
   });
 });

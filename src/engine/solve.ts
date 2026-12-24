@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Neher-McGrath steady-state solver. Modes A–D and steady-state emergency.
- * Core spec section 5. Dielectric loss defaults to zero.
+ * Core spec section 5. Dielectric loss is counted for shielded cable of 25 kV and up.
  *
  * The iteration is a damped fixed-point loop on conductor temperature and
  * current. Mode A wraps that loop in a scale-factor search.
@@ -79,7 +79,9 @@ interface SolveRuntime {
 export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSolveReport {
   const baseWarnings: Issue[] = [];
   const assumptions: string[] = [
-    "Dielectric loss is zero (Wd = 0).",
+    bank.circuits.some((circuit) => circuit.dielectricWPerM > 0)
+      ? "Dielectric loss is steady heat, so the earth outside the cable carries it at a loss factor of 1. It is zero for cable rated below 25 kV."
+      : "Dielectric loss is zero (Wd = 0).",
     "Neher-McGrath is the method. The IEC-style method is not run.",
     "Thermal-ohm-foot formulas use the rounded factor 0.012, not ln(10)/(2π·30.48) = 0.012023.",
     "Mutual heating uses the concrete thermal resistivity in the image term (Core equation 3), with the same Gb correction for the concrete envelope as the self external path. Without an envelope it uses the earth thermal resistivity.",
@@ -529,7 +531,12 @@ function finish(
   relaxed: RelaxResult,
   noshieldCurrents: Map<string, number> | null,
 ): RatingReport {
-  const exampleData: QuantityFlags[] = [];
+  const exampleData: QuantityFlags[] = bank.circuits.filter((circuit) => circuit.dielectricListed).map((circuit) => ({
+    quantity: "dielectricLoss",
+    where: circuit.id,
+    label: "EXAMPLE DATA",
+    reason: "The loss factor of the insulation is not on the cable's sheet. It is a listed value until the maker's is entered.",
+  }));
   const conductors: ConductorReport[] = [];
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
@@ -630,6 +637,7 @@ function finish(
         pipeWPerFt: snap.wPipe,
         conductorWPerM: snap.wCond / M_PER_FT,
         shieldWPerM: snap.wShield / M_PER_FT,
+        ...(snap.wDielectric > 0 ? { dielectricWPerFt: snap.wDielectric, dielectricWPerM: snap.wDielectric / M_PER_FT } : {}),
       },
       thermal: {
         ri: thermalQuantity(snap.ri),

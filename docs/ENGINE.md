@@ -8,7 +8,7 @@ Code lives in `src/engine/` and has no UI imports. Internal storage and the CLI 
 
 ## 1. Ampacity (Core §5 equation 1)
 
-For one conductor, with dielectric loss Wd = 0:
+For one conductor, with dielectric loss Wd = 0 (section 10 adds it at 25 kV and up):
 
 ```
 Tc = Ta + ΔTmutual + I² · Rac · Ri
@@ -257,7 +257,13 @@ The second line is for a source with a held surface temperature. A source that c
 
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
-μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0 (a bank with cable rated above 25 kV then gets the warning `DIELECTRIC_LOSS`), and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per phase conductor, or a `W/ft` string. Where it is not given, shielded cable rated 25 kV and up gets
+
+```
+Wd = 2πf · C · U0² · tan δ,   C = 2π·ε0·ε / ln(D/d)
+```
+
+with U0 the rated voltage over √3 and D, d the diameters over and under the insulation alone [IEC 60287-1-1]. EPR has ε 3 and tan δ 0.02, XLPE 2.5 and 0.004 [IEC 60287-1-1, as listed by Cableizer; EXAMPLE DATA]. The list has 0.005 and 0.001 above 30 kV; the higher values are used throughout, so the ampacity errs low. With ε = 3 the capacitive reactance on the Southwire EPR sheets is reproduced. Lower voltages get 0. A cable that looks like 25 kV or more but has no such values, as in an older file, gives the warning `DIELECTRIC_LOSS`. The loss is steady, so the earth and mutual terms carry it with μ = 1. Inside the cable it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
 
 A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
 

@@ -104,8 +104,10 @@ export interface NormalizedCircuit {
   singlePhase?: true;
   /** A cable of 2 kV or less rated above 75 °C, in a bank with no termination limit. */
   terminationOpen?: true;
-  /** Set when the cable is rated above 25 kV. The spec takes dielectric loss as negligible up to there. */
-  above25Kv?: true;
+  /** Set when the dielectric loss is worked out from the permittivity and loss factor of the cable. */
+  dielectricListed?: true;
+  /** Set when the cable is rated 25 kV or more, or looks it, and has no values for dielectric loss. */
+  dielectricMissing?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];
   /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */

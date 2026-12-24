@@ -140,13 +140,13 @@ function dielectricDrop(
   let wdDuct = 0;
   for (const hid of heats) wdDuct += snap.get(hid)?.wDielectric ?? 0;
   let drop = iSnap.wDielectric * (0.5 * iSnap.ri + iSnap.rj);
-  drop += wdDuct * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer + field.rearth);
+  drop += wdDuct * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer + field.rearthSteady);
   for (const otherId of prep.conduitOrder) {
     if (otherId === iWork.src.conduitId) continue;
     let wd = 0;
     for (const hid of prep.conduits.get(otherId)!.heatIds) wd += snap.get(hid)?.wDielectric ?? 0;
     if (wd === 0) continue;
-    drop += wd * mutualOhmFt(prep, otherId, iWork.src.conduitId);
+    drop += wd * mutualOhmFt(prep, otherId, iWork.src.conduitId, true);
   }
   return drop;
 }

@@ -99,6 +99,11 @@ const CABLE: Schema = {
   /** LV for 2 kV or less, MV above. */
   voltageClass: { input: true },
   ratedKv: { input: true },
+  /** For dielectric loss: the insulation alone, without its semiconducting layers. */
+  dielectricInnerDiameter: { input: true },
+  dielectricOuterDiameter: { input: true },
+  permittivity: { input: true },
+  insulationLossFactor: { input: true },
   tempEmergC: { input: true },
   tempEmergSource: { input: true },
   dielectricLoss: { input: true },

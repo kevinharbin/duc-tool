@@ -64,6 +64,9 @@ export interface ConductorReport {
     pipeWPerFt: number;
     conductorWPerM: number;
     shieldWPerM: number;
+    /** Left out where it is zero. */
+    dielectricWPerFt?: number;
+    dielectricWPerM?: number;
   };
   thermal: {
     /** Per this conductor's own I²R. */

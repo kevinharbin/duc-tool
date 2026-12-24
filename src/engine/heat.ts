@@ -24,6 +24,10 @@ export interface ThermalField {
   equivalentDiameterIn: number;
   qGap: number;
   qEarth: number;
+  /** The part of qEarth that is dielectric loss. It is steady, so it has a loss factor of 1 in the earth. */
+  qDielectric: number;
+  /** rearth at a loss factor of 1. */
+  rearthSteady: number;
   /** 3/C filler and overall jacket, per total watt. */
   rFiller: number;
   rJacketLayer: number;
@@ -56,16 +60,17 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
     const de = conduit.effectiveDiameterIn != null && conduit.effectiveDiameterIn > 0
       ? conduit.effectiveDiameterIn
       : conduit.odIn;
-    const rearth = earthResistancePerTotalWatt({
+    const earth = (mu: number) => earthResistancePerTotalWatt({
       rhoConcreteCcmPerW: prep.rhoConcrete,
       rhoEarthCcmPerW: prep.rhoEarth,
-      mu: conduit.mu,
+      mu,
       depthIn: conduit.depthIn,
       outerDiameterIn: de,
       gb: prep.gb ?? 0,
       dxIn: prep.dxIn,
       hasConcrete: conduit.inConcrete && prep.gb != null,
     });
+    const rearth = earth(conduit.mu);
     fields.set(id, {
       rgap: conduit.odIn > 0 ? gap.resistance : 0,
       rduct,
@@ -74,6 +79,8 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
       equivalentDiameterIn: gap.circumscribingIn,
       qGap,
       qEarth: qGap + qPipe,
+      qDielectric,
+      rearthSteady: qDielectric > 0 ? earth(1) : rearth,
       rFiller: conduit.rFillerPerTotal,
       rJacketLayer: conduit.rJacketPerTotal,
     });
@@ -92,13 +99,17 @@ function envelopeOf(prep: Prepared): { rhoCcmPerW: number; gb: number } | null {
 }
 
 /** Mutual resistance from one conduit to another. Positions and loss factors do not change during a solve. */
-const mutualCache = new WeakMap<Prepared, Map<string, Map<string, number>>>();
+type MutualTable = Map<string, Map<string, number>>;
+const mutualCache = new WeakMap<Prepared, MutualTable>();
+const steadyCache = new WeakMap<Prepared, MutualTable>();
 
-function mutualTable(prep: Prepared): Map<string, Map<string, number>> {
-  let table = mutualCache.get(prep);
+/** `steady` is for heat that is there all day, at a loss factor of 1. */
+function mutualTable(prep: Prepared, steady = false): MutualTable {
+  const cache = steady ? steadyCache : mutualCache;
+  let table = cache.get(prep);
   if (!table) {
-    table = new Map(prep.conduitOrder.map((from) => [from, new Map(prep.conduitOrder.map((to) => [to, mutualBetween(prep, from, to)]))]));
-    mutualCache.set(prep, table);
+    table = new Map(prep.conduitOrder.map((from) => [from, new Map(prep.conduitOrder.map((to) => [to, mutualBetween(prep, from, to, steady)]))]));
+    cache.set(prep, table);
   }
   return table;
 }
@@ -115,8 +126,10 @@ export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, wi
       if (otherId === id) continue;
       const q = fields.get(otherId)?.qEarth ?? 0;
       if (q === 0) continue;
-      const rm = table.get(otherId)!.get(id)!;
-      const delta = q * rm;
+      const steady = fields.get(otherId)!.qDielectric;
+      const varying = table.get(otherId)!.get(id)!;
+      const delta = q * varying + (steady > 0 ? steady * (mutualTable(prep, true).get(otherId)!.get(id)! - varying) : 0);
+      const rm = steady > 0 ? delta / q : varying;
       total += delta;
       if (withParts) parts.push({
         fromConduitId: otherId,
@@ -155,7 +168,12 @@ export function sourceHeats(prep: Prepared, fields: Map<string, ThermalField>): 
     if (source.surfaceC == null) return null;
     const rise = source.surfaceC - prep.ambient;
     const u = (2 * source.depthM) / source.diameterM;
-    const fromCables = prep.conduitOrder.reduce((sum, id) => sum + (fields.get(id)?.qEarth ?? 0) * lineOhmFt(prep, prep.conduits.get(id)!.mu, prep.conduits.get(id)!, at[i]!), 0);
+    const fromCables = prep.conduitOrder.reduce((sum, id) => {
+      const from = prep.conduits.get(id)!;
+      const field = fields.get(id);
+      const steady = field?.qDielectric ?? 0;
+      return sum + ((field?.qEarth ?? 0) - steady) * lineOhmFt(prep, from.mu, from, at[i]!) + (steady > 0 ? steady * lineOhmFt(prep, 1, from, at[i]!) : 0);
+    }, 0);
     return { ohmFt: 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: rise - fromCables };
   });
   for (let pass = 0; pass < 30; pass++) {
@@ -184,14 +202,15 @@ export function temperatureFrom(
     + ownElec * snap.rj
     + snap.wDielectric * (0.5 * snap.ri + snap.rj)
     + (othersGapW + ownGap) * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer)
-    + (othersGapW + othersPipeW + ownGap + snap.wPipe) * field.rearth;
+    + (othersGapW + othersPipeW + ownGap + snap.wPipe) * field.rearth
+    + field.qDielectric * (field.rearthSteady - field.rearth);
 }
 
-export function mutualOhmFt(prep: Prepared, fromId: string, toId: string): number {
-  return mutualTable(prep).get(fromId)?.get(toId) ?? 0;
+export function mutualOhmFt(prep: Prepared, fromId: string, toId: string, steady = false): number {
+  return mutualTable(prep, steady).get(fromId)?.get(toId) ?? 0;
 }
 
-function mutualBetween(prep: Prepared, fromId: string, toId: string): number {
+function mutualBetween(prep: Prepared, fromId: string, toId: string, steady: boolean): number {
   if (fromId === toId) return 0;
   const from = prep.conduits.get(fromId)!;
   const to = prep.conduits.get(toId)!;
@@ -200,7 +219,7 @@ function mutualBetween(prep: Prepared, fromId: string, toId: string): number {
   if (!(spacing > 0) || !(image > spacing)) return 0;
   return mutualResistancePerTotalWatt({
     rhoEarthCcmPerW: prep.rhoEarth,
-    mu: from.mu,
+    mu: steady ? 1 : from.mu,
     spacingIn: spacing,
     imageSpacingIn: image,
     dxIn: prep.dxIn,
