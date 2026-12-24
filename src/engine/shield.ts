@@ -7,8 +7,8 @@
  * (μ0 ω / 2π) ln(10), converted to µΩ/ft. It is scaled by f/60 at other
  * frequencies. Spec sections: B.8 check [N22] [N24].
  *
- * Eddy loss is a separate in-house approximation and is labelled
- * EXAMPLE DATA wherever a non-zero value is reported. It is not part of B.8.
+ * Eddy loss follows Neher and McGrath, AIEE 57-660 (1957), Calculation of
+ * Losses. It is not part of B.8.
  */
 
 import { asMicroOhmPerFt, microOhmPerFtToOhmPerM, type MicroOhmPerFt } from "./units.ts";
@@ -106,28 +106,34 @@ export function b8Factor(yc: number, ysc: number, bonding: "both-ends" | "single
 }
 
 /**
- * Eddy-loss fraction, shield eddy loss / (I² Rdc).
+ * Eddy-loss fraction, shield eddy loss / (I² Rdc), for three single conductors
+ * in a triangle.
  *
- * EXAMPLE DATA. This is an in-house thin-sheath approximation, not a
- * published numeric case. m = ω (μ0 / 2π) / Rs, and the geometric weight
- * is (DSM / 2S)². The fraction is
- *   (Rs / Rdc) * (m² / (1 + m²)) * (DSM / 2S)².
+ * Neher and McGrath, AIEE 57-660 (1957), Calculation of Losses, in this
+ * engine's notation. With m = ω (μ0 / 4π) / Rs and g = DSM / 2S:
+ *   3 (Rs / Rdc) · g² (1 + 5 g² / 12) / (1 / m² + 1 / (5 g)).
+ * Shields bonded at both ends carry current that lowers the eddy loss, by
+ * Rs² / (Rs² + Xm²). Other spacings and groups are an estimate.
  * It is reported beside Ysc and does not enter the B.8 check.
  */
-export function eddyLossFractionExample(input: {
+export function eddyLossFraction(input: {
   shieldResistanceOhmPerM: number;
   conductorRdcOhmPerM: number;
   shieldMeanDiameterM: number;
   spacingM: number;
   frequencyHz: number;
+  /** Xm, only when the shields are bonded at both ends. */
+  closedShieldReactanceOhmPerM?: number;
 }): number {
   const rs = input.shieldResistanceOhmPerM;
   const rdc = input.conductorRdcOhmPerM;
   const s = input.spacingM;
-  if (!(rs > 0) || !(rdc > 0) || !(s > 0)) return 0;
-  const m = (2e-7 * 2 * Math.PI * input.frequencyHz) / rs;
-  const geometric = (input.shieldMeanDiameterM / (2 * s)) ** 2;
-  return (rs / rdc) * ((m * m) / (1 + m * m)) * geometric;
+  if (!(rs > 0) || !(rdc > 0) || !(s > 0) || !(input.shieldMeanDiameterM > 0)) return 0;
+  const m = (1e-7 * 2 * Math.PI * input.frequencyHz) / rs;
+  const g = input.shieldMeanDiameterM / (2 * s);
+  const open = ((3 * rs) / rdc) * ((g * g * (1 + (5 / 12) * g * g)) / (1 / (m * m) + 1 / (5 * g)));
+  const xm = input.closedShieldReactanceOhmPerM ?? 0;
+  return (open * rs * rs) / (rs * rs + xm * xm);
 }
 
 /** Open-end standing voltage, volts. V = I × Xm × length. */

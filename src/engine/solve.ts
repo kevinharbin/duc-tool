@@ -13,7 +13,7 @@
 
 import { fillerExampleReason } from "./filler.ts";
 import { sourceHeats, type ThermalField } from "./heat.ts";
-import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
+import { STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
 import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxControl, type RelaxResult } from "./relax.ts";
@@ -551,14 +551,6 @@ function finish(
     const nHeat = Math.max(1, prep.conduits.get(work.src.conduitId)!.phaseCount);
     const qs = (1 + snap.yc + snap.ys) / (1 + snap.yc);
     const qe = (1 + snap.yc + snap.ys + snap.yp) / (1 + snap.yc);
-    if (snap.yse > 1e-6) {
-      exampleData.push({
-        quantity: "yse",
-        where: id,
-        label: "EXAMPLE DATA",
-        reason: "Sheath eddy loss is an in-house thin-sheath approximation with no published numeric check in this build.",
-      });
-    }
     const pipe = prep.conduits.get(work.src.conduitId)!;
     if (pipe.coreAssembly && pipe.fillerG2 > 0 && !exampleData.some((flag) => flag.quantity === "G2" && flag.where === pipe.src.id)) {
       exampleData.push({
@@ -573,7 +565,7 @@ function finish(
         quantity: "steelConduitLoss",
         where: pipe.src.id,
         label: "EXAMPLE DATA",
-        reason: STEEL_CONDUIT_UNCHECKED,
+        reason: STEEL_CONDUIT_EXTRAPOLATED,
       });
     }
     let b8: B8Report | null = null;

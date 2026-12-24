@@ -13,7 +13,7 @@ import {
   steelConduitLayout,
   steelConduitLossFactor,
   STEEL_CONDUIT_LOSS_SOURCE,
-  STEEL_CONDUIT_UNCHECKED,
+  STEEL_CONDUIT_EXTRAPOLATED,
   type SteelConduitLayout,
 } from "../src/engine/pipe.ts";
 import { fillerResistancePerTotalWatt, geometricFactorG2 } from "../src/engine/filler.ts";
@@ -279,7 +279,9 @@ describe("steel conduit loss", () => {
   });
 
   it("follows the conductor, the frequency and the zero floor", () => {
-    expect(at("threeConductor")).toBeCloseTo((1.54 * 1.2 - 0.115 * 4) / 25, 12);
+    expect(at("threeConductor")).toBeCloseTo(((1.54 * 1.2) / Math.sqrt(3) - 0.115 * 4) / 25, 12);
+    // Three round cores in contact lose the same as three single conductors in a triangle.
+    expect(at("threeConductor") / at("triangular")).toBeCloseTo(1, 2);
     expect(at("cradled", { rdc: 50 })).toBeCloseTo(at("cradled") / 2, 12);
     // Cableizer lists 0.760 at 50 Hz.
     expect(at("cradled", { hz: 50 }) / at("cradled")).toBeCloseTo(0.76, 2);
@@ -319,11 +321,11 @@ describe("steel conduit loss", () => {
     return { report, row: report.normal!.conductors[0]!, flags: report.normal!.exampleData };
   }
 
-  it("raises skin, proximity and circulating loss by 1.7 in magnetic conduit only", () => {
+  it("raises skin, proximity and shield loss by 1.7 in magnetic conduit only", () => {
     const steel = run({ magnetic: true, pipeLossFactor: 0 }).row;
     const plain = run({ magnetic: false }).row;
     // The ratios are taken at slightly different temperatures.
-    for (const key of ["ycs", "ycp", "ysc"] as const) {
+    for (const key of ["ycs", "ycp", "ysc", "yse"] as const) {
       expect(plain[key]).toBeGreaterThan(0);
       expect(Math.abs(steel[key] / plain[key] / 1.7 - 1), key).toBeLessThan(0.03);
     }
@@ -357,10 +359,10 @@ describe("steel conduit loss", () => {
     expect(warned({ magnetic: false })).toBe(0);
   });
 
-  it("flags the coefficients that still need a clean copy of the paper", () => {
+  it("flags trade-size conduit as an extrapolation", () => {
     const flag = run({ magnetic: true }).flags.find((item) => item.quantity === "steelConduitLoss");
     expect(flag?.label).toBe("EXAMPLE DATA");
-    expect(flag?.reason).toBe(STEEL_CONDUIT_UNCHECKED);
+    expect(flag?.reason).toBe(STEEL_CONDUIT_EXTRAPOLATED);
     expect(run({ magnetic: false }).flags.some((item) => item.quantity === "steelConduitLoss")).toBe(false);
   });
 });

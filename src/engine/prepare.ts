@@ -6,7 +6,7 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
-import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
+import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
@@ -473,7 +473,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
   if (steel.length > 0) {
     assumptions.push(
-      `In magnetic steel conduit, skin, proximity and shield circulating loss are ${MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR} times their value outside it. ${STEEL_CONDUIT_LOSS_SOURCE} ${STEEL_CONDUIT_UNCHECKED}`,
+      `In magnetic steel conduit, skin, proximity and shield loss are ${MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR} times their value outside it. ${STEEL_CONDUIT_LOSS_SOURCE} ${STEEL_CONDUIT_EXTRAPOLATED}`,
     );
   }
   if (steel.some((conduit) => conduit.pipeLossFactor == null)) {

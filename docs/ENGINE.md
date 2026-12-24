@@ -201,14 +201,14 @@ Ducts that are collinear and equally spaced, in any direction, use the flat form
 
 Standing voltage, when length is entered: `V = I · Xm · length`, with `Xm` in Ω/m. If length is missing the field says `enter run length`.
 
-Eddy loss `Yse` is a separate thin-sheath approximation:
+Eddy loss `Yse`, for three single conductors in a triangle (Neher-McGrath, AIEE 57-660, Calculation of Losses):
 
 ```
-m = ω · (μ0 / 2π) / Rs
-Yse = (Rs / Rdc) · (m² / (1 + m²)) · (DSM / (2 S))²
+m = ω · (μ0 / 4π) / Rs        g = DSM / (2 S)
+Yse = 3 · (Rs / Rdc) · g² · (1 + 5 g² / 12) / (1 / m² + 1 / (5 g))
 ```
 
-Any non-zero `Yse` is labelled **EXAMPLE DATA**. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
+With both ends bonded, `Yse` is multiplied by `Rs² / (Rs² + Xm²)`. For any other spacing or grouping the formula is an estimate. It replaced an in-house approximation on 2026-12-24 (Kevin Harbin), which gave about 20 to 30% more loss on tape shields. `tests/neher-mcgrath-1957.test.ts` checks it against the paper's worked example. It is not part of the B.8 factor. The full ampacity is highlighted when it is more than 2% above the B.8 corrected current. That corrected current is a second solve with shield loss removed, times `I2/I1`.
 
 Magnetic steel conduit adds loss in two places (Neher-McGrath, AIEE 57-660, Calculation of Losses). Owner decision, Kevin Harbin, 2026-12-22; it replaces a factor that used the conduit wall alone and did not depend on the conductor.
 
@@ -217,22 +217,24 @@ Loss in the conduit wall, with `S` the conductor spacing and `DP` the conduit in
 ```
 three 1/C, triangular    Yp = (0.89 S − 0.115 DP) / Rdc
 three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
-one 3/C                  Yp = (1.54 S − 0.115 DP) / Rdc
+one 3/C                  Yp = (1.54 s − 0.115 DP) / Rdc
 ```
+
+In the 3/C row `s` is from the centre of a conductor to the centre of the cable, `S / √3` for round cores in contact, which gives the triangular row again. Until 2026-12-24 the engine used `S` there, and the wall loss of a 3/C cable came out 2.5 to 3 times too high.
 
 These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit, and a 1/C set with no arrangement entered, use the cradled row. The second case also gives a `STEEL_ARRANGEMENT` warning, because the rest of the calculation assumes a triangle. `pipeLossFactor` replaces `Yp` only.
 
 Loss inside the cable:
 
 ```
-Ycs, Ycp, Ysc in magnetic conduit = 1.7 × the value outside it
+Ycs, Ycp, Ysc, Yse in magnetic conduit = 1.7 × the value outside it
 ```
 
-The reported `Ycs`, `Ycp` and `Ysc` include the 1.7. The B.8 check uses the same values. The eddy term `Yse` is not raised.
+The reported values include the 1.7. The B.8 check uses the same `Ycs`, `Ycp` and `Ysc`.
 
-The two 1/C rows equal the IEC 60287-1-1 steel-pipe coefficients as restated by Cableizer (https://www.cableizer.com/documentation/lambda_3/), converted to inches and µΩ/ft; the same page gives the 60 Hz basis and the frequency scaling. The 3/C row and the 1.7 were read from poor scans of the paper and have not been checked against a clean copy, so every steel conduit result stays flagged **EXAMPLE DATA**. IEC 60287-1-1 uses 1.5 where this engine uses 1.7.
+The two 1/C rows equal the IEC 60287-1-1 steel-pipe coefficients as restated by Cableizer (https://www.cableizer.com/documentation/lambda_3/), converted to inches and µΩ/ft; the same page gives the 60 Hz basis and the frequency scaling. All three rows and the 1.7 were checked against a clean copy of the paper on 2026-12-24. IEC 60287-1-1 uses 1.5 where this engine uses 1.7.
 
-The formulas come from tests on pipe of about 8 in with three-phase cables, so trade-size conduit is an extrapolation. A finite-element comparison (Grøft Design, 2025, https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf) found up to 62% more wall loss than the IEC formula and conductors up to 3.7 °C hotter.
+The formulas come from tests on pipe of about 8 in with three-phase cables, so trade-size conduit is an extrapolation and every steel conduit result stays flagged **EXAMPLE DATA**. A finite-element comparison (Grøft Design, 2025, https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf) found up to 62% more wall loss than the IEC formula and conductors up to 3.7 °C hotter.
 
 The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there is no iron conduit input. The wall's electrical resistivity no longer enters the calculation. The conduit report still gives the mean wall temperature as `wallTempC`; loss generated in the wall is not given a separate rise.
 
