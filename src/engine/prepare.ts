@@ -11,19 +11,20 @@ import {
   GAP_METALLIC,
   GAP_NONMETALLIC_AIR,
   GAP_NONMETALLIC_SOLID,
-  DEFAULT_FILLER_RHO,
+  FILLER_RHO_SOURCE,
   cylindricalResistance,
   diffusivityFromRho,
   STEEL_WALL_THERMAL_RESISTIVITY_SOURCE,
   directBuriedEffectiveDiameterIn,
   equivalentRadiusIn,
   fictitiousDiameterIn,
+  gapResistancePerTotalWatt,
   geometricFactorGb,
   lossFactorFromLoadFactor,
   type GapCoefficients,
 } from "./thermal.ts";
-import { fillerExampleReason, fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
-import { IN_PER_M, KM_PER_W_PER_CCM, M_PER_FT } from "./units.ts";
+import { fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
+import { IN_PER_M, M_PER_FT, kmPerWToThermalOhmFt } from "./units.ts";
 import type {
   CoreAssembly,
   Issue,
@@ -44,6 +45,9 @@ export const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
  * loss as a multiple of I², so I cannot be exactly zero. Reported as 0.
  */
 export const IDLE_CURRENT_A = 1e-6;
+
+/** Mean duct-air temperature the solve starts from, °C. */
+const START_GAP_MEAN_C = 60;
 
 export interface WorkConductor {
   src: NormalizedConductor;
@@ -91,7 +95,7 @@ export interface WorkConduit {
   effectiveDiameterIn: number | null;
   rFillerPerTotal: number;
   rJacketPerTotal: number;
-  /** G2 in T2 = ρf/(6π)·G2. Zero when the conduit has no 3/C filler. */
+  /** The filler resistance as a geometric factor, R = ρf/(6π)·G2. Zero when the conduit has no 3/C filler. */
   fillerG2: number;
   coreAssembly: CoreAssembly | null;
   tmC: number;
@@ -230,7 +234,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
   if (multicore.length > 0) {
     warnings.push({
       code: "THREE_CORE_UNCONFIRMED",
-      message: `${multicore.length === 1 ? `Circuit ${multicore[0]} uses a 3/C cable. Its rating` : `Circuits ${multicore.join(", ")} use 3/C cables. Their ratings`} may read high, which is the unsafe direction. The 3/C model has not passed its validation cases. Check ${multicore.length === 1 ? "it" : "them"} another way before use.`,
+      message: `${multicore.length === 1 ? `Circuit ${multicore[0]} uses a 3/C cable. Its rating` : `Circuits ${multicore.join(", ")} use 3/C cables. Their ratings`} may read high, which is the unsafe direction, mostly for the largest conductors with several loaded ducts. The 3/C model passes most of its validation cases, not all of them. Check ${multicore.length === 1 ? "it" : "them"} another way before use.`,
       path: multicore[0]!,
     });
   }
@@ -409,7 +413,20 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
         const dOverallIn = overallM * IN_PER_M;
         const jacketThkIn = Math.max(0, (core.jacketOuterDiameterM - core.jacketInnerDiameterM) / 2) * IN_PER_M;
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
-        const filler = dCoreIn > 0 ? fillerResistancePerTotalWatt(dUnderIn / dCoreIn) : { g2: 0, thermalOhmFt: 0, kmPerW: 0 };
+        // Duct air at the starting mean temperature. The result changes little with it.
+        const gapKmPerW = conduit.directBuried ? 0 : gapResistancePerTotalWatt(gap, START_GAP_MEAN_C, dOverallIn, 1).resistance / kmPerWToThermalOhmFt(1);
+        const filler = fillerResistancePerTotalWatt({
+          conductorRadius: (core.conductorDiameterM * IN_PER_M) / 2,
+          insulationRadius: (core.insulationOuterDiameterM * IN_PER_M) / 2,
+          coreRadius: dCoreIn / 2,
+          boreRadius: dUnderIn / 2,
+          outerRadius: dOverallIn / 2,
+          insulationRho: core.insulationRhoKmPerW,
+          fillerRho: core.insulationRhoKmPerW,
+          jacketRho: core.jacketRhoKmPerW,
+          tapeThickness: core.shield?.form === "tape" ? (core.shield.thicknessM ?? 0) * IN_PER_M : 0,
+          outside: conduit.directBuried ? { earthRho: bank.earthRhoKmPerW } : { film: gapKmPerW * Math.PI * dOverallIn },
+        });
         fillerG2 = filler.g2;
         rFillerPerTotal = filler.thermalOhmFt;
         rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
@@ -444,7 +461,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
       rJacketPerTotal,
       fillerG2,
       coreAssembly,
-      tmC: 60,
+      tmC: START_GAP_MEAN_C,
       wallTempC: bank.ambientEarthC,
     });
   }
@@ -498,10 +515,10 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
     const assemblies = [...new Set(bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.coreAssembly ?? "unscreened"))];
     assumptions.push(
-      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). No screening factor is applied. Filler and overall jacket are separate layers. Filler thermal resistivity is ${DEFAULT_FILLER_RHO.kmPerW} K·m/W (${DEFAULT_FILLER_RHO.kmPerW / KM_PER_W_PER_CCM} °C·cm/W). ${DEFAULT_FILLER_RHO.source}. Round cores. The filler fills the pockets between the cores and the jacket bore.`,
+      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. The filler takes the thermal resistivity of the insulation. ${FILLER_RHO_SOURCE}. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
     );
     assumptions.push(
-      `Filler resistance per total watt is T2 = ρf/(6π)·G2. Assemblies in this bank: ${assemblies.join(", ")}. ${assemblies.map((assembly) => fillerExampleReason(assembly)).join(" ")}`,
+      `The filler resistance is the exact heat flow from three round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,
     );
   }
   if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {

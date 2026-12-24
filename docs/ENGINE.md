@@ -240,7 +240,7 @@ The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there 
 
 ## 9. Direct-buried cable
 
-`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of `2^(2/3)` = 1.587 times one cable's outside diameter, not the 2.15 duct circumscribing factor. The number is derived from the earth resistance and mutual heating factor of Neher-McGrath, AIEE 57-660, for three equal cables in contact; the paper does not print it. Owner decision, Kevin Harbin, 2026-12-24; it replaces 1.594, which had no source, and lowers ampacity by less than 0.1%. One cable uses its own outside diameter. There is no air gap and no duct wall.
+`installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of `2^(2/3)` = 1.587 times one cable's outside diameter, not the 2.15 duct circumscribing factor. The number is derived from the earth resistance and mutual heating factor of Neher-McGrath, AIEE 57-660, for three equal cables in contact; the paper does not print it. Owner decision, Kevin Harbin, 2026-12-24; it replaces 1.594, a rounded figure used in a published worked example, and lowers ampacity by less than 0.1%. One cable uses its own outside diameter. There is no air gap and no duct wall.
 
 A conduit of a duct bank with `directBuried: true` is such a place for cables, with the same rule. `installation: "direct-buried-conduit"` is a bank with no concrete: the envelope is then only an outline, and its resistivity is not used.
 
@@ -284,45 +284,29 @@ Ri = 0.012 · ρi · G
 
 One duct is modelled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
-The 3/C model has not passed its private validation cases and may read high. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
+The 3/C model passes most of its private validation cases, not all of them, and may read high for the largest conductors with several loaded ducts. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
 
-No screening factor is applied. A screening factor stays out until it has been checked against a cited source and written in this engine's notation; until then it would be **EXAMPLE DATA**.
+Three round cores touch one another inside the round jacket bore, and the filler is the pocket region between them. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The bore meets the cores when `ξ` equals `1 + 2/√3` (about 2.1547); a bore tighter than 2.155 is taken as 2.155, so the pockets stay in the result.
 
-The filler is the pocket region between three mutually touching round cores and the round jacket bore. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The cores touch when `ξ` equals `1 + 2/√3` (about 2.1547). Per total watt, the heat of all three cores together:
-
-```
-T2 = ρf / (6π) · G2
-```
-
-`ρf` is 10 K·m/W. Engineer direction, Kevin Harbin, issue #9, 2026-12-01; consistent with IEC 60287-2-1 §4.1.2.2.4 (note on filler thermal resistivity). In the cylindrical formula that is 1000 °C·cm/W. `ρf` stays at that value. The reported `rFiller` is `T2` in thermal ohm-feet times the phase count, the same convention as `Re`. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt, reported the same way. Per-core `Rj` is zero so the jacket is not counted twice. `Doverall` is `overallDiameter`. The air-gap mean uses the outside of that jacket.
-
-`G2` is from a 2D finite-volume solution on a 60° symmetry sector (`src/engine/filler-fd.ts`). Conductivity is 1. Each core surface is at temperature 1 and the jacket bore is at temperature 0. The symmetry rays are adiabatic. `Q_total` is six times the heat flow into the bore. With a unit temperature difference,
+Heat does not leave the cores evenly. It crowds toward the three places where the cores meet the jacket. The engine solves that heat flow exactly (`src/engine/three-core.ts`). Every boundary is a circle, so the steady temperature in the filler is a series about each core and about the cable axis:
 
 ```
-G2 = 6π / Q_total
+T = −ρf/(2π) · Σ ln|wk| + Σk Σm Am·Re[(a/wk)^m] + Σn dn·Re[(z/B)^n]      n = 3, 6, 9 …
 ```
 
-The same face-conductance scheme on a concentric annulus returns `3·ln(Ro/Ri)`. On a 40×40 mesh that result is within 0.02% of the exact logarithm. That check fixes the meaning of `G2` in the formula above.
+`a` is the core radius, `B` the bore radius, `wk` the position measured from core `k` and `z` from the cable axis. The three cores carry equal heat, so one set of `Am` serves all three. At each core, harmonic `m` meets the insulation behind it and the copper tape around it, `Ym = (ki·m/a)·coth(m·ln(Dins/Dcond)) + (kCu·t/a²)·m²`. At the bore, harmonic `n` meets the jacket and what is outside the jacket: the duct air as a surface film, or the earth for a directly buried cable. That gives `Am = βm·cm`, where `cm` is what the other cores and the bore send to this core and `βm = (kf·m/a − Ym)/(kf·m/a + Ym)`, with the same form for `dn`. The engine keeps 40 harmonics on a core and 40 on the bore; doubling both changes the result by less than 0.1%.
 
-Let `δ = ξ − (1 + 2/√3)`. The fit used by the solver is
+`rFiller` is the resistance from the mean core surface to the mean bore surface. It carries all of the crowding, in the insulation and the jacket as well as the filler, so `Ri` and the jacket keep their plain formulas. `fillerGeometricFactorG2` states the same resistance as `R = ρf/(6π)·G2`. The reported `rFiller` is that resistance in thermal ohm-feet times the phase count, the same convention as `Re`. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt, reported the same way. Per-core `Rj` is zero so the jacket is not counted twice. `Doverall` is `overallDiameter`. The air-gap mean uses the outside of that jacket.
 
-```
-G2(δ) = 1.0362013524785867·√δ
-      + 0.4607782447401618·δ
-      + 0.2014778123097979·δ^1.5
-      − 0.1674217998932318·δ²
-      + 0.0110293186689715·δ³
-```
+`ρf` is the thermal resistivity of the insulation. No cable sheet gives a filler value. Engineer direction, Kevin Harbin, issue #5, 2026-12-24; it replaces the 10 K·m/W of issue #9. The copper tape uses 1/398 K·m/W. The duct air is taken at its starting mean temperature of 60 °C, because the crowding changes little with it.
 
-From `ξ = 2.155` to `ξ = 3` the fit stays within 0.5% of the finite-volume solution. The 0.5% covers the spread between an 80×60 sector mesh and a 180×140 mesh (about 0.2% at `ξ = 2.155`, and smaller above that) and the fit residual on the solved table (under 0.05%). Below `ξ = 2.155` the bore meets the cores, and the factor used is the value at 2.155, so the pockets stay in the result. Above 3 the same polynomial is used; that extension is outside the checked band.
+Checks in `tests/filler-g2.test.ts`: isothermal cores in an isothermal bore match the finite-volume solution in `tests/filler-fd.ts` within 0.5%; ten made-up cables match a separate finite-element program within 0.3%; and three line sources in one uniform material match the exact image solution. The earlier model took the bore as one temperature, which left the crowding in the jacket out. Against the same finite-element program it read 1% to 10% high in ampacity, depending on the cable.
 
 The assembly is read from the cable definition. `cable.coreAssembly` may be `screened`, `belted`, or `unscreened`. When it is omitted, a tape shield selects screened cores and every other 3/C cable selects unscreened cores.
 
-- **Screened.** Copper tape on each core. IEC 60287-2-1 §4.1.2.3.1, §4.1.2.5 and §4.1.3.2. Built-in M2 rows are this assembly.
-- **Belted.** IEC 60287-2-1 §4.1.2.2.4. Set `cable.coreAssembly` to `belted`. No built-in row is belted.
+- **Screened.** Copper tape on each core. Built-in M2 rows are this assembly.
+- **Belted.** Set `cable.coreAssembly` to `belted`. No built-in row is belted.
 - **Unscreened.** Filler, with the jacket directly over the cores. LV Type TC builds are this assembly, including Okonite Okoseal-N Type TC. Built-in L4, L5 and L6 three-core rows are this assembly. An overall tape or an interlocked armor is not a per-core screen, so those rows stay unscreened. `Dcore` is the insulation outside diameter.
-
-`G2` is IEC-style, unverified. It is **EXAMPLE DATA** on every assembly. The unscreened value is checked against the finite-volume reference only. This build does not match a published worked example of intermediate thermal resistances.
 
 ## 12. Cables in the duct, and geometry checks
 
@@ -355,7 +339,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The three-core filler in section 11 is the IEC-style thermal term in this build, and it is unverified. Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
+Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 
 ## CLI
 

@@ -11,7 +11,6 @@
  * fixed-point loop in relax.ts.
  */
 
-import { fillerExampleReason } from "./filler.ts";
 import { sourceHeats, type ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
@@ -552,14 +551,6 @@ function finish(
     const qs = (1 + snap.yc + snap.ys) / (1 + snap.yc);
     const qe = (1 + snap.yc + snap.ys + snap.yp) / (1 + snap.yc);
     const pipe = prep.conduits.get(work.src.conduitId)!;
-    if (pipe.coreAssembly && pipe.fillerG2 > 0 && !exampleData.some((flag) => flag.quantity === "G2" && flag.where === pipe.src.id)) {
-      exampleData.push({
-        quantity: "G2",
-        where: pipe.src.id,
-        label: "EXAMPLE DATA",
-        reason: fillerExampleReason(pipe.coreAssembly),
-      });
-    }
     if (pipe.src.magnetic && !pipe.directBuried && !exampleData.some((flag) => flag.quantity === "steelConduitLoss" && flag.where === pipe.src.id)) {
       exampleData.push({
         quantity: "steelConduitLoss",

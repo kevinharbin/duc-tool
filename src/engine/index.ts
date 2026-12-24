@@ -48,14 +48,10 @@ export {
 } from "./thermal.ts";
 
 export {
-  geometricFactorG2,
   fillerResistancePerTotalWatt,
-  fillerExampleReason,
   resolveCoreAssembly,
   TOUCHING_CORE_RATIO,
-  FILLER_RATIO_CHECKED_MIN,
-  FILLER_RATIO_CHECKED_MAX,
-  FILLER_G2_FIT_TOLERANCE,
+  FILLER_RATIO_MIN,
 } from "./filler.ts";
 
 export {
