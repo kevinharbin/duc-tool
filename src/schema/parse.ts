@@ -213,6 +213,9 @@ function parseBank(
   else if (raw.solveMode === "A" || raw.solveMode === "B" || raw.solveMode === "C" || raw.solveMode === "D") solveMode = raw.solveMode;
   else errors.push({ code: "MODE", message: "solveMode must be A, B, C or D.", path: `${path}.solveMode` });
 
+  const termination = raw.terminationLimitC == null ? null : numberAt(raw.terminationLimitC, `${path}.terminationLimitC`, errors);
+  mustBe(errors, termination, "positive", "termination limit", `${path}.terminationLimitC`);
+
   const frequency = raw.frequencyHz == null ? 60 : numberAt(raw.frequencyHz, `${path}.frequencyHz`, errors);
   if (raw.frequencyHz == null) assumptions.push(`Bank ${name || id}: frequency omitted; 60 Hz is used.`);
   const ambient = requiredQuantity(raw.ambientEarthC ?? raw.ambientC, `${path}.ambientEarthC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${path}.ambientEarthC`));
@@ -276,7 +279,7 @@ function parseBank(
   circuitRaw.forEach((item, i) => {
     const at = `${path}.circuits[${i}]`;
     const before = circuits.length;
-    parseCircuit(item, at, units, installation, conduits, errors, assumptions, circuits, conductors);
+    parseCircuit(item, at, units, installation, conduits, errors, assumptions, circuits, conductors, termination);
     const added = circuits[before];
     if (!added) return;
     if (circuits.slice(0, before).some((other) => other.id === added.id)) {
@@ -297,6 +300,7 @@ function parseBank(
     name: name || id,
     method,
     solveMode,
+    ...(termination != null ? { terminationLimitC: termination } : {}),
     frequencyHz: frequency,
     ambientEarthC: ambient,
     earthRhoKmPerW: earthRho,
@@ -400,6 +404,7 @@ function parseCircuit(
   assumptions: string[],
   circuits: NormalizedCircuit[],
   conductors: NormalizedConductor[],
+  termination: number | null,
 ): void {
   if (!isRecord(raw)) {
     errors.push({ code: "CIRCUIT", message: "Circuit must be an object.", path });
@@ -472,7 +477,7 @@ function parseCircuit(
   const jacketRho = cable.jacketRho == null
     ? insRho
     : requiredQuantity(cable.jacketRho, `${path}.cable.jacketRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.cable.jacketRho`));
-  const tempNormal = numberAt(cable.tempNormalC, `${path}.cable.tempNormalC`, errors);
+  const ownLimit = numberAt(cable.tempNormalC, `${path}.cable.tempNormalC`, errors);
   const tempEmerg = cable.tempEmergC == null ? null : numberAt(cable.tempEmergC, `${path}.cable.tempEmergC`, errors);
   const emergSource: NormalizedConductor["tempEmergSource"] =
     cable.tempEmergSource === "datasheet" || cable.tempEmergSource === "default-standard" || cable.tempEmergSource === "user"
@@ -512,6 +517,10 @@ function parseCircuit(
   const jacketOuterResolved = cable.jacketOuterDiameter != null
     ? jacketOuter
     : jacketInner == null ? null : jacketInner + 2 * jacketThickness;
+  // Terminations limit low-voltage cable. Older files do not give the class, and there an unshielded cable counts as one.
+  const lowVoltage = cable.voltageClass != null ? cable.voltageClass === "LV" : shield == null;
+  const capped = termination != null && lowVoltage && ownLimit != null && termination < ownLimit;
+  const tempNormal = capped ? termination : ownLimit;
   if (conductorDiameter == null || insulationOuter == null || jacketInner == null || jacketOuterResolved == null || insRho == null || jacketRho == null || tempNormal == null) return;
 
   const at = (key: string) => `${path}.cable.${key}`;
@@ -572,6 +581,10 @@ function parseCircuit(
       neutralFraction = 0;
     }
   }
+  const notes: string[] = [];
+  if (capped) notes.push(`Circuit ${id || path}: rated at ${termination} °C, the termination limit of the bank [NEC 110.14(C)], not at the ${ownLimit} °C of its cable.`);
+  if (phaseCount === 1 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
+  if (phaseCount === 2 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each set. Proximity effect uses the three-phase formula.`);
   const conductorIds: string[] = [];
   const baseCable = {
     circuitId: id || path,
@@ -662,6 +675,9 @@ function parseCircuit(
     minorSectionImbalance: imbalance,
     arrangement,
     arrangementEntered: raw.arrangement != null,
+    ...(notes.length > 0 ? { notes } : {}),
+    ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
+    ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,
     construction,
     overallDiameterM: overall,

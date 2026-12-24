@@ -101,7 +101,8 @@ export function resizedSets(circuit: Raw, sets: number, conduitIds: string[]): R
 export function spreadConduits(circuit: Raw, conduits: Raw[], circuits: Raw[]): string[] {
   const own = [...new Set(circuitPlaces(circuit).map((place) => place.conduitId))];
   const used = new Set(circuits.flatMap((item) => circuitPlaces(item).map((place) => place.conduitId)));
-  const free = conduits.map((item) => String(item.id)).filter((id) => !used.has(id));
+  // A conduit that is reserved for something is not free.
+  const free = conduits.filter((item) => !text(item.purpose)).map((item) => String(item.id)).filter((id) => !used.has(id));
   return [...own, ...free].slice(0, setCountOf(circuit));
 }
 

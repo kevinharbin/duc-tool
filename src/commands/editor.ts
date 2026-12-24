@@ -55,6 +55,7 @@ export interface EditorRequest {
   bank?: {
     method?: unknown;
     solveMode?: unknown;
+    terminationLimitC?: unknown;
     reinforced?: unknown;
     warningTape?: unknown;
     drawingNotes?: unknown;
@@ -319,15 +320,20 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode", "reinforced", "warningTape", "drawingNotes"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode) && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
-    throw new Refusal("BANK", "Give the method, the solve mode, the Reinforced variant, warning tape or drawing notes.");
+  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the Reinforced variant, warning tape or drawing notes.");
   }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
   const writes: Write[] = [];
   if (!blank(given.method)) writes.push({ path: `${ctx.path}.method`, value: given.method });
   if (!blank(given.solveMode)) writes.push({ path: `${ctx.path}.solveMode`, value: given.solveMode });
+  if (given.terminationLimitC !== undefined) {
+    const degrees = blank(given.terminationLimitC) ? undefined : readTemperature(given.terminationLimitC);
+    if (degrees === null || (degrees !== undefined && !(degrees > 0))) throw new Refusal("NUMBER", "The termination limit must be a temperature above 0 °C, such as 75.");
+    writes.push({ path: `${ctx.path}.terminationLimitC`, value: degrees });
+  }
   if (given.reinforced !== undefined) writes.push({ path: `${ctx.path}.reinforced`, value: reinforcedOf(ctx, given.reinforced) });
   if (given.warningTape !== undefined) writes.push({ path: `${ctx.path}.warningTape`, value: warningTapeOf(ctx, given.warningTape) });
   if (given.drawingNotes !== undefined) {
@@ -638,6 +644,8 @@ function fitCover(ctx: Context): Write[] {
 
 // ---- conduits
 
+const PURPOSE_LIMIT = 24;
+
 function conduitFields(ctx: Context, given: Raw): Raw {
   const out: Raw = { ...given };
   for (const key of ["x", "y", "depth"]) if (given[key] != null) out[key] = length(given[key], key, ctx.units, "any");
@@ -652,6 +660,11 @@ function conduitFields(ctx: Context, given: Raw): Raw {
       metallic: type.metallic,
       magnetic: type.magnetic,
     });
+  }
+  if (given.purpose !== undefined) {
+    const purpose = blank(given.purpose) ? undefined : String(given.purpose).trim();
+    if (purpose && purpose.length > PURPOSE_LIMIT) throw new Refusal("PURPOSE", `Keep what the conduit is for to ${PURPOSE_LIMIT} characters, so it fits on the drawing.`);
+    out.purpose = purpose;
   }
   // A cleared value goes back to the built-in one of the material, where it has one.
   if (given.wallRho === "") out.wallRho = undefined;
@@ -1142,9 +1155,10 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
     if (fields.role !== undefined && current.temperatureC !== undefined) fields.temperatureC = null;
   }
   withCable(ctx, request, fields, current);
-  if (fields.sets != null && fields.sets !== setCountOf(current) && fields.placements === undefined && oneSetEach(current)) {
+  const phases = fields.phases != null && Number(fields.phases) !== phaseCountOf(current);
+  if (((fields.sets != null && fields.sets !== setCountOf(current)) || phases) && fields.placements === undefined && oneSetEach(current)) {
     // Sets that stand alone keep their conduits. New ones take the empty conduits in order.
-    const sets = Number(fields.sets);
+    const sets = Number(fields.sets ?? setCountOf(current));
     const next = Object.fromEntries(Object.entries({ ...current, ...fields }).filter(([, value]) => value !== null && value !== ""));
     const to = spreadConduits({ ...current, sets }, ctx.conduits, ctx.circuits);
     if (to.length < sets) {

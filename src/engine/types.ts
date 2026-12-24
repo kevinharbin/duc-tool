@@ -100,6 +100,12 @@ export interface NormalizedCircuit {
   arrangement: Arrangement;
   /** False when the file left the arrangement out and equilateral was assumed. */
   arrangementEntered?: boolean;
+  /** One phase conductor in each set, with the neutral as its return. */
+  singlePhase?: true;
+  /** A cable of 2 kV or less rated above 75 °C, in a bank with no termination limit. */
+  terminationOpen?: true;
+  /** What was assumed about this circuit. The result carries it. */
+  notes?: string[];
   /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
   phaseSpacingM: number | null;
   construction: Construction;
@@ -135,6 +141,8 @@ export interface NormalizedBank {
   name: string;
   method: MethodId;
   solveMode: SolveMode;
+  /** Highest temperature that the terminations allow. It caps the limit of every cable of 2 kV or less. */
+  terminationLimitC?: number;
   frequencyHz: number;
   ambientEarthC: number;
   earthRhoKmPerW: number;

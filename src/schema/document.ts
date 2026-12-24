@@ -96,6 +96,8 @@ const CABLE: Schema = {
   insulationRho: { input: true },
   jacketRho: { input: true },
   tempNormalC: { input: true },
+  /** LV for 2 kV or less, MV above. */
+  voltageClass: { input: true },
   tempEmergC: { input: true },
   tempEmergSource: { input: true },
   dielectricLoss: { input: true },
@@ -201,6 +203,8 @@ const CONDUIT: Schema = {
   ductMedium: { input: true },
   pipeLossFactor: { input: true },
   comment: { input: true },
+  /** What an empty conduit is kept for. */
+  purpose: { input: true },
   grounds: { array: GROUND },
   /** Row and column in the array. */
   cell: { array: "opaque" },
@@ -257,6 +261,7 @@ const BANK: Schema = {
   name: { input: true },
   method: { input: true, defaultTag: "default" },
   solveMode: { input: true, defaultTag: "default" },
+  terminationLimitC: { input: true },
   frequencyHz: { input: true, defaultTag: "default" },
   ambientEarthC: { input: true },
   ambientC: { input: true },

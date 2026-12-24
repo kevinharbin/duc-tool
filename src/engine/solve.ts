@@ -735,7 +735,7 @@ function finish(
       prep.warnings.push({
         code: "FEEDER_SHORT",
         message: entered
-          ? `Circuit ${circuit.id} was run at ${total.toFixed(1)} A in all, not at its feeder amps of ${src.requiredA} A. Clear Current (A) to use the feeder amps.`
+          ? `Circuit ${circuit.id} was run at ${total.toFixed(1)} A in all, not at its feeder amps of ${src.requiredA} A. Clear Current (A) to use the feeder amps, or run mode B to check them.`
           : `Circuit ${circuit.id} carries ${total.toFixed(1)} A in all, ${short.toFixed(1)} A short of its feeder amps of ${src.requiredA} A.`,
         path: circuit.id,
       });

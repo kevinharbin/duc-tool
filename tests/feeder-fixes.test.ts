@@ -90,7 +90,7 @@ describe("feeder amps", () => {
     setSets(session, 8);
     expect(calc(session).result!.normal!.circuits[0]!.currentA).toBeCloseTo(250, 6);
     must(session, { command: "load.set", id: "C1", circuit: { currentA: 200 } });
-    expect(short(session)).toEqual(["Circuit C1 was run at 1600.0 A in all, not at its feeder amps of 2000 A. Clear Current (A) to use the feeder amps."]);
+    expect(short(session)).toEqual(["Circuit C1 was run at 1600.0 A in all, not at its feeder amps of 2000 A. Clear Current (A) to use the feeder amps, or run mode B to check them."]);
   });
 
   it("typed as the current of one conductor give a message that says so", () => {

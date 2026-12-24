@@ -148,6 +148,8 @@ function cases(): { name: string; bank: Record<string, unknown> }[] {
   return out;
 }
 
+const isLineToLineNote = (line: unknown) => typeof line === "string" && /^Circuit \S+: single-phase, line to line, /.test(line);
+
 function differ(path: string, left: unknown, right: unknown): string | null {
   if (typeof left === "number" && typeof right === "number") {
     if (Object.is(left, right)) return null;
@@ -160,6 +162,8 @@ function differ(path: string, left: unknown, right: unknown): string | null {
   if (left == null || right == null || typeof left !== "object" || typeof right !== "object") {
     return Object.is(left, right) ? null : `${path}: ${String(left)} vs ${String(right)}`;
   }
+  // The frozen snapshot predates the note on two-conductor circuits (2026-12-24).
+  if (Array.isArray(left) && left.some(isLineToLineNote)) return differ(path, left.filter((line) => !isLineToLineNote(line)), right);
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
       return `${path}: length ${Array.isArray(left) ? left.length : "na"} vs ${Array.isArray(right) ? right.length : "na"}`;

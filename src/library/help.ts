@@ -14,6 +14,7 @@ export const HELP = {
   topDepth: "Distance from finished grade down to the top of the concrete. A deeper bank runs hotter, because the heat has further to go.",
   cover: "Concrete between a face of the bank and the outside of the nearest conduit.",
   method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard; it gives no numbers in this version.",
+  terminationLimit: "The highest temperature that the equipment terminals allow [NEC 110.14(C)]. No cable of 2 kV or less in this bank is rated above it. A lower limit on one circuit still counts. Medium-voltage cables keep their own limit.",
   solveMode: "What the run looks for. A raises every circuit by the same share until one reaches its limit. B finds each circuit's own limit. C keeps the entered loads and finds temperatures. D follows each circuit's own load setting.",
 
   // Project
@@ -86,6 +87,7 @@ export const HELP = {
   wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables. Left blank, a built-in PVC conduit uses 600 °C·cm/W (6.0 K·m/W) and steel uses its own value.",
   fill: "Share of the conduit's inside area that the cables take up. Over the limit the tool warns but still runs [N11].",
   jamRatio: "Conduit inside diameter divided by cable diameter, for three equal cables. In a certain range the three cables can wedge side by side in a bend while being pulled [N12].",
+  conduitPurpose: "What this conduit is kept for, such as Spare or Fiber. The drawing shows it while the conduit is empty, and new sets of a circuit are not put in it on their own.",
   conduitComment: "A note about this conduit. It is saved in the file and does not affect the results.",
 
   // Spacers
@@ -104,6 +106,8 @@ export const HELP = {
   conductorTemperature: "The temperature this circuit's conductors are held at, used only when the load is Fixed temperature. The tool finds the current that gives it.",
   current: "Current in one conductor. With parallel sets, this is the share of one cable and not the whole circuit.",
   requiredCurrent: "What the whole feeder must carry, such as its breaker rating: the sum of all parallel sets. The run tells you when the sets carry less. With no current entered, the sets share these amps as their load.",
+  phases: "How many loaded conductors the circuit has. A 120 V lighting circuit is line to neutral: one line and a neutral that carries the same current. A two-pole load is line to line.",
+  motorCurrent: "The full-load current for the motor's horsepower and voltage, from the NEC motor tables and not from the nameplate [NEC 430.6(A)]. It fills Current with this value and Feeder amps with 125% of it [NEC 430.22].",
   loadFactor: "Average load over a day divided by the peak load in that day. 100% is steady full load. A lower value lets the soil cool between peaks.",
   lossFactor: "Average heat loss over a day divided by the loss at peak load. Leave it blank to work it out from the load factor.",
   bonding: "How the cable shields are grounded. Both ends lets current circulate in the shields and adds heat. Single-point and cross-bonded prevent most of that current but leave a standing voltage on the shield.",

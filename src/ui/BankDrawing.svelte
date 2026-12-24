@@ -240,7 +240,7 @@
       tabindex={conduit.id === stop ? 0 : -1}
       onfocus={() => (reached = conduit.id)}
       data-conduit={conduit.id}
-      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}${overlay?.ducts[conduit.id] ? `. ${overlay.ducts[conduit.id]!.text}` : ""}`}
+      aria-label={`Conduit ${conduit.id}${conduit.circuitIds.length ? `, holds ${conduit.contents.join(", ")}` : conduit.purpose ? `, empty, reserved for ${conduit.purpose}` : ", empty"}${warned.includes(conduit.id) ? ", fill or jam warning" : ""}${isChanged(conduit) ? ", AI change not reviewed" : ""}${overlay?.ducts[conduit.id] ? `. ${overlay.ducts[conduit.id]!.text}` : ""}`}
       aria-pressed={selected.includes(conduit.id)}
       class="conduit"
       class:selected={selected.includes(conduit.id)}

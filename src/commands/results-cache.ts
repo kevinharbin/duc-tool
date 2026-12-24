@@ -29,7 +29,7 @@ const CURRENT_FLOOR_A = 0.05;
 export const TEMPERATURE_TOLERANCE_C = 0.1;
 
 /** Fields that never reach the calculation. */
-const NOT_INPUTS = new Set(["name", "comment", "provenance", "drawingNotes", "warningTape", "bareGrounds", "earthRhoSource", "concreteRhoSource", "ambientSource", "libraryId", "typeId"]);
+const NOT_INPUTS = new Set(["name", "comment", "purpose", "provenance", "drawingNotes", "warningTape", "bareGrounds", "earthRhoSource", "concreteRhoSource", "ambientSource", "libraryId", "typeId"]);
 
 /** Two 53-bit hashes of the sorted inputs. It detects a change; it is not a signature. */
 export function inputHash(root: unknown, bank: Raw): string {
