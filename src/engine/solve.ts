@@ -12,7 +12,7 @@
  */
 
 import { fillerExampleReason } from "./filler.ts";
-import type { ThermalField } from "./heat.ts";
+import { sourceHeats, type ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_UNCHECKED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
 import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
@@ -716,6 +716,11 @@ function finish(
   // A run that ran away has no temperatures to judge.
   if (Number.isFinite(relaxed.residualC)) noteAirGapValidity(prep, relaxed.fields);
   const final = relaxed.converged && prep.errors.length === 0;
+  if (prep.dry) {
+    exampleData.push({ quantity: "dryOut", where: bank.id, label: "EXAMPLE DATA", reason: "The dried-out earth calculation has no published worked case behind it in this build." });
+    const worst = [...relaxed.mutuals].reduce((best, [id, item]) => (item.dryC > best.dryC ? { id, dryC: item.dryC } : best), { id: "", dryC: 0 });
+    if (final && worst.dryC > 0.05) prep.warnings.push({ code: "DRY_OUT", message: `The earth next to this bank is above ${bank.dryOut!.criticalC} °C and is taken as dried out${rating === "emergency" ? " at the emergency rating" : ""}. That adds ${worst.dryC.toFixed(1)} °C at ${worst.id}.`, path: worst.id });
+  }
   if (final) {
     for (const circuit of circuits) {
       if (!circuit.overLimit) continue;
@@ -799,6 +804,7 @@ function finish(
       depthToCenterM: prep.depthToCenterIn == null ? null : prep.depthToCenterIn * M_PER_IN,
     },
     conduits: conduitReports,
+    ...(prep.heatSources.length > 0 && final ? { heatSources: sourceHeats(prep, relaxed.fields).wPerFt.map((q, i) => ({ id: prep.heatSources[i]!.id, wattsPerM: q / M_PER_FT })) } : {}),
     conductors,
     circuits,
   };

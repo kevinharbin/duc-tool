@@ -136,6 +136,19 @@ export interface NormalizedConduit {
   directBuried: boolean;
 }
 
+/** A steam line, or anything else in the earth that gives heat. Exactly one of the last two is set. */
+export interface HeatSource {
+  id: string;
+  /** Metres from the left face of the concrete, as for a conduit. */
+  xM: number;
+  /** Centre below grade, metres. */
+  depthM: number;
+  diameterM: number;
+  wattsPerM: number | null;
+  /** Temperature of its outside surface, held whatever the cables do. */
+  surfaceC: number | null;
+}
+
 export interface NormalizedBank {
   id: string;
   name: string;
@@ -143,6 +156,9 @@ export interface NormalizedBank {
   solveMode: SolveMode;
   /** Highest temperature that the terminations allow. It caps the limit of every cable of 2 kV or less. */
   terminationLimitC?: number;
+  heatSources?: HeatSource[];
+  /** Above criticalC the earth dries, and has dryRhoKmPerW from there on. */
+  dryOut?: { criticalC: number; dryRhoKmPerW: number };
   frequencyHz: number;
   ambientEarthC: number;
   earthRhoKmPerW: number;

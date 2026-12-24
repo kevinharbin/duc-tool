@@ -56,9 +56,12 @@ const MAX_CELLS = 500;
 
 /** The conduits of a free layout with a row and column each, and the array they make. */
 function arranged(host: ArrayHost): { conduits: Raw[]; array: ArrayEntry } {
-  const { conduits, refuse } = host;
+  const { refuse } = host;
+  const beside = host.conduits.filter((conduit) => conduit.beside === true);
+  const conduits = host.conduits.filter((conduit) => conduit.beside !== true);
   if (conduits.length === 0) refuse("ARRAY", "There are no conduits to arrange.");
-  const placed = bankLayout(host.root, String(host.bank.id))?.conduits ?? [];
+  const all = bankLayout(host.root, String(host.bank.id))?.conduits ?? [];
+  const placed = conduits.flatMap((conduit, index) => all.filter((item) => item.id === conduit.id).map((item) => ({ ...item, index })));
   const missing = conduits.filter((_, i) => !placed.some((item) => item.index === i));
   if (missing.length > 0) refuse("CONDUIT_POSITION", `Give ${missing.map((item) => String(item.id)).join(", ")} a size and a position first.`);
   const grid = gridOf(placed.map((item) => ({ x: item.xM, y: item.yM, r: item.outerDiameterM / 2 })));
@@ -71,7 +74,7 @@ function arranged(host: ArrayHost): { conduits: Raw[]; array: ArrayEntry } {
     }
   }
   return {
-    conduits: conduits.map((conduit, i) => ({ ...conduit, cell: grid.cells[placed.findIndex((item) => item.index === i)]! })),
+    conduits: [...conduits.map((conduit, i) => ({ ...conduit, cell: grid.cells[placed.findIndex((item) => item.index === i)]! })), ...beside],
     array: { rows: grid.rows, columns: grid.columns, blank, rowCounts: [], stagger: false },
   };
 }
@@ -85,7 +88,7 @@ export function arrayBank(given: ArrayHost, asked: ArrayEntry, topDepth: unknown
   const entry: ArrayEntry = found ? { ...plain, ...found.array } : plain;
   const { bank, units, refuse } = host;
   const before = isRaw(bank.array) ? bank.array : {};
-  if (!found && bank.layoutMode !== "array" && host.conduits.length > 0) {
+  if (!found && bank.layoutMode !== "array" && host.conduits.some((conduit) => conduit.beside !== true)) {
     refuse("FREE_LAYOUT", "This bank has a free layout. Arrange its conduits on spacers, or start from a bank with no conduits.");
   }
   const merged: Raw = { ...before, ...Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) };
@@ -132,7 +135,9 @@ export function arrayBank(given: ArrayHost, asked: ArrayEntry, topDepth: unknown
   // An arranged bank keeps its conduits in the order it had.
   if (found) conduits.sort((a, b) => host.conduits.findIndex((item) => item.id === a.id) - host.conduits.findIndex((item) => item.id === b.id));
   if (conduits.length === 0) refuse("ARRAY", "Every position is blank.");
-  const lost = host.conduits.filter((conduit) => !conduits.some((item) => item.id === conduit.id));
+  // A conduit kept beside the concrete is no part of the array.
+  const beside = host.conduits.filter((conduit) => conduit.beside === true);
+  const lost = host.conduits.filter((conduit) => conduit.beside !== true && !conduits.some((item) => item.id === conduit.id));
   const held = lost.filter((conduit) => host.circuits.some((circuit) => circuitConduits(circuit, host.conduits).includes(String(conduit.id))));
   if (held.length > 0) refuse("CONDUIT_IN_USE", `The new array has no place for ${held.map((item) => String(item.id)).join(", ")}, which hold circuits. Move or remove those circuits first.`);
 
@@ -200,6 +205,7 @@ export function arrayBank(given: ArrayHost, asked: ArrayEntry, topDepth: unknown
     const { depth: _depth, ...rest } = conduit;
     return { ...rest, x: write(first + places[i]!.x), y: write(bottomIn + places[i]!.y) };
   });
+  (next.conduits as Raw[]).push(...beside);
   return next;
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { packDuct, type PackItem } from "../engine/pack.ts";
+import { outsideConcrete } from "../engine/geometry.ts";
 import {
   deriveReinforced,
   readBareGrounds,
@@ -44,6 +45,10 @@ export interface LayoutConduit {
   yM: number;
   innerDiameterM: number;
   outerDiameterM: number;
+  /** Not a conduit: cables laid in the earth. The diameters go round the cables. */
+  buried?: true;
+  /** Kept outside the concrete, whatever the array does. */
+  beside?: true;
   metallic: boolean;
   typeId: string | null;
   comment: string;
@@ -78,6 +83,10 @@ export interface BankLayout {
   bareGrounds?: LayoutBareGround[];
   warningTape?: { shown: boolean; depthM: number } | null;
   drawingNotes?: string;
+  /** The bank is laid in the earth. The envelope is then only the outline of the group. */
+  noConcrete?: true;
+  /** One line for each outside heat source. */
+  heatNotes?: string[];
   hideRebar?: boolean;
 }
 
@@ -117,7 +126,7 @@ export function bankLayout(root: unknown, bankId: string, variant: "basic" | "re
   const circuits = rawList(bank.circuits);
   const conduits = (Array.isArray(bank.conduits) ? bank.conduits : []).flatMap((conduit, index) => {
     if (!isRaw(conduit)) return [];
-    const size = conduitSize(conduit, units);
+    const size = conduit.directBuried === true ? cableRoom(String(conduit.id ?? ""), circuits, rawList(bank.conduits), units) : conduitSize(conduit, units);
     const xM = readLength(conduit.x, units);
     const depthM = readLength(conduit.depth, units);
     if (conduit.y != null && readLength(conduit.y, units) == null) return [];
@@ -142,9 +151,11 @@ export function bankLayout(root: unknown, bankId: string, variant: "basic" | "re
     bareGrounds: grounds,
     warningTape: tape,
     drawingNotes: notes,
+    ...(isInEarth(bank) ? { noConcrete: true as const } : {}),
+    ...(rawList(bank.heatSources).length > 0 ? { heatNotes: rawList(bank.heatSources).map((item) => heatNote(item, units)) } : {}),
   };
-  if (variant !== "reinforced" || !settings) return basic;
-  const derived = deriveReinforced(conduits, settings);
+  if (variant !== "reinforced" || !settings || basic.noConcrete) return basic;
+  const derived = deriveReinforced(conduits.filter((conduit) => !outsideConcrete(envelope, conduit)), settings);
   if (!derived) return { ...basic, variant: "reinforced" };
   return {
     ...basic,
@@ -165,6 +176,30 @@ export function conduitSize(conduit: Raw, units: "us" | "si"): { innerDiameterM:
   const wall = readLength(conduit.wallThickness, units);
   const outer = readLength(conduit.outerDiameter, units) ?? (inner != null && wall != null ? inner + 2 * wall : null);
   return inner != null && outer != null && inner > 0 && outer >= inner ? { innerDiameterM: inner, outerDiameterM: outer } : null;
+}
+
+/** True for a bank with no concrete. */
+export function isInEarth(bank: Raw): boolean {
+  return bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable";
+}
+
+/** A circle that the cables at one buried place fit in. */
+function cableRoom(id: string, circuits: Raw[], conduits: Raw[], units: "us" | "si"): { innerDiameterM: number; outerDiameterM: number } {
+  const sizes = circuits.filter((circuit) => circuitConduits(circuit, conduits).includes(id)).flatMap((circuit) => {
+    const diameterM = circuitCableDiameterM(circuit, units);
+    return [
+      ...(diameterM == null ? [] : circuitCables(circuit, "", id, diameterM, conduits, units).map((cable) => cable.diameterM)),
+      ...groundCables(circuit.grounds, "", units, []).map((cable) => cable.diameterM),
+    ];
+  });
+  const factor = [0, 1.001, 2.002, 2.16, 2.42][sizes.length] ?? Math.sqrt(sizes.length / 0.62) * 1.05;
+  const diameter = sizes.length === 0 ? 0.05 : Math.max(...sizes) * factor;
+  return { innerDiameterM: diameter, outerDiameterM: diameter };
+}
+
+function heatNote(item: Raw, units: "us" | "si"): string {
+  const length = (key: string) => (item[key] == null ? "?" : /[a-z]/i.test(String(item[key])) ? String(item[key]) : `${String(item[key])} ${units === "us" ? "in" : "mm"}`);
+  return `Heat source ${String(item.id ?? "")}: centre at x ${length("x")}, ${length("depth")} below grade, ${length("diameter")} across, ${item.heat != null ? String(item.heat) : `surface at ${String(item.surfaceC)} °C`}`;
 }
 
 /** Outside diameter of the cable a circuit pulls: one single conductor, or the whole 3/C cable. */
@@ -241,7 +276,9 @@ function conduitLayout(
     index,
     id,
     ...place,
-    metallic: conduit.metallic == null ? true : Boolean(conduit.metallic),
+    ...(conduit.directBuried === true ? { buried: true as const } : {}),
+    ...(conduit.beside === true ? { beside: true as const } : {}),
+    metallic: conduit.directBuried === true ? false : conduit.metallic == null ? true : Boolean(conduit.metallic),
     typeId: typeof conduit.typeId === "string" ? conduit.typeId : null,
     comment: typeof conduit.comment === "string" ? conduit.comment : "",
     ...(purpose ? { purpose } : {}),
@@ -279,7 +316,7 @@ function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diame
     const label = split ? `${circuitId}-${placeLabel(place, sets)}` : place.phase;
     const ref = { phase: place.phase, set: place.set ?? 1 };
     if (place.phase !== "N") add("phase", label, ref);
-    else if (!neutralIsShield) add("neutral", label, ref, readLength(neutral?.outerDiameter, units) ?? diameterM);
+    else if (!neutralIsShield) add("neutral", label, ref, (neutral && isRaw(neutral.cable) ? circuitCableDiameterM({ cable: neutral.cable }, units) : null) ?? readLength(neutral?.outerDiameter, units) ?? diameterM);
   }
   // Older files may place a neutral without describing it. It is drawn like the phases.
   if (!neutral) for (const place of rawList(circuit.placements)) if (isNeutralPlace(place) && place.conduitId === conduitId) add("neutral", "N", null);

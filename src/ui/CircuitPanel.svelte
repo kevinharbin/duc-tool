@@ -215,6 +215,21 @@
     tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { neutral } }));
   }
 
+  /** Other sizes of the phase cable: the same maker, product and conductor. */
+  function neutralRows(circuit: Raw): CableRow[] {
+    const own = isRaw(circuit.cable) ? rowOf(shown(circuit.cable.libraryId)) : null;
+    if (!own) return [];
+    const same = (["vendor", "product_line", "spec_number", "cond_material", "family", "cores"] as const);
+    const rows = builtinCables.filter((item) => same.every((key) => (item[key] ?? null) === (own[key] ?? null)) && !isShieldedRow(item)).sort((a, b) => sizeRank(a.cond_size ?? "") - sizeRank(b.cond_size ?? ""));
+    return rows.filter((item, i) => rows.findIndex((other) => other.cond_size === item.cond_size) === i);
+  }
+
+  function setNeutralCable(circuit: Raw, neutral: Raw, id: string) {
+    const { cable: _, ...rest } = neutral;
+    const own = isRaw(circuit.cable) ? circuit.cable : {};
+    setNeutral(circuit, { ...rest, ...(id ? { cableRow: { id, insulationRho: shownIn(own.insulationRho, units, "rho"), jacketRho: shownIn(own.jacketRho, units, "rho") } } : {}) });
+  }
+
   function addGround(circuit: Raw) {
     const id = shown(circuit.id);
     const size = groundSize[id];
@@ -419,9 +434,19 @@
       {#if single}
         <label class="check" data-tip="neutral">
           <input type="checkbox" checked={neutral != null} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: false } : null)} />
-          <span class="tip">Neutral, same cable as the phases</span>
+          <span class="tip">Neutral</span>
         </label>
         {#if neutral}
+          {@const sizes = hasShield ? [] : neutralRows(circuit)}
+          {#if sizes.length > 1 || isRaw(neutral.cable)}
+            <label data-tip="neutralCable"><span class="tip">Neutral cable</span>
+              <select value={isRaw(neutral.cable) ? shown(neutral.cable.libraryId) : ""} disabled={locked} onchange={(event) => setNeutralCable(circuit, neutral, event.currentTarget.value)}>
+                <option value="">Same as the phases</option>
+                {#if isRaw(neutral.cable) && !sizes.some((item) => isRaw(neutral.cable) && item.id === neutral.cable.libraryId)}<option value={shown(neutral.cable.libraryId)}>{shown(neutral.cable.libraryId) || "Entered cable"}</option>{/if}
+                {#each sizes as item (item.id)}<option value={item.id}>{item.cond_size} {item.cond_material}</option>{/each}
+              </select>
+            </label>
+          {/if}
           <label class="check" data-tip="neutralCarrying">
             <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
             <span class="tip">Current-carrying</span>

@@ -240,6 +240,31 @@ The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there 
 
 `installation: "direct-buried-cable"` needs no conduit. A triplex of three single conductors in contact uses an earth-portion diameter of 1.594 times one cable's outside diameter (Neher-McGrath, AIEE 57-660, the diameter where the earth path begins; not the 2.15 duct circumscribing factor). One cable uses its own outside diameter. There is no air gap and no duct wall.
 
+A conduit of a duct bank with `directBuried: true` is such a place for cables, with the same rule. `installation: "direct-buried-conduit"` is a bank with no concrete: the envelope is then only an outline, and its resistivity is not used.
+
+A conduit wholly outside the envelope is in the earth. Its own earth path uses ρe throughout, with no Gb term, and so does the mutual term to every other conduit, inside or outside (equation 3 with ρe). With ρc = ρe this gives the same result as a conduit inside. A conduit that crosses the face is taken as inside.
+
+### Outside heat sources
+
+`heatSources` of a bank holds `{ id, x, depth, diameter, heat | surfaceC }`. Each is a line source with its image above grade, at a loss factor of 1:
+
+```
+ΔT = q · 0.012 · ρe · log10(d'/d)
+q  = (Ts − Ta − ΔTcables) / (0.012 · ρe · log10(u + √(u² − 1))),  u = 2 · depth / diameter
+```
+
+The second line is for a source with a held surface temperature. A source that crosses the bank is calculated as if it ran alongside, which is conservative.
+
+### Earth that dries out
+
+`dryOut: { criticalC, dryRho }`. The conductivity of the earth is taken as one value below `criticalC` and a lower one above it. The integral of conductivity over temperature then follows the equation of moist earth (Kirchhoff transform), so with `U` the rise that moist earth would have and `Δx = criticalC − Ta`:
+
+```
+added rise = (ρdry/ρe − 1) · max(0, U − Δx)
+```
+
+`U` is taken at the outside of the conduit or cable where it lies in the earth. For conduits in concrete it is `0.012 · ρe · Gb · Σ μ q` plus the outside sources: one mean temperature for the whole concrete face. Every result with `dryOut` carries **EXAMPLE DATA**, because no published worked case has been checked.
+
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
 μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per conductor, or a `W/ft` string; the default is 0, and it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
@@ -247,6 +272,8 @@ The paper's 0.8 multiplier is for iron conduit. Steel does not use it and there 
 A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
 
 `neutral.currentFraction` (default 1 when `currentCarrying` is true) is the neutral current as a fraction of the mean phase current. On a wire shield or concentric neutral that current is shared equally by the wire shields of the circuit. Each shield is heated by `Ishield² · Rs` and that loss is added to the circulating loss; it is not solved as part of the sheath phasor matrix. A tape shield still gets a separate neutral conductor, at the phase-conductor resistance. Either way the printed `Re`, `Rsd`, and `Rd` are the per-total-watt values times the phase count only.
+
+A neutral takes the values of the phase cable unless `neutral.cable` holds a cable of its own, which must be one unshielded conductor. Its own temperature limit counts, and it can be the conductor that limits the circuit.
 
 ## 11. Three-conductor cable
 

@@ -163,6 +163,8 @@ export interface RatingReport {
     depthToCenterM: number | null;
   };
   conduits: ConduitReport[];
+  /** Heat that each outside source gives, W/m. Only with outside sources. */
+  heatSources?: { id: string; wattsPerM: number }[];
   conductors: ConductorReport[];
   circuits: CircuitReport[];
 }

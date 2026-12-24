@@ -4,7 +4,7 @@
  * drawing-only items. Core spec section 9.
  */
 
-import { geometryIssues } from "./geometry.ts";
+import { geometryIssues, outsideConcrete } from "./geometry.ts";
 import {
   deriveReinforced,
   drawingItemIssues,
@@ -23,7 +23,7 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
   const found = rawBanks(root).find((item) => item.id === layout.id);
   const units = unitsOf(root);
   const raw = found?.bank ?? {};
-  const geometry = geometryIssues({ envelope: layout.envelope, conduits: layout.conduits });
+  const geometry = geometryIssues({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits });
   const basic = { ...geometry, errors: [...geometry.errors, ...rawList(raw.circuits).flatMap((circuit) => splitIssues(circuit, rawList(raw.conduits)))] };
   const settings = isRaw(raw) ? readReinforced(raw, units, layout.envelope?.topDepthM ?? null) : null;
   const unusable = isRaw(raw) ? reinforcedInputIssues(raw, units, found?.path ?? layout.id) : [];
@@ -36,11 +36,11 @@ export function bankChecks(root: unknown, bankId: string): { errors: Issue[]; wa
     grounds,
   });
 
-  if (!settings) {
+  if (!settings || layout.noConcrete) {
     return { errors: [...basic.errors, ...basicItems.errors], warnings: [...basic.warnings, ...basicItems.warnings] };
   }
 
-  const derived = deriveReinforced(layout.conduits, settings);
+  const derived = deriveReinforced(layout.conduits.filter((conduit) => !outsideConcrete(layout.envelope, conduit)), settings);
   if (!derived) {
     return {
       errors: [...basic.errors, ...basicItems.errors, ...unusable],

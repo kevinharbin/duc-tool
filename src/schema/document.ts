@@ -127,6 +127,8 @@ const NEUTRAL: Schema = {
   currentCarrying: { input: true },
   currentFraction: { input: true },
   conduitId: { input: true },
+  /** A cable of its own. Without one it is the cable of the phases. */
+  cable: { object: CABLE },
   size: { input: true },
   material: { input: true },
   outerDiameter: { input: true },
@@ -203,6 +205,10 @@ const CONDUIT: Schema = {
   ductMedium: { input: true },
   pipeLossFactor: { input: true },
   comment: { input: true },
+  /** Not a conduit: a place for a cable laid in the earth. */
+  directBuried: { input: true },
+  /** In the earth outside the concrete. Arrays and spacers leave it where it is. */
+  beside: { input: true },
   /** What an empty conduit is kept for. */
   purpose: { input: true },
   grounds: { array: GROUND },
@@ -256,6 +262,24 @@ const DIFFUSIVITY: Schema = {
   provenance: {},
 };
 
+const DRY_OUT: Schema = {
+  criticalC: { input: true },
+  dryRho: { input: true },
+  provenance: {},
+};
+
+const HEAT_SOURCE: Schema = {
+  id: { input: true },
+  x: { input: true },
+  depth: { input: true },
+  diameter: { input: true },
+  /** Heat per length, such as "40 W/ft", or else surfaceC. */
+  heat: { input: true },
+  surfaceC: { input: true },
+  comment: { input: true },
+  provenance: {},
+};
+
 const BANK: Schema = {
   id: { input: true },
   name: { input: true },
@@ -272,7 +296,8 @@ const BANK: Schema = {
   earthRhoSource: { input: true },
   concreteRhoSource: { input: true },
   ambientSource: { input: true },
-  dryOut: { input: true },
+  dryOut: { object: DRY_OUT },
+  heatSources: { array: HEAT_SOURCE },
   installation: { input: true, defaultTag: "default" },
   layoutMode: { input: true },
   envelope: { object: ENVELOPE },

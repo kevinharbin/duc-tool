@@ -121,8 +121,10 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   for (const conduit of conduits) {
     const x = across(conduit.xM);
     const y = up(conduit.yM);
-    out.circle("CONDUITS", [x, y], across(conduit.outerDiameterM / 2));
-    out.circle("CONDUITS", [x, y], across(conduit.innerDiameterM / 2));
+    if (!conduit.buried) {
+      out.circle("CONDUITS", [x, y], across(conduit.outerDiameterM / 2));
+      out.circle("CONDUITS", [x, y], across(conduit.innerDiameterM / 2));
+    }
     const label = names.lines[conduit.id]!;
     label.forEach((line, i) => out.text("TEXT", [x, y + across(conduit.outerDiameterM / 2) + nameSize * (0.3 + 1.2 * (label.length - 1 - i))], nameSize, line, "middle"));
     for (const cable of conduit.cables) {
@@ -176,7 +178,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
     dim([0, d], [w, d], false, low - t * 5.8);
     dim([w, 0], [w, d], true, right + t * 6.3);
     dim([0, 0], [0, grade!], true, left - t * 3.5);
-    for (const cover of concreteCover({ envelope, conduits })) {
+    for (const cover of concreteCover({ envelope: layout.noConcrete ? null : envelope, conduits })) {
       const conduit = conduits.find((item) => item.id === cover.conduitId)!;
       const [x, y, r] = [across(conduit.xM), up(conduit.yM), across(conduit.outerDiameterM / 2)];
       if (cover.face === "left") dim([0, y], [x - r, y], false, y, "", "low");
@@ -204,12 +206,13 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   say("TEXT", y, `${layout.name}${reinforced ? " Reinforced" : ""} cross-section${input.projectName.trim() ? `, ${input.projectName.trim()}` : ""}`, t * 1.3);
   next();
   say("TEXT", y, `Method: ${input.method}. Drawn 1:1 in ${us ? "inches" : "millimetres"}.`);
-  if (envelope) say("TEXT", next(), `Top of concrete ${show(envelope.topDepthM)} ${unit} below grade, concrete ${show(envelope.widthM)} x ${show(envelope.heightM)} ${unit}`);
+  if (envelope) say("TEXT", next(), `${layout.noConcrete ? "Laid in the earth, no concrete. Top of the outline" : "Top of concrete"} ${show(envelope.topDepthM)} ${unit} below grade, ${layout.noConcrete ? "outline" : "concrete"} ${show(envelope.widthM)} x ${show(envelope.heightM)} ${unit}`);
   if (reinforced && layout.edgeM != null) {
     say("TEXT", next(), `Reinforced edge ${show(layout.edgeM)} ${unit} from the outermost conduit.${layout.reinforced ? ` Rebar ${layout.reinforced.barSize} at ${show(layout.reinforced.spacingM)} ${unit} on centre at most.` : ""} Rebar is drawn only.`);
   }
   const lines = (layer: string, content: string) => wrap(content).forEach((line) => say(layer, next(), line));
   if (layout.drawingNotes) lines("TEXT", layout.drawingNotes);
+  for (const note of layout.heatNotes ?? []) lines("TEXT", note);
   lines("TEXT", ABOUT.alphaText);
   if (rating && (heat || results)) {
     const { summary } = input.run!;
