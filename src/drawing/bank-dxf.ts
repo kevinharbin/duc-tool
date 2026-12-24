@@ -181,7 +181,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
       const [x, y, r] = [across(conduit.xM), up(conduit.yM), across(conduit.outerDiameterM / 2)];
       if (cover.face === "left") dim([0, y], [x - r, y], false, y, "", "low");
       else if (cover.face === "right") dim([x + r, y], [w, y], false, y);
-      else if (cover.face === "top") dim([x, 0], [x, y + r], true, x + r + t * 1.2);
+      else if (cover.face === "top") dim([0, 0], [x, y + r], true, left - t * 3.5);
       else dim([x, y - r], [x, d], true, x + r + t * 1.2, "", "low");
     }
     const set = layout.reinforced;

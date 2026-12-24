@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import { gatherQuestion, isSplit } from "../schema/split.ts";
   /**
    * Spreadsheet grid. TanStack Table owns sort and filter view state.
    * Cell edits, paste and fill-down go through the command core.
@@ -59,6 +60,12 @@
 
   let range = $derived(rangeOf(selection, shown, columns));
   let linked = $derived(sheetRowsFromDrawing(kind, drawing, rows, circuits));
+
+  $effect(() => {
+    // A message about a refused entry is out of date once the project has changed.
+    void ctx;
+    errors = [];
+  });
 
   const keyOf = (item: Selection | null) => (item ? `${item.kind}:${item.id}:${(item.ids ?? [item.id]).join(",")}` : "");
 
@@ -185,6 +192,11 @@
       return;
     }
     if (planned.commands.length === 0) {
+      errors = [];
+      return;
+    }
+    const gathered = planned.commands.flatMap((command) => (command.command === "circuit.move" && command.phase == null ? circuits.filter((item) => item.id === command.id && isSplit(item)) : []));
+    if (gathered.length > 0 && !window.confirm(gathered.map((item) => gatherQuestion(item, planned.commands.find((command) => command.id === item.id)!.conduitId!)).join("\n"))) {
       errors = [];
       return;
     }

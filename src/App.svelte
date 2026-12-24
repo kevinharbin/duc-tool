@@ -58,6 +58,9 @@
   import { runEstimate } from "./ui/estimate.ts";
   import { debounceLatest, LIVE_DEBOUNCE_MS } from "./ui/live.ts";
   import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
+  import { readNumber } from "./schema/parse.ts";
+  import SetsNeeded from "./ui/SetsNeeded.svelte";
+  import { canSizeSets } from "./results/size-sets.ts";
   import { solveApart, solveInWorker, type WorkerSolveHandle, type WorkerSolveOutcome } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import ProjectPanel from "./ui/ProjectPanel.svelte";
@@ -1431,6 +1434,15 @@
             </tbody>
           </table>
         </div>
+        {#if found && !shownRun.stale}
+          {#each view.rows as row (row.circuitId)}
+            {@const circuit = circuitOf(row.circuitId)}
+            {@const needed = readNumber(circuit?.requiredA)}
+            {#if circuit && needed != null && row.ampacityA != null && canSizeSets(circuit) && (row.overLimitC != null || row.ampacityA * setCountOf(circuit) < needed - 0.05)}
+              <SetsNeeded project={raw} bankId={found.id} circuitId={row.circuitId} requiredA={needed} {locked} use={(commands) => commitTable(commands, `Change the sets of ${row.circuitId}`)} />
+            {/if}
+          {/each}
+        {/if}
         {#if bank && shownRun.response?.reinforcedResult?.normal}
           <div class="table-wrap">
             <table>

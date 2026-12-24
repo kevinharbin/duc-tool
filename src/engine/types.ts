@@ -74,6 +74,8 @@ export interface NormalizedCircuit {
   role: CircuitRole;
   /** Phase current, amperes per conductor. */
   currentA: number | null;
+  /** What the circuit must carry with all its sets, amperes. Compared with the rating. Shared by the sets as their load when no current is entered. */
+  requiredA?: number;
   /** Fixed-temperature setpoint, °C. */
   temperatureC: number | null;
   /** Fraction 0–1. */

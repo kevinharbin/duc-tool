@@ -36,7 +36,7 @@ import {
   unitsOf,
   type Raw,
 } from "../schema/layout.ts";
-import { circuitPlaces, isNeutralPlace, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
+import { circuitPlaces, isNeutralPlace, oneSetEach, resizedSets, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
 import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
 import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
@@ -940,6 +940,7 @@ function circuitFields(ctx: Context, given: Raw): Raw {
     out.sets = sets;
   }
   if (!blank(given.currentA)) out.currentA = atLeastZero(String(given.currentA).replace(/\s*(?:A|amps?)$/i, ""), "load current");
+  if (!blank(given.requiredA)) out.requiredA = aboveZero(String(given.requiredA).replace(/\s*(?:A|amps?)$/i, ""), "feeder amps");
   if (!blank(given.temperatureC)) {
     const value = readTemperature(given.temperatureC);
     if (value == null) throw new Refusal("NUMBER", "The conductor temperature is not a number.");
@@ -1141,6 +1142,17 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
     if (fields.role !== undefined && current.temperatureC !== undefined) fields.temperatureC = null;
   }
   withCable(ctx, request, fields, current);
+  if (fields.sets != null && fields.sets !== setCountOf(current) && fields.placements === undefined && oneSetEach(current)) {
+    // Sets that stand alone keep their conduits. New ones take the empty conduits in order.
+    const sets = Number(fields.sets);
+    const next = Object.fromEntries(Object.entries({ ...current, ...fields }).filter(([, value]) => value !== null && value !== ""));
+    const to = spreadConduits({ ...current, sets }, ctx.conduits, ctx.circuits);
+    if (to.length < sets) {
+      const more = sets - to.length;
+      throw new Refusal("SETS", `Circuit ${String(current.id)} has one set in each conduit. ${sets} sets need ${sets} conduits, and it has ${to.length} with the empty ones. Add ${more} ${more === 1 ? "conduit" : "conduits"} first.`);
+    }
+    Object.assign(fields, resizedSets(next, sets, to));
+  }
   if (["placements", "sets", "phases", "neutral", "grounds"].some((key) => key in fields)) {
     if (Array.isArray(fields.placements)) {
       // The home conduit is where phase A of set 1 is.
@@ -1168,7 +1180,7 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
 }
 
 function loadSet(ctx: Context, request: EditorRequest): Write[] {
-  const allowed = ["role", "currentA", "temperatureC", "loadFactor", "lossFactor"];
+  const allowed = ["role", "currentA", "requiredA", "temperatureC", "loadFactor", "lossFactor"];
   const extra = Object.keys(request.circuit ?? {}).filter((key) => !allowed.includes(key));
   if (extra.length > 0) throw new Refusal("LOAD", `load.set does not take ${extra.join(", ")}.`);
   return circuitUpdate(ctx, request);
@@ -1271,6 +1283,12 @@ function onlyKeys(given: Raw, allowed: string[], command: string): void {
 
 function oneOf(value: unknown, allowed: string[], name: string): void {
   if (!blank(value) && !allowed.includes(String(value))) throw new Refusal(name.toUpperCase(), `${name} must be one of: ${allowed.join(", ")}.`);
+}
+
+function aboveZero(value: unknown, name: string): number {
+  const read = atLeastZero(value, name);
+  if (read === 0) throw new Refusal("NUMBER", `The ${name} must be more than 0.`);
+  return read;
 }
 
 function atLeastZero(value: unknown, name: string): number {
