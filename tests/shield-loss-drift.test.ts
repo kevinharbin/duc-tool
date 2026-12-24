@@ -120,6 +120,9 @@ function cases(): { name: string; bank: Record<string, unknown> }[] {
       for (const bonding of bondings) {
         for (const shieldRdc of shields) {
           for (const layout of layouts) {
+            // The frozen solver has the two lines of this circuit 120° apart, not opposite, so bonded shields differ
+            // (2026-12-24). tests/single-phase-return.test.ts checks those against the closed form.
+            if (layout === "two-duct" && bonding !== "single-point") continue;
             out.push({
               name: `rho${earthRho}-lf${loadFactor}-${bonding}-${shieldRdc}-${layout}`,
               bank: bankFor({ earthRho, loadFactor, bonding, shieldRdc, layout, form: "tape", neutral: false }),

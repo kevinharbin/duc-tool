@@ -9,7 +9,7 @@ import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./e
 import { packDuct } from "./pack.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
-import { phaseAngleDeg, solveSheathCurrents, type SheathCableInput } from "./sheath.ts";
+import { phaseAngleDeg, solveSheathCurrents, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
 import {
   circulatingLossFraction,
   eddyLossFraction,
@@ -125,13 +125,14 @@ const sharedDuctCache = new WeakMap<Prepared, Map<string, Map<string, { xIn: num
 
 /**
  * Cable centres in a duct that several circuits or parallel sets share, from
- * the same packing the drawing uses. Null when the duct holds one set, which
- * keeps the arrangement positions in laidCentre.
+ * the same packing the drawing uses. So is a line with its neutral. Null when the
+ * duct holds one other set, which keeps the arrangement positions in laidCentre.
  */
 function sharedDuctCentres(prep: Prepared, conduit: WorkConduit): Map<string, { xIn: number; yIn: number }> | null {
   const works = conduit.heatIds.map((id) => prep.conductors.get(id)!);
   const phases = works.filter((work) => work.src.kind === "phase");
-  if (new Set(phases.map((work) => work.src.circuitId)).size <= 1 && phases.length <= 3) return null;
+  const lineAndNeutral = works.length > phases.length && phases.some((work) => prep.circuits.get(work.src.circuitId)!.src.singlePhase);
+  if (!lineAndNeutral && new Set(phases.map((work) => work.src.circuitId)).size <= 1 && phases.length <= 3) return null;
   let cache = sharedDuctCache.get(prep);
   if (!cache) sharedDuctCache.set(prep, (cache = new Map()));
   const known = cache.get(conduit.src.id);
@@ -470,6 +471,21 @@ function shieldLoss(
   };
 }
 
+/** Angle of one phase current. The two lines of a line-to-line circuit carry opposite currents. */
+function currentAngleDeg(prep: Prepared, work: WorkConductor, circuit: WorkCircuit): number {
+  const labels = [...new Set(circuit.phaseIds.map((id) => prep.conductors.get(id)!.src.phase))];
+  return labels.length === 2 ? 180 * labels.indexOf(work.src.phase) : phaseAngleDeg(work.src.phase);
+}
+
+/** The neutral cables of a line-to-neutral circuit, which bring its current back. */
+function returnCurrents(prep: Prepared, circuit: WorkCircuit): ReturnCurrent[] {
+  const line = prep.conductors.get(circuit.phaseIds[0] ?? "");
+  if (!circuit.src.singlePhase || !line) return [];
+  return prep.order.map((id) => prep.conductors.get(id)!)
+    .filter((work) => work.src.kind === "neutral" && work.src.circuitId === circuit.src.id && work.currentA > 0)
+    .map((work) => ({ ...laidCentre(prep, work), currentA: work.currentA, phaseDeg: phaseAngleDeg(line.src.phase) + 180 }));
+}
+
 function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | null {
   const shield = work.src.shield;
   if (!shield || work.src.kind !== "phase") return null;
@@ -484,7 +500,9 @@ function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | nu
     xIn: place.xIn,
     yIn: place.yIn,
     currentA: work.currentA,
-    phaseDeg: phaseAngleDeg(work.src.phase),
+    // The return in a concentric neutral cancels the line current for everything outside it.
+    ...(circuit.src.singlePhase && shield.form === "wires" ? { outsideA: work.currentA * Math.max(0, 1 - circuit.neutralFraction) } : {}),
+    phaseDeg: currentAngleDeg(prep, work, circuit),
     shieldResistanceMicroOhmPerFt: rs * 1e6,
     shieldMeanDiameterIn: shield.meanDiameterM * IN_PER_M,
     conductorRdcMicroOhmPerFt: loss.rdcOhmPerFt * 1e6,
@@ -496,6 +514,8 @@ function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<strin
   if (ignoreShield) return out;
   const both: SheathCableInput[] = [];
   const cross = new Map<string, SheathCableInput[]>();
+  const returning = [...prep.circuits.values()].filter((circuit) => circuit.src.singlePhase && circuit.neutralFraction > 0 && circuit.src.bonding === "both-ends");
+  const returns = returning.flatMap((circuit) => returnCurrents(prep, circuit));
   for (const id of prep.order) {
     const work = prep.conductors.get(id)!;
     const input = sheathInput(prep, work);
@@ -508,8 +528,9 @@ function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<strin
       cross.set(work.src.circuitId, list);
     }
   }
-  if (both.length >= 2) {
-    for (const row of solveSheathCurrents(both, prep.frequency)) out.set(row.id, row.ysc);
+  // One cable alone keeps the closed form of a triangle, unless its return current is known.
+  if (both.length >= 2 || returning.length > 0) {
+    for (const row of solveSheathCurrents(both, prep.frequency, returns)) out.set(row.id, row.ysc);
   }
   for (const [circuitId, group] of cross) {
     const imbalance = prep.circuits.get(circuitId)?.src.minorSectionImbalance ?? 0;

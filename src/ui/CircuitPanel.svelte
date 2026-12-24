@@ -23,7 +23,8 @@
   import { selectionOf, sizeRank } from "../library/picker.ts";
   import type { CableRow } from "../library/types.ts";
   import { circuitPlaces, gatherQuestion, isSplit, oneSetEach, phaseCountOf, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
-  import { readNumber } from "../schema/parse.ts";
+  import { readNumber, readRho } from "../schema/parse.ts";
+  import { cableRhoHint } from "../schema/soil.ts";
   import SplitTable from "./SplitTable.svelte";
   import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
   import { cableFromRow, type CableEntry } from "../library/to-cable.ts";
@@ -134,6 +135,12 @@
     const limit = next ? keptLimits(cable, libraryCable(cable, lookup), next).tempNormalC : null;
     return limit == null ? "" : `The ${limit} °C limit you entered stays with the circuit.`;
   });
+
+  let turnsThreePhase = $derived.by(() => {
+    const circuit = circuits.find((item) => picking != null && shown(item.id) === picking.circuitId);
+    return circuit != null && row != null && Number(row.cores) === 3 && phaseCountOf(circuit) !== 3;
+  });
+  let rhoHints = $derived(([[insulationRho, "Insulation"], [jacketRho, "Jacket"]] as const).flatMap(([value, name]) => cableRhoHint(value.trim() ? readRho(value, units) : null, name) ?? []));
 
   const tick = (held: string[], id: string, on: boolean) => (on ? [...held, id] : held.filter((item) => item !== id));
   /** In the order of the bank, so set 1 goes to the first one ticked. */
@@ -323,6 +330,8 @@
         {#if !taken}<button type="button" disabled={locked} onclick={takeOffer}>Use the offered values</button>{/if}</p>
     {/if}
     {#if keeps}<p class="offer">{keeps}</p>{/if}
+    {#if turnsThreePhase}<p class="offer">A 3/C cable is always three-phase, so this circuit changes from single-phase to three-phase.</p>{/if}
+    {#each rhoHints as hint (hint)}<p class="offer">{hint}</p>{/each}
     <button type="button" disabled={locked} onclick={applyCable}>{picking?.circuitId == null ? "Add circuit" : "Use this cable"}</button>
     <button type="button" onclick={() => { picking = null; problem = ""; }}>Cancel</button>
   </div>
@@ -365,7 +374,7 @@
         {#if single && (!Array.isArray(circuit.placements) || oneSetEach(circuit))}
           <Field label="Sets per phase" tip="sets" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
         {/if}
-        {#if single && (!hasShield || phaseCountOf(circuit) !== 3)}
+        {#if (single && !hasShield) || phaseCountOf(circuit) !== 3}
           <label data-tip="phases"><span class="tip">Phases</span>
             <select value={String(phaseCountOf(circuit))} disabled={locked} onchange={(event) => choose(event, (value) => setPhases(circuit, value), String(phaseCountOf(circuit)))}>
               {@render phaseChoices()}

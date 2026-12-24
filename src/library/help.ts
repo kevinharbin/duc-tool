@@ -14,7 +14,7 @@ export const HELP = {
   topDepth: "Distance from finished grade down to the top of the concrete. A deeper bank runs hotter, because the heat has further to go.",
   cover: "Concrete between a face of the bank and the outside of the nearest conduit.",
   method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard; it gives no numbers in this version.",
-  terminationLimit: "The highest temperature that the equipment terminals allow [NEC 110.14(C)]. No cable of 2 kV or less in this bank is rated above it. A lower limit on one circuit still counts. Medium-voltage cables keep their own limit.",
+  terminationLimit: "The highest temperature that the equipment terminals allow [NEC 110.14(C)]. The normal rating of every cable of 2 kV or less in this bank stays within it. A lower limit on one circuit still counts. Medium-voltage cables keep their own limit, and so does every emergency rating.",
   solveMode: "What the run looks for. A raises every circuit by the same share until one reaches its limit. B finds each circuit's own limit. C keeps the entered loads and finds temperatures. D follows each circuit's own load setting.",
 
   // Project
@@ -137,7 +137,7 @@ export const HELP = {
   insulationThickness: "Thickness of the insulation. Thicker insulation holds more heat in.",
   jacketThickness: "Thickness of the cable's outer covering.",
   normalLimit: "The highest conductor temperature allowed all the time.",
-  emergencyLimit: "The highest conductor temperature allowed in short emergencies.",
+  emergencyLimit: "The highest conductor temperature allowed in short emergencies. The termination limit of the bank does not lower it.",
 
   // Cables
   family: "The kind of cable, such as low-voltage single conductor or medium-voltage shielded.",

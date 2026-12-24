@@ -260,6 +260,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     };
   };
   const buried = bank.installation === "direct-buried-cable";
+  const inEarth = bank.installation !== "duct-bank";
   const groundsIn = (conduit: Raw) => rawList(conduit.grounds).map(groundText);
   if (conduits.length > 0 && !buried) section("Conduit schedule", table(`Conduits${mark}`, ["ID", "Size", "Material", "Contents", "Fill [N11]", "Jam ratio [N12]", "Comment"], conduits.map((conduit, index) => {
     const { place, size, material } = sizeOf(conduit, index);
@@ -316,7 +317,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   });
   section("Cable and conduit data used",
     circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
-    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", "Centre x, y from the top left of the concrete", "Wall ρ", "Source"], conduitRows) : "");
+    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Centre x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) : "");
 
   // ---- appendix: only what the Reinforced variant changes
   const extra = input.reinforced;
@@ -365,7 +366,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
   section("Assumptions and limitations", list([
     ...(iec ? [] : ["Steady state, with daily load variation by the load-factor method."]),
-    `One soil thermal resistivity for the whole site${bank.envelope ? ", plus the concrete envelope" : ""}.`,
+    `One soil thermal resistivity for the whole site${bank.envelope && !inEarth ? ", plus the concrete envelope" : ""}.`,
     ...(circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
     ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets share the current equally."] : []),
     "Voltage drop and charging current are not included.",

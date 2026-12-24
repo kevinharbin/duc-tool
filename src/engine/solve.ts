@@ -83,7 +83,9 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
       : "Dielectric loss is zero (Wd = 0).",
     "Neher-McGrath is the method. The IEC-style method is not run.",
     "Thermal-ohm-foot formulas use the rounded factor 0.012, not ln(10)/(2π·30.48) = 0.012023.",
-    "Mutual heating uses the concrete thermal resistivity in the image term (Core equation 3), with the same Gb correction for the concrete envelope as the self external path. Without an envelope it uses the earth thermal resistivity.",
+    bank.envelope && bank.installation !== "duct-bank"
+      ? "Mutual heating uses the earth thermal resistivity in the image term (Core equation 3)."
+      : "Mutual heating uses the concrete thermal resistivity in the image term (Core equation 3), with the same Gb correction for the concrete envelope as the self external path. Without an envelope it uses the earth thermal resistivity.",
     "For a loss factor below 1, mutual heating keeps peak loss on the part of the image path inside the fictitious diameter and applies μ only beyond it.",
     "Gap mean temperature is the average of the cable-surface temperature and the inner duct-wall temperature, updated each iteration.",
     "Conductors that share a conduit are one external heat source at the conduit centre. Offsets inside the conduit are not given their own images.",
