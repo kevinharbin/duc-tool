@@ -94,7 +94,7 @@ export default function App() {
         <Section heading="In scope">
           <BulletList
             items={[
-              "Cables from 600 V to 35 kV: 1/C, triplexed and 3/C, Cu and Al, shielded and unshielded, with or without a jacket (built-in library covers 600 V, MV-105 at 5/8, 15 and 25 kV, and MV-105 Cu 1/C at 35 kV 100%).",
+              "Cables from 600 V to 35 kV: 1/C, triplexed and 3/C, Cu and Al, shielded and unshielded, with or without a jacket (built-in library covers 600 V, MV-105 at 5/8, 15 and 25 kV, and MV-105 1/C at 35 kV: Cu 100%, Al 100% and 133%).",
               "One or more independent, named duct banks per project, each its own section and report; mixed duct sizes and materials; spare or empty ducts.",
               "Duct bank geometry by array, directly on the drawing, one conduit at a time, or free placement; built-in vendor spacer library with Custom spacing.",
               "Any number of circuits per conduit; parallel conductors per phase; grounds and current-carrying neutrals.",
@@ -399,7 +399,7 @@ export default function App() {
           items={[
             "Generic rows (no cited vendor product) carry a 'Generic' flag and their reference standards, shown in the library table, UI and report. NEC Chapter 9 dimensions are not reproduced in any row.",
             "Vendor rows carry vendor, product line, spec number, catalog number, page and revision date; read-only (copy to modify).",
-            "Built in since 2026-12-24 (Kevin Harbin): 35 kV 100% Cu 1/C, Southwire SPEC 46701. Not built in (vendor CSV or later data update): other 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
+            "Built in since 2026-12-24 (Kevin Harbin): 35 kV 1/C, Southwire SPEC 46701 (Cu 100%), 46709 (Al 100%) and 46710 (Al 133%). Not built in (vendor CSV or later data update): other 35 kV, MV-90 TR-XLPE, MP-GC, MC-HL, PE/LLDPE and LSZH jackets.",
             "MC armor (L5) is not a shield.",
             "LV emergency temperature by insulation type (decided 18 Nov 2026): thermoset insulation (XHHW-2, RHW-2/USE-2 and the XLPE or EPR conductors in L2–L6) defaults to 130 °C emergency, citing ICEA S-95-658 / NEMA WC 70 (current edition to confirm). Thermoplastic insulation (L1 THHN/THWN-2) has no emergency rating unless the user enters one. The user can edit any value. Vendor data sheets (e.g. Southwire, Prysmian) can confirm a specific cable, and then the source becomes 'datasheet'. Standards are cited by name only.",
           ]}

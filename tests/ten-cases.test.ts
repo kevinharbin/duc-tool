@@ -221,8 +221,8 @@ describe("the drawings and the report", () => {
 
 describe("35 kV cable", () => {
   it("is in the library, and warns that its dielectric loss is not counted", () => {
-    const rows = builtinCables.filter((row) => row.spec_number === "SPEC 46701");
-    expect(rows).toHaveLength(9);
+    const rows = builtinCables.filter((row) => row.voltage_rating === "35 kV");
+    expect(rows).toHaveLength(28);
     const codes = (id: string, over: Raw = {}) => {
       const made = cableFromRow(builtinCables.find((row) => row.id === id)!, { insulationRho: "500 Ccm/W", jacketRho: "500 Ccm/W", shieldRdc20: "50 uOhm/ft" });
       if (!made.ok) throw new Error(made.message);
