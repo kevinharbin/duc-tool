@@ -78,7 +78,7 @@ export interface ConductorReport {
     re: ThermalQuantity;
     /** Geometric factor of the core insulation, G = log10(Dins/d), so Ri = 0.012·ρ·G. Same for 1/C and 3/C. */
     geometricFactorG: number;
-    /** Filler geometric factor in T2 = ρf/(6π)·G2. Zero for a 1/C cable. */
+    /** The filler resistance as a geometric factor, R = ρf/(6π)·G2. Zero for a 1/C cable. */
     fillerGeometricFactorG2: number;
     /** Null for a 1/C cable. */
     coreAssembly: CoreAssembly | null;

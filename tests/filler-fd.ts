@@ -11,7 +11,7 @@
  * solver can be checked against 3·ln(Ro/Ri).
  */
 
-import { TOUCHING_CORE_RATIO } from "./filler.ts";
+import { TOUCHING_CORE_RATIO } from "../src/engine/filler.ts";
 
 const D_CENTER = 2 / Math.sqrt(3);
 
