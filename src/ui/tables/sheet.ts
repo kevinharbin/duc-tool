@@ -361,6 +361,7 @@ function circuitCommands(
   if (writes.id != null) update.id = writes.id;
   if (writes.role != null) load.role = roleValue(writes.role);
   if (writes.currentA != null) load.currentA = writes.currentA;
+  if (writes.requiredA != null) load.requiredA = writes.requiredA;
   if (writes.temperatureC != null) load.temperatureC = writes.temperatureC;
   if (writes.loadFactor != null) load.loadFactor = writes.loadFactor;
   if (writes.lossFactor != null) load.lossFactor = writes.lossFactor;
@@ -417,7 +418,7 @@ function cableCommands(
 function columnForCommand(writes: Record<string, string>, command: CommandRequest): string {
   if (command.cableValues?.tempNormalC !== undefined || command.resetCable) return "limitC";
   if (command.command === "circuit.move") return "conduit";
-  if (command.command === "load.set") return Object.keys(writes).find((key) => ["role", "currentA", "temperatureC", "loadFactor", "lossFactor"].includes(key)) ?? "role";
+  if (command.command === "load.set") return Object.keys(writes).find((key) => ["role", "currentA", "requiredA", "temperatureC", "loadFactor", "lossFactor"].includes(key)) ?? "role";
   return Object.keys(writes)[0] ?? "";
 }
 

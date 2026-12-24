@@ -95,7 +95,7 @@ export const HELP = {
 
   // Circuits
   circuitId: "A short name for the circuit, such as C1. It names the circuit in the drawing and the results.",
-  sets: "Number of parallel cables per phase. Two sets means two cables on each phase that share the current equally. They start in one conduit; use One set per conduit to spread them out.",
+  sets: "Number of parallel cables per phase. Two sets means two cables on each phase that share the current equally. They start in one conduit; use One set per conduit to spread them out. After that, a new set takes the next empty conduit.",
   circuitLoad: "What is known about this circuit. Find its ampacity, give its current, or give its conductor temperature.",
   temperatureLimit: "The highest conductor temperature the rating may use. It starts at the cable's own limit. Set 75 °C here when the terminations are rated 75 °C [NEC 110.14(C)].",
   spreadSets: "Puts each parallel set in a conduit of its own, with its own neutral and grounds. The sets still count as one circuit and carry equal current.",
@@ -103,6 +103,7 @@ export const HELP = {
   totalCurrent: "Current of the whole circuit: the current in one conductor times the number of parallel sets.",
   conductorTemperature: "The temperature this circuit's conductors are held at, used only when the load is Fixed temperature. The tool finds the current that gives it.",
   current: "Current in one conductor. With parallel sets, this is the share of one cable and not the whole circuit.",
+  requiredCurrent: "What the whole feeder must carry, such as its breaker rating: the sum of all parallel sets. The run tells you when the sets carry less. With no current entered, the sets share these amps as their load.",
   loadFactor: "Average load over a day divided by the peak load in that day. 100% is steady full load. A lower value lets the soil cool between peaks.",
   lossFactor: "Average heat loss over a day divided by the loss at peak load. Leave it blank to work it out from the load factor.",
   bonding: "How the cable shields are grounded. Both ends lets current circulate in the shields and adds heat. Single-point and cross-bonded prevent most of that current but leave a standing voltage on the shield.",
@@ -247,7 +248,7 @@ export const TABLE_HELP: Record<string, Record<string, HelpKey>> = {
   conduits: { id: "conduitId", material: "conduitType", size: "tradeSize", wallRho: "wallRho", comment: "conduitComment", contents: "tableContents" },
   circuits: {
     id: "circuitId", conduit: "moveCircuit", sets: "sets", role: "circuitLoad", currentA: "current", temperatureC: "conductorTemperature", limitC: "temperatureLimit",
-    loadFactor: "loadFactor", lossFactor: "lossFactor", bonding: "bonding", comment: "circuitComment",
+    loadFactor: "loadFactor", lossFactor: "lossFactor", requiredA: "requiredCurrent", bonding: "bonding", comment: "circuitComment",
   },
   cables: {
     id: "circuitId", libraryId: "libraryId", family: "family", voltageLevel: "voltageLevel", cableMaterial: "material", configuration: "configuration",

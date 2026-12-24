@@ -68,6 +68,7 @@ export function columnsFor(kind: TableKind, units: "us" | "si"): SheetColumn[] {
       { id: "limitC", header: "Limit °C", editable: true },
       { id: "loadFactor", header: "Load factor", editable: true },
       { id: "lossFactor", header: "Loss factor", editable: true },
+      { id: "requiredA", header: "Feeder amps", editable: true },
       { id: "bonding", header: "Bonding", editable: true, select: "bonding" },
       { id: "comment", header: "Comment", editable: true },
     ];
@@ -161,6 +162,7 @@ function circuitRow(circuit: Raw): SheetRow {
       limitC: isRaw(circuit.cable) ? shown(circuit.cable.tempNormalC) : "",
       loadFactor: shown(circuit.loadFactor),
       lossFactor: shown(circuit.lossFactor),
+      requiredA: shown(circuit.requiredA),
       bonding: shown(circuit.bonding) || "none",
       comment: shown(circuit.comment),
     },

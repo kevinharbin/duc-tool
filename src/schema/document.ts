@@ -155,6 +155,7 @@ const CIRCUIT: Schema = {
   conduitId: { input: true },
   role: { input: true, defaultTag: "default" },
   currentA: { input: true },
+  requiredA: { input: true },
   current: { input: true },
   temperatureC: { input: true },
   loadFactor: { input: true, defaultTag: "default" },

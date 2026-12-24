@@ -35,7 +35,7 @@ import {
   GAP_FIT_MIN_DIAMETER_IN,
   lossFactorFromLoadFactor,
 } from "./thermal.ts";
-import type { Issue, NormalizedBank, RatingKind } from "./types.ts";
+import type { Issue, NormalizedBank, NormalizedCircuit, RatingKind } from "./types.ts";
 import { M_PER_FT, M_PER_IN, thermalQuantity } from "./units.ts";
 
 export { inputHash };
@@ -713,7 +713,8 @@ function finish(
     };
   });
 
-  noteAirGapValidity(prep, relaxed.fields);
+  // A run that ran away has no temperatures to judge.
+  if (Number.isFinite(relaxed.residualC)) noteAirGapValidity(prep, relaxed.fields);
   const final = relaxed.converged && prep.errors.length === 0;
   if (final) {
     for (const circuit of circuits) {
@@ -722,6 +723,20 @@ function finish(
       prep.warnings.push({
         code: "OVER_LIMIT",
         message: (circuit.currentA ?? 0) > AMP_TOL_A ? `${at}, at ${circuit.currentA!.toFixed(1)} A.` : `${at}, at 0 A. The other circuits already heat it past its limit, so it has no ampacity here.`,
+        path: circuit.id,
+      });
+    }
+    for (const circuit of rating === "normal" ? circuits : []) {
+      const src = bank.circuits.find((item) => item.id === circuit.id);
+      const short = shortfallA(src, circuit.currentA);
+      if (!src || short == null) continue;
+      const total = circuit.currentA! * (src.sets ?? 1);
+      const entered = bank.solveMode === "C" || src.role === "fixed-current";
+      prep.warnings.push({
+        code: "FEEDER_SHORT",
+        message: entered
+          ? `Circuit ${circuit.id} was run at ${total.toFixed(1)} A in all, not at its feeder amps of ${src.requiredA} A. Clear Current (A) to use the feeder amps.`
+          : `Circuit ${circuit.id} carries ${total.toFixed(1)} A in all, ${short.toFixed(1)} A short of its feeder amps of ${src.requiredA} A.`,
         path: circuit.id,
       });
     }
@@ -741,7 +756,14 @@ function finish(
   } else if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
     const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";
     const residualA = Number.isFinite(relaxed.residualA) ? relaxed.residualA.toFixed(4) : "not finite";
-    prep.errors.push({
+    const loads = bank.circuits.filter((circuit) => (circuit.currentA ?? 0) > 0 && (circuit.role === "fixed-current" || (bank.solveMode === "C" && circuit.role === "solve-for")));
+    if (!Number.isFinite(relaxed.residualC) && loads.length > 0) {
+      const list = loads.map((circuit) => `${circuit.id} ${neat(circuit.currentA!)} A${(circuit.sets ?? 1) > 1 ? `, which is ${neat(circuit.currentA! * circuit.sets!)} A for its ${circuit.sets} sets` : ""}`);
+      prep.errors.push({
+        code: "NON_CONVERGENCE",
+        message: `The entered loads are too high for this bank: the cables would heat without end, so there is no temperature to give. Load in each conductor: ${list.join("; ")}. Current (A) is for one conductor, not for the whole feeder. Not a final result.`,
+      });
+    } else prep.errors.push({
       code: "NON_CONVERGENCE",
       message: `Stopped after ${relaxed.iterations} iterations (residual ${residualC} °C, ${residualA} A). ${worstPosition(prep)} Not a final result.`,
     });
@@ -781,6 +803,15 @@ function finish(
     circuits,
   };
 }
+
+/** How far the rating of all sets is under the feeder amps. Null when it is enough, or none are entered. */
+export function shortfallA(circuit: NormalizedCircuit | undefined, currentA: number | null): number | null {
+  if (circuit?.requiredA == null || currentA == null) return null;
+  const short = circuit.requiredA - currentA * (circuit.sets ?? 1);
+  return short > 0.05 ? short : null;
+}
+
+const neat = (value: number): string => String(Number(value.toFixed(1)));
 
 function worstPosition(prep: Prepared): string {
   let worstId = "";

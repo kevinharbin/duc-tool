@@ -282,8 +282,14 @@
       {@const from = cover.face === "left" ? 0 : cx + r}
       <line x1={from} x2={from + gap} y1={cy} y2={cy} class="dimension" />
       <text data-cover={cover.face} x={cover.face === "left" ? -text * 0.4 : width + text * 0.4} y={cy - text * 0.4} font-size={text} text-anchor={cover.face === "left" ? "end" : "start"}>{show(gap)}</text>
+    {:else if cover.face === "top"}
+      <!-- Beside the concrete, clear of the conduit names. -->
+      <line x1={-text * 0.9} x2={cx} y1={gap} y2={gap} class="extension" />
+      <line x1={-text * 0.9} x2="0" y1="0" y2="0" class="extension" />
+      <line x1={-text * 0.6} x2={-text * 0.6} y1="0" y2={gap} class="dimension" />
+      <text data-cover="top" x={-text * 1.1} y={gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {:else}
-      {@const from = cover.face === "top" ? 0 : cy + r}
+      {@const from = cy + r}
       <line x1={cx + r * 0.6} x2={cx + r * 0.6} y1={from} y2={from + gap} class="dimension" />
       <text data-cover={cover.face} x={cx + r * 0.6 - text * 0.3} y={from + gap / 2 + text * 0.35} font-size={text} text-anchor="end">{show(gap)}</text>
     {/if}

@@ -171,8 +171,14 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
       stroke(from, cy, from + gap, cy);
       if (cover.face === "left") say(-text * 0.4, cy - text * 0.4, show(gap), ' text-anchor="end"');
       else say(width + text * 0.4, cy - text * 0.4, show(gap));
+    } else if (cover.face === "top") {
+      // Beside the concrete, clear of the conduit names.
+      stroke(-text * 0.9, gap, cx, gap, dash);
+      stroke(-text * 0.9, 0, 0, 0, dash);
+      stroke(-text * 0.6, 0, -text * 0.6, gap);
+      say(-text * 1.1, gap / 2 + text * 0.35, show(gap), ' text-anchor="end"');
     } else {
-      const from = cover.face === "top" ? 0 : cy + r;
+      const from = cy + r;
       const x = cx + r * 0.6;
       stroke(x, from, x, from + gap);
       say(x - text * 0.3, from + gap / 2 + text * 0.35, show(gap), ' text-anchor="end"');

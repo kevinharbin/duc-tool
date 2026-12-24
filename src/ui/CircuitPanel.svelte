@@ -22,7 +22,8 @@
   import { carryValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank } from "../library/picker.ts";
   import type { CableRow } from "../library/types.ts";
-  import { circuitPlaces, isSplit, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
+  import { circuitPlaces, gatherQuestion, isSplit, oneSetEach, placesText, setCountOf, setsApart, spreadConduits } from "../schema/split.ts";
+  import { readNumber } from "../schema/parse.ts";
   import SplitTable from "./SplitTable.svelte";
   import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
   import { cableFromRow, type CableEntry } from "../library/to-cable.ts";
@@ -170,6 +171,25 @@
     if (reason) select.value = before;
   }
 
+  function currentHint(circuit: Raw): string {
+    const sets = setCountOf(circuit);
+    const amps = (value: number) => String(Number(value.toFixed(1)));
+    const each = readNumber(circuit.currentA);
+    const whole = readNumber(circuit.requiredA);
+    if (each == null && whole != null) return `Per conductor. Blank uses ${amps(whole / sets)} A, from the feeder amps.`;
+    return each != null && sets > 1 ? `Per conductor. ${amps(each * sets)} A in ${sets} sets.` : "Per conductor";
+  }
+
+  function moveTo(event: Event, circuit: Raw) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const before = isSplit(circuit) ? "" : conduit!.id;
+    if (isSplit(circuit) && !window.confirm(gatherQuestion(circuit, select.value))) {
+      select.value = before;
+      return;
+    }
+    choose(event, (to) => edit({ command: "circuit.move", bankId, id: shown(circuit.id), conduitId: to }), before);
+  }
+
   function neutralOf(circuit: Raw): Raw | null {
     return isRaw(circuit.neutral) ? circuit.neutral : null;
   }
@@ -290,7 +310,7 @@
       </details>
       <div class="grid">
         <Field label="Id" tip="circuitId" numeric={false} value={id} disabled={locked} oncommit={set(id, "id")} />
-        {#if single && !Array.isArray(circuit.placements)}
+        {#if single && (!Array.isArray(circuit.placements) || oneSetEach(circuit))}
           <Field label="Sets per phase" tip="sets" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
         {/if}
         <label data-tip="circuitLoad"><span class="tip">Load</span>
@@ -300,10 +320,11 @@
             <option value="fixed-temperature">Fixed temperature</option>
           </select>
         </label>
+        <Field label="Feeder amps (all sets)" tip="requiredCurrent" value={shown(circuit.requiredA)} disabled={locked} oncommit={load(id, "requiredA")} />
         {#if role === "fixed-temperature"}
           <Field label="Conductor °C" tip="conductorTemperature" value={shown(circuit.temperatureC)} disabled={locked} oncommit={load(id, "temperatureC")} />
         {:else}
-          <Field label="Current (A)" tip="current" value={shown(circuit.currentA)} disabled={locked} oncommit={load(id, "currentA")} hint="Per conductor" />
+          <Field label="Current (A)" tip="current" value={shown(circuit.currentA)} disabled={locked} oncommit={load(id, "currentA")} hint={currentHint(circuit)} />
         {/if}
         <Field label="Load factor" tip="loadFactor" value={shown(circuit.loadFactor)} disabled={locked} oncommit={load(id, "loadFactor")} />
         <Field label="Loss factor" tip="lossFactor" value={shown(circuit.lossFactor)} disabled={locked} oncommit={load(id, "lossFactor")} hint="Blank: from the load factor" />
@@ -332,17 +353,17 @@
         {/if}
       </div>
 
-      {#if single && setCountOf(circuit) > 1 && !setsApart(circuit)}
+      {#if single && setCountOf(circuit) > 1}
         {@const sets = setCountOf(circuit)}
         {@const ticked = spreadTo[id] ?? spreadConduits(circuit, conduits.map((item) => ({ id: item.id })), circuits)}
         <div class="spread" role="group" aria-label={`Conduits for the sets of ${id}`}>
-          <p>All {sets} sets are {isSplit(circuit) ? "split between conduits" : `in ${conduit.id}`}. <Term tip="spreadSets">Give each set its own conduit?</Term></p>
+          <p>{#if oneSetEach(circuit)}<Term tip="spreadSets">Conduits of the {sets} sets</Term>{:else}{setsApart(circuit) ? `The ${sets} sets share conduits` : `All ${sets} sets are ${isSplit(circuit) ? "split between conduits" : `in ${conduit.id}`}`}. <Term tip="spreadSets">Give each set its own conduit?</Term>{/if}</p>
           <div class="ticks">
             {#each conduitIds as other (other)}
               <label class="check" data-tip="spreadSets"><input type="checkbox" checked={ticked.includes(other)} disabled={locked} onchange={(event) => (spreadTo[id] = tick(ticked, other, event.currentTarget.checked))} /> <span class="tip">{other}</span></label>
             {/each}
           </div>
-          <button type="button" disabled={locked || ticked.length !== sets} onclick={() => { const reason = edit({ command: "circuit.spread", bankId, id, conduitIds: inOrder(ticked) }); tell(reason); if (!reason) delete spreadTo[id]; }}>One set per conduit</button>
+          <button type="button" disabled={locked || ticked.length !== sets || (oneSetEach(circuit) && ticked.every((other) => circuitPlaces(circuit).some((place) => place.conduitId === other)))} onclick={() => { const reason = edit({ command: "circuit.spread", bankId, id, conduitIds: inOrder(ticked) }); tell(reason); if (!reason) delete spreadTo[id]; }}>One set per conduit</button>
           {#if ticked.length !== sets}<span class="note">Tick {sets} conduits. {ticked.length} {ticked.length === 1 ? "is" : "are"} ticked.</span>{/if}
         </div>
       {/if}
@@ -412,7 +433,8 @@
       <CommentBox label="Circuit comment" tip="circuitComment" value={shown(circuit.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(id, "comment")} />
       <div class="ground">
         <label data-tip="moveCircuit"><span class="tip">Move to</span>
-          <select value={conduit.id} disabled={locked || conduitIds.length < 2} onchange={(event) => choose(event, (to) => edit({ command: "circuit.move", bankId, id, conduitId: to }), conduit.id)}>
+          <select value={isSplit(circuit) ? "" : conduit.id} disabled={locked || conduitIds.length < 2} onchange={(event) => moveTo(event, circuit)}>
+            {#if isSplit(circuit)}<option value="" disabled>{new Set(circuitPlaces(circuit).map((place) => place.conduitId)).size} conduits</option>{/if}
             {#each conduitIds as other (other)}<option value={other}>{other}</option>{/each}
           </select>
         </label>

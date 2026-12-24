@@ -52,7 +52,7 @@ export const IEC_TEXT = "IEC-style, unverified. No calculation is run for this m
 const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
 const ROLE: Record<string, string> = { "solve-for": "Solve for", "fixed-current": "Fixed current", "fixed-temperature": "Fixed temp." };
 /** Entry columns that hold a quantity. All others are text, so an id such as 1-2 is never read as a date or a number. */
-const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor"]);
+const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor", "requiredA"]);
 /** Those that may be typed in another unit than the header has. */
 const WITH_UNIT: Record<string, UnitKind> = { x: "section", y: "section", wallRho: "rho", insulationRho: "rho", jacketRho: "rho", shieldRdc20: "resistance" };
 

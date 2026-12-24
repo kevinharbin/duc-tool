@@ -87,6 +87,16 @@ export function spreadSets(circuit: Raw, conduitIds: string[]): Raw {
   };
 }
 
+/** Each parallel set has a conduit to itself, so the number of sets can change without starting again. */
+export function oneSetEach(circuit: Raw): boolean {
+  return setsApart(circuit) && new Set(circuitPlaces(circuit).filter((place) => place.set != null).map((place) => place.conduitId)).size === setCountOf(circuit);
+}
+
+/** The fields for another number of sets, one in each conduit. */
+export function resizedSets(circuit: Raw, sets: number, conduitIds: string[]): Raw {
+  return { sets, ...spreadSets({ ...circuit, sets, placements: undefined }, conduitIds) };
+}
+
 /** The circuit's own conduit, then the empty ones in order, up to one per set. */
 export function spreadConduits(circuit: Raw, conduits: Raw[], circuits: Raw[]): string[] {
   const own = [...new Set(circuitPlaces(circuit).map((place) => place.conduitId))];
@@ -99,6 +109,12 @@ export function spreadConduits(circuit: Raw, conduits: Raw[], circuits: Raw[]): 
 export function oneOfEach(grounds: Raw[]): Raw[] {
   const plain = grounds.map(({ conduitId: _, ...ground }) => ground);
   return plain.filter((ground, i) => plain.findIndex((other) => JSON.stringify(other) === JSON.stringify(ground)) === i);
+}
+
+/** Asked before a circuit in several conduits is put in one, because its places are lost. */
+export function gatherQuestion(circuit: Raw, conduitId: string): string {
+  const count = new Set(circuitPlaces(circuit).map((place) => place.conduitId)).size;
+  return `Circuit ${String(circuit.id)} is in ${count} conduits. Put all of it in ${conduitId}? Undo brings it back.`;
 }
 
 /** Short name of one cable. The set number is given only when there is more than one. */

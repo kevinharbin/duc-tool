@@ -421,6 +421,8 @@ function parseCircuit(
     : numberAt(raw.lossFactor ?? raw.mu, `${path}.lossFactor`, errors);
   const share = raw.share == null ? 1 : numberAt(raw.share, `${path}.share`, errors) ?? 1;
   mustBe(errors, current, "zero-up", "current", `${path}.currentA`);
+  const required = raw.requiredA == null ? null : numberAt(raw.requiredA, `${path}.requiredA`, errors);
+  mustBe(errors, required, "positive", "feeder amps", `${path}.requiredA`);
   mustBe(errors, lossFactor, "fraction", "loss factor", `${path}.lossFactor`);
   mustBe(errors, share, "positive", "share", `${path}.share`);
   const bonding = parseBonding(raw.bonding, path, errors);
@@ -646,7 +648,8 @@ function parseCircuit(
   circuits.push({
     id: id || path,
     role,
-    currentA: current,
+    currentA: current ?? (required != null && role !== "fixed-temperature" ? required / sets : null),
+    ...(required != null ? { requiredA: required } : {}),
     temperatureC: temperature,
     loadFactor,
     lossFactor,
