@@ -44,8 +44,7 @@ export const FAMILY_NAMES: Record<string, string> = {
   M6: "MV-105 TR-XLPE, 1/C, tape shield",
 };
 
-const EXTRA_NOTE =
-  "Section 9 names five picker levels. These rows are not unique after those five, so the picker continues with vendor, product line, stranding, ground size, jacket, overall OD, catalog number, and library id until one row remains.";
+const EXTRA_NOTE = "More than one cable fits the choices so far, so the picker asks for more detail until one is left.";
 
 export interface PickerChoice {
   value: string;
@@ -120,13 +119,15 @@ export function sourceTag(row: CableRow, label: RowLabel): string {
   return citation ? `${label} · ${citation}` : label;
 }
 
-export function pickRows(rows: readonly CableRow[], selection: Record<string, string>, checkedIds: ReadonlySet<string>): PickerState {
+export function pickRows(rows: readonly CableRow[], selection: Record<string, string>, checkedIds: ReadonlySet<string>, options: { fillSingle?: boolean } = {}): PickerState {
   const levels: PickerLevelView[] = [];
   let subset = rows.slice();
   let usedExtra = false;
   const push = (level: PickerLevel, extra: boolean): boolean => {
     const choices = group(subset, level, checkedIds);
-    const selected = selection[level];
+    // With fillSingle, a level with one value left needs no choice.
+    const wanted = selection[level];
+    const selected = options.fillSingle && choices.length === 1 && !choices.some((choice) => choice.value === wanted) ? choices[0]!.value : wanted;
     const known = selected != null && choices.some((choice) => choice.value === selected);
     levels.push({ level, label: LEVEL_LABELS[level], extra, selected: known ? selected : null, choices });
     if (!known) return false;
@@ -144,6 +145,11 @@ export function pickRows(rows: readonly CableRow[], selection: Record<string, st
     if (!push(level, true)) return finish(levels, level, subset, usedExtra);
   }
   return finish(levels, null, subset, usedExtra);
+}
+
+/** Every level of one row, to start the picker at it. */
+export function selectionOf(row: CableRow): Record<string, string> {
+  return Object.fromEntries([...SPEC_LEVELS, ...EXTRA_LEVELS].map((level) => [level, levelValue(row, level)]));
 }
 
 export function findRow(rows: readonly CableRow[], id: string): CableRow | undefined {
@@ -182,7 +188,7 @@ function compareValues(level: PickerLevel, a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
 }
 
-function sizeRank(value: string): number {
+export function sizeRank(value: string): number {
   const awg = /^(\d+) AWG$/i.exec(value);
   if (awg) return -Number(awg[1]);
   const aught = /^(\d+)\/0 AWG$/i.exec(value);

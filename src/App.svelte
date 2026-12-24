@@ -13,7 +13,7 @@
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
-  import { isSplit, movedCable, placesText, splitIssues } from "./schema/split.ts";
+  import { isSplit, movedCable, placesText, setCountOf, setsApart, splitIssues } from "./schema/split.ts";
   import { FIRST_BANK, firstBankEnvelope, spacerIssues, spacerSetup } from "./library/array-layout.ts";
   import { M_PER_IN } from "./engine/units.ts";
   import ArrayPanel from "./ui/ArrayPanel.svelte";
@@ -113,9 +113,9 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let newBank = $state({ name: "", width: "", height: "", topDepth: "" });
   let bankProblem = $state("");
-  /** The first bank of a project needs only a name. With any size typed in, all three are needed. */
+  /** A bank needs only a name. With any size typed in, all three are needed. */
   let startSize = $derived.by(() => {
-    if (banks.length > 0 || [newBank.width, newBank.height, newBank.topDepth].some((text) => text.trim())) return null;
+    if ([newBank.width, newBank.height, newBank.topDepth].some((text) => text.trim())) return null;
     const { widthIn, heightIn, topDepthIn } = firstBankEnvelope();
     const size = (inches: number) => written(inches * M_PER_IN, units);
     return { width: size(widthIn), height: size(heightIn), topDepth: size(topDepthIn) };
@@ -217,6 +217,8 @@
     }]));
     return { heat: variant.heatMap, scale, ducts };
   });
+  /** A circuit with parallel sets gets a column with its whole current. */
+  let parallel = $derived(found != null && rawList(found.bank.circuits).some((item) => setCountOf(item) > 1));
   let highlight = $derived.by(() => {
     if (bank) return highlightedIds(bank, picked);
     // A bank that cannot be solved yet still shows what is selected.
@@ -431,6 +433,7 @@
 
   /** Keep the last good results and mark them stale until the next solve finishes. */
   function refreshBank() {
+    stopAll();
     if (!banks.some((item) => item.id === selectedBankId)) {
       // A rename changes the id in place, and a deleted bank hands over to its neighbour.
       selectedBankId = banks[Math.min(selectedAt, banks.length - 1)]?.id ?? "";
@@ -450,6 +453,7 @@
   }
 
   function stopSolve() {
+    stopAll();
     scheduleLive.cancel();
     activeSolve?.cancel();
     activeSolve = null;
@@ -590,6 +594,57 @@
   /** The job that the Cancel button of the dialog ends. */
   let reportJob = { live: false };
 
+  /** Solves one bank for a job. Null when the job was cancelled meanwhile. */
+  async function solveFor(job: { live: boolean }, bankId: string, name: string): Promise<boolean> {
+    const ready = executeCommand(session, { command: "calc.run", bankId, dryRun: true });
+    if (!ready.ok || !ready.bank) return true;
+    const solve = solveApart(ready.bank, ready.reinforcedBank, { maxIterations, timeCapMs: timeCapS * 1000 });
+    reportSolve = solve;
+    const outcome = await solve.promise;
+    if (!job.live) return false;
+    reportSolve = null;
+    if (outcome.status === "done") keepRun({ bankId, runId: ++runSerial, revisionId: session.revisionId }, ready, outcome);
+    else if (outcome.status === "error") status = `The solve of bank ${name} failed. ${outcome.message}`;
+    return true;
+  }
+
+  let allBusy = $state("");
+  let allJob = { live: false };
+
+  function stopAll() {
+    if (!allJob.live) return;
+    allJob.live = false;
+    reportSolve?.cancel();
+    reportSolve = null;
+    allBusy = "";
+  }
+
+  /** Runs every bank that is ready, one after the other. An edit or a change of bank stops it. */
+  async function runAll() {
+    stopSolve();
+    const job = (allJob = { live: true });
+    status = "";
+    const list = banks.map((item) => ({ ...item, ready: executeCommand(session, { command: "calc.run", bankId: item.id, dryRun: true }).ok }));
+    const waiting = list.filter((item) => item.ready);
+    for (const [i, { id, name }] of waiting.entries()) {
+      allBusy = `Running bank ${name}, ${i + 1} of ${waiting.length}…`;
+      if (!await solveFor(job, id, name)) return;
+    }
+    allJob.live = false;
+    allBusy = "";
+    syncHistory();
+    const over = waiting.flatMap(({ id, name }) => {
+      const count = heldByBank[id]?.response.result?.normal?.circuits.filter((item) => item.overLimit).length ?? 0;
+      return count ? [`${name} (${count} ${count === 1 ? "circuit" : "circuits"})`] : [];
+    });
+    const left = list.filter((item) => !item.ready).map((item) => item.name);
+    status = [
+      `Ran ${waiting.length} of ${list.length} banks.${status ? ` ${status}` : ""}`,
+      over.length ? `Over a temperature limit: ${over.join(", ")}.` : "",
+      left.length ? `Not run, because values are missing or wrong: ${left.join(", ")}.` : "",
+    ].filter(Boolean).join(" ");
+  }
+
   function closeReports() {
     reportJob.live = false;
     reportSolve?.cancel();
@@ -607,15 +662,7 @@
     const waiting = reports.banks.filter((item) => item.canRun);
     for (const [i, { bankId, name }] of waiting.entries()) {
       if (!await reportStep(job, `Running bank ${name}, ${i + 1} of ${waiting.length}…`)) return;
-      const ready = executeCommand(session, { command: "calc.run", bankId, dryRun: true });
-      if (!ready.ok || !ready.bank) continue;
-      const solve = solveApart(ready.bank, ready.reinforcedBank, { maxIterations, timeCapMs: timeCapS * 1000 });
-      reportSolve = solve;
-      const outcome = await solve.promise;
-      if (!job.live) return;
-      reportSolve = null;
-      if (outcome.status === "done") keepRun({ bankId, runId: ++runSerial, revisionId: session.revisionId }, ready, outcome);
-      else if (outcome.status === "error") status = `The solve of bank ${name} failed. ${outcome.message}`;
+      if (!await solveFor(job, bankId, name)) return;
     }
     syncHistory();
     reports = { ...reports, banks: checkReports(), busy: "" };
@@ -693,6 +740,7 @@
   }
 
   async function runBank(opts: { live?: boolean; timeCapMs?: number } = {}) {
+    stopAll();
     if (!selectedBankId) return;
     if (readOnly || !bankCanRun()) {
       suppressUnrunnable();
@@ -1004,10 +1052,12 @@
 {#snippet ratingHeads()}
   {#if view.solveMode === "C"}
     <th><Term tip="enteredLoad">Load (A)</Term></th>
+    {#if parallel}<th><Term tip="totalCurrent">All sets (A)</Term></th>{/if}
     <th><Term tip="resultTemperature">Temperature at load (°C)</Term></th>
     <th><Term tip="emergencyLimitCheck">Emergency limit (°C)</Term></th>
   {:else}
     <th><Term tip="ampacity">{view.solveMode === "A" ? "Uniform ampacity (A)" : "Ampacity (A)"}</Term></th>
+    {#if parallel}<th><Term tip="totalCurrent">All sets (A)</Term></th>{/if}
     <th><Term tip="resultTemperature">Conductor temperature (°C)</Term></th>
     <th><Term tip="emergencyAmpacity">{view.solveMode === "A" ? "Uniform emergency ampacity (A)" : "Emergency ampacity (A)"}</Term></th>
     <th><Term tip="emergencyTemperature">Emergency temperature (°C)</Term></th>
@@ -1015,7 +1065,9 @@
 {/snippet}
 
 {#snippet ratingCells(row: CircuitResultRow)}
+  {@const circuit = circuitOf(row.circuitId)}
   <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null && view.solveMode !== "C"}{" "}(entered load){/if}</td>
+  {#if parallel}<td>{row.ampacityA == null || !circuit ? "—" : `${formatResultNumber(row.ampacityA * setCountOf(circuit))}${setCountOf(circuit) > 1 ? ` (${setCountOf(circuit)} sets)` : ""}`}</td>{/if}
   <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
   {#if view.solveMode === "C"}
     <td class:over={row.emergencyOverLimitC != null}>{!row.hasEmergency ? "n/a" : row.emergencyLimitC == null ? "—" : `${formatResultNumber(row.emergencyLimitC)}, ${row.emergencyOverLimitC != null ? "over" : "within"}`}</td>
@@ -1238,7 +1290,8 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit} />
+              <SoilPanel defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit}
+                others={rawBanks(raw).filter((item) => item.id !== found!.id).map(({ id, name, bank: other }) => ({ id, name, has: (other.earthRho ?? other.earthRhoKmPerW) != null && (other.concreteRho ?? other.concreteRhoKmPerW) != null && (other.ambientEarthC ?? other.ambientC) != null }))} />
             {/key}
           {:else}
             <h2>Soil / thermal</h2>
@@ -1262,6 +1315,9 @@
             oniterations={(value) => (maxIterations = Math.round(value))}
             ontimecap={(value) => (timeCapS = value)}
             onraisecap={raiseCapForRun}
+            bankCount={banks.length}
+            {allBusy}
+            onrunall={() => void runAll()}
           />
         {:else if step === "results"}
           {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button> <button type="button" onclick={() => exportTables("xlsx")}>Export tables (Excel)</button> <button type="button" onclick={() => exportTables("csv")}>Export tables (CSV)</button>
@@ -1285,7 +1341,7 @@
                 <button type="button" class:pressed={item.id === selectedBankId} use:markPressed={item.id === selectedBankId} onclick={() => selectBank(item.id)}>
                   {item.name}
                 </button>
-                <span class="meta">{item.method}, mode {item.solveMode}, {item.conduitCount} conduits, {item.circuitCount} circuits</span>
+                <span class="meta">{item.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath"}, mode {item.solveMode}, {item.conduitCount} {item.conduitCount === 1 ? "conduit" : "conduits"}, {item.circuitCount} {item.circuitCount === 1 ? "circuit" : "circuits"}</span>
                 {#if review.some((entry) => entry.changes?.some((change) => change.target.bank === item.id && change.state !== "reverted" && change.state !== "gone"))}<span class="ai">AI change</span>{/if}
               </li>
             {/each}
@@ -1365,7 +1421,7 @@
                       {row.circuitId}
                     </button>{#if changed.circuits.includes(row.circuitId)}<span class="ai">AI change</span>{/if}
                   </td>
-                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} <span class="badge">Split</span>{#if row.limitingConduitId}{" "}hottest in {row.limitingConduitId}{/if}{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
+                  <td>{#if circuit}{placesText(circuit)}{#if isSplit(circuit)} {#if !setsApart(circuit)}<span class="badge">Split</span>{/if}{#if row.limitingConduitId}{" "}hottest in {row.limitingConduitId}{/if}{/if}{:else}{row.conduitIds.join(", ") || "—"}{/if}</td>
                   {@render ratingCells(row)}
                 </tr>
               {/each}

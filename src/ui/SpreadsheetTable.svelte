@@ -155,6 +155,15 @@
     if (planned) errors = planned.errors;
   }
 
+  /** One click selects the cell, as in a spreadsheet. A second click, or one on the arrow, opens the list. */
+  function pressSelect(event: MouseEvent, rowId: string, columnId: string) {
+    const node = event.currentTarget as HTMLSelectElement;
+    const active = selection.active?.rowId === rowId && selection.active.columnId === columnId;
+    const onArrow = event.clientX > node.getBoundingClientRect().right - 22;
+    if (!event.shiftKey && (active || onArrow)) return;
+    event.preventDefault();
+  }
+
   async function choose(row: SheetRow, column: SheetColumn, node: HTMLSelectElement) {
     const { value } = node;
     pick(row.id, column.id, false);
@@ -344,7 +353,7 @@
                   // Clicks inside an open box or a dropdown belong to it.
                   if (event.target instanceof HTMLInputElement) return;
                   pick(row.id, column.id, event.shiftKey);
-                  if (event.target instanceof HTMLSelectElement) return;
+                  if (event.target instanceof HTMLSelectElement && document.activeElement === event.target) return;
                   sheet?.focus({ preventScroll: true });
                 }}
                 ondblclick={() => startEdit(row, column)}
@@ -358,6 +367,7 @@
                     data-tip={TABLE_HELP[kind][column.id]}
                     aria-label={`${row.id} ${column.header}`}
                     value={selectValue(row, column)}
+                    onmousedown={(event) => pressSelect(event, row.id, column.id)}
                     onchange={(event) => void choose(row, column, event.currentTarget)}
                   >
                     {#if selectValue(row, column) === "Entered size"}<option value="Entered size">Entered size</option>{/if}
@@ -394,9 +404,9 @@
   {/each}
   {#if shown.length === 0}<p class="note">No rows match this filter.</p>{/if}
   {#each errors as item, i (`${item.rowId}:${item.columnId}:${i}`)}
-    <p class="problem" role="alert">{item.rowId ? `${item.rowId} ${item.columnId}: ` : ""}{item.message}</p>
+    <p class="problem" role="alert">{item.rowId ? `${[item.rowId, columns.find((column) => column.id === item.columnId)?.header].filter(Boolean).join(" ")}: ` : ""}{item.message}</p>
   {/each}
-  <p class="note">Paste from Excel, fill down with Ctrl+D or the fill handle. Sort and filter change the view only.</p>
+  <p class="note">Paste from Excel, fill down with Ctrl+D or the square at the corner of the cell. Click a list once to select its cell and again to open it, or click its arrow. Sort and filter change the view only.</p>
 </div>
 
 <style>

@@ -690,7 +690,7 @@ describe("air-gap correlation range", () => {
     expect(GAP_FIT_DROP_LOW_C).toBe(10);
     expect(GAP_FIT_DROP_HIGH_C).toBe(40);
     expect(AIR_GAP_RANGE_SOURCE).toBe(
-      "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)",
+      "The range that sets off this warning is the project's own choice and has no published source",
     );
     const parsed = parseProject(project({
       method: "neher-mcgrath",

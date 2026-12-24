@@ -21,7 +21,7 @@ import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
 import { isRaw, rawList, type Raw } from "./raw.ts";
 import { conduitY, readLength, readNumber, readTemperature } from "./parse.ts";
-import { circuitPlaces, isNeutralPlace, isSplit, placeLabel, setCountOf, splitContents } from "./split.ts";
+import { circuitPlaces, isNeutralPlace, isSplit, placeLabel, setsApart, setCountOf, splitContents } from "./split.ts";
 
 export { isRaw, rawList, type Raw };
 
@@ -266,7 +266,8 @@ function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diame
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
   const shield = isRaw(circuit.cable) && isRaw(circuit.cable.shield) ? circuit.cable.shield : null;
   const neutralIsShield = shield?.form === "wires" || shield?.form === "concentric-neutral";
-  const split = isSplit(circuit);
+  // Whole sets need no circuit name on each cable: the conduit's own label gives the set.
+  const split = isSplit(circuit) && !setsApart(circuit);
   const sets = setCountOf(circuit);
   for (const place of circuitPlaces(circuit, circuitConduits(circuit, conduits)[0])) {
     if (place.conduitId !== conduitId || place.ground != null) continue;

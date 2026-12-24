@@ -2,8 +2,8 @@
 /**
  * Editing commands. Core spec section 6: project.update, bank.create, bank.copy,
  * bank.rename, bank.delete, bank.update, soil.set, geometry.set,
- * geometry.fitCover, conduit.add/update/delete, circuit.add/update/move/remove
- * and load.set. Each one is turned into document writes, so the change list,
+ * geometry.fitCover, conduit.add/update/delete,
+ * circuit.add/copy/spread/update/move/remove, soil.copy and load.set. Each one is turned into document writes, so the change list,
  * dry run, batches and Undo work as they do for document.set.
  *
  * A bare number is read in project units and stored with its unit written out.
@@ -36,7 +36,7 @@ import {
   unitsOf,
   type Raw,
 } from "../schema/layout.ts";
-import { circuitPlaces, isNeutralPlace, isSplit, movedCable, phaseCountOf, placesToFields, setCountOf, splitIssues } from "../schema/split.ts";
+import { circuitPlaces, isNeutralPlace, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
 import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
 import { CABLE_VALUES, libraryCable } from "../library/cable-values.ts";
@@ -81,6 +81,10 @@ export interface EditorRequest {
   resetCable?: string[];
   /** circuit.move: the conduit to move to. Alone it moves the whole circuit. */
   conduitId?: string;
+  /** circuit.copy: a new circuit in each. circuit.spread: one per set, or left out for this circuit's conduit and the next empty ones. */
+  conduitIds?: string[];
+  /** soil.copy: the banks that take the values. Without it, every other bank. */
+  toBankIds?: string[];
   /** library.update: the row ids to take over. Without it, every changed row. */
   ids?: string[];
   /** standards.load */
@@ -153,6 +157,7 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "bank.delete": bankDelete,
   "bank.update": bankUpdate,
   "soil.set": soilSet,
+  "soil.copy": soilCopy,
   "geometry.set": geometrySet,
   "geometry.fitCover": fitCover,
   "geometry.convertToFree": convertToFree,
@@ -160,6 +165,8 @@ const COMMANDS: Record<string, (ctx: Context, request: EditorRequest) => Write[]
   "conduit.update": conduitUpdate,
   "conduit.delete": conduitDelete,
   "circuit.add": circuitAdd,
+  "circuit.copy": circuitCopy,
+  "circuit.spread": circuitSpread,
   "circuit.update": circuitUpdate,
   "circuit.move": circuitMove,
   "circuit.remove": circuitRemove,
@@ -503,6 +510,31 @@ function soilSet(ctx: Context, request: EditorRequest): Write[] {
   }
   if (given.diffusivity !== undefined) put("diffusivity", diffusivityOf(ctx, given.diffusivity));
   return writes;
+}
+
+/** Gives other banks this bank's soil values, with their sources. A value this bank lacks is left alone. */
+function soilCopy(ctx: Context, request: EditorRequest): Write[] {
+  const banks = rawBanks(ctx.root);
+  const wanted = request.toBankIds;
+  const targets = banks.filter((bank) => bank.id !== ctx.bankId && (!wanted || wanted.includes(bank.id)));
+  if (targets.length === 0 || (wanted && targets.length !== new Set(wanted).size)) throw new Refusal("BANK", "Give other banks of this project to copy the soil values to.");
+  const held = SOIL_VALUES.filter((item) => !blank(ctx.bank[item.key] ?? ctx.bank[item.alias]));
+  if (held.length === 0) throw new Refusal("SOIL", "This bank has no soil values to copy.");
+  return targets.flatMap((bank) => [
+    ...held.flatMap((item) => {
+      const key = blank(ctx.bank[item.key]) ? item.alias : item.key;
+      const other = key === item.key ? item.alias : item.key;
+      const source = ctx.bank[item.source];
+      // The offered value keeps its citation in the other bank too.
+      const provenance = String(source ?? "").endsWith("[N4]") ? "[N4]" : undefined;
+      return [
+        { path: `${bank.path}.${key}`, value: ctx.bank[key], provenance },
+        ...(bank.bank[other] === undefined ? [] : [{ path: `${bank.path}.${other}`, value: undefined }]),
+        ...(source === undefined && bank.bank[item.source] === undefined ? [] : [{ path: `${bank.path}.${item.source}`, value: source }]),
+      ];
+    }),
+    ...(ctx.bank.diffusivity === undefined && bank.bank.diffusivity === undefined ? [] : [{ path: `${bank.path}.diffusivity`, value: structuredClone(ctx.bank.diffusivity) }]),
+  ]);
 }
 
 function diffusivityOf(ctx: Context, given: unknown): Raw {
@@ -1054,6 +1086,39 @@ function circuitAdd(ctx: Context, request: EditorRequest): Write[] {
   return [{ path: `${ctx.path}.circuits[${ctx.circuits.length}]`, value: dropBlank(circuit) }];
 }
 
+/** The same circuit again in other conduits: cable, load, neutral and grounds. The comment stays with the first. */
+function circuitCopy(ctx: Context, request: EditorRequest): Write[] {
+  const source = ctx.circuits[indexOf(ctx.circuits, request.id, "Circuit")]!;
+  const to = request.conduitIds ?? [];
+  if (to.length === 0) throw new Refusal("CONDUIT", "Choose a conduit for the copy.");
+  if (Array.isArray(source.placements) || isSplit(source)) throw new Refusal("CIRCUIT", `Circuit ${String(source.id)} is in more than one conduit. Put it back together before copying it.`);
+  const list = [...ctx.circuits];
+  return to.map((conduitId) => {
+    indexOf(ctx.conduits, conduitId, "Conduit");
+    const { comment: _, ...kept } = structuredClone(source);
+    const next: Raw = { ...kept, id: newId(list, undefined, "C", "Circuit"), conduitId };
+    if (isRaw(next.neutral)) delete next.neutral.conduitId;
+    for (const ground of rawList(next.grounds)) delete ground.conduitId;
+    list.push(next);
+    return { path: `${ctx.path}.circuits[${list.length - 1}]`, value: next };
+  });
+}
+
+/** Puts one parallel set in each conduit, with its own neutral and grounds. It stays one circuit with equal currents. */
+function circuitSpread(ctx: Context, request: EditorRequest): Write[] {
+  const index = indexOf(ctx.circuits, request.id, "Circuit");
+  const circuit = ctx.circuits[index]!;
+  const sets = setCountOf(circuit);
+  if (circuit.construction === "3/C") throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
+  if (sets < 2) throw new Refusal("SETS", "This circuit has one set. Enter the sets per phase first.");
+  const to = request.conduitIds ?? spreadConduits(circuit, ctx.conduits, ctx.circuits);
+  for (const conduitId of to) indexOf(ctx.conduits, conduitId, "Conduit");
+  if (to.length !== sets || new Set(to).size !== sets) throw new Refusal("SETS", `Circuit ${String(circuit.id)} has ${sets} sets, so it needs ${sets} different conduits.${request.conduitIds ? "" : ` Only ${to.length} ${to.length === 1 ? "is" : "are"} free.`}`);
+  const fields = spreadSets(circuit, to);
+  checkPlaces(ctx, { ...circuit, ...fields });
+  return Object.entries(fields).map(([key, value]) => ({ path: `${ctx.path}.circuits[${index}].${key}`, value }));
+}
+
 function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const index = indexOf(ctx.circuits, request.id, "Circuit");
   const current = ctx.circuits[index]!;
@@ -1062,6 +1127,12 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
   if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
   if (request.cableRow && (request.cableValues || request.resetCable)) throw new Refusal("CABLE", "Choose a library row or change single values, not both in one command.");
+  const role = fields.role ?? current.role ?? "solve-for";
+  if (role !== "fixed-temperature") {
+    if (!blank(fields.temperatureC)) throw new Refusal("TEMPERATURE_LOAD", "A conductor temperature is only used when the load is Fixed temperature. To rate the circuit at a lower limit, such as 75 °C, set its Limit °C.");
+    // Left behind, it would look as if it still counted.
+    if (fields.role !== undefined && current.temperatureC !== undefined) fields.temperatureC = null;
+  }
   withCable(ctx, request, fields, current);
   if (["placements", "sets", "phases", "neutral", "grounds"].some((key) => key in fields)) {
     if (Array.isArray(fields.placements)) {
@@ -1125,6 +1196,8 @@ function circuitMove(ctx: Context, request: EditorRequest): Write[] {
   if (isSplit(circuit)) {
     // Every cable goes to one conduit, so the separate places are dropped.
     const whole = placesToFields(circuit, circuitPlaces(circuit).map((place) => ({ ...place, conduitId: request.conduitId! })));
+    // Each conduit had its own copy of the grounds. One conduit needs one.
+    if (setsApart(circuit) && whole.grounds) whole.grounds = oneOfEach(rawList(whole.grounds));
     return Object.entries(whole).map(([key, value]) => ({ path: `${at}.${key}`, value }));
   }
   rawList(circuit.grounds).forEach((ground, i) => {

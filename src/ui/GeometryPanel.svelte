@@ -29,7 +29,7 @@
 </script>
 
 <h2>Geometry</h2>
-<p class="note">A bare number is read in {unit}. A unit can be typed, such as 36 in or 914 mm.</p>
+<p class="note">A plain number is taken as {unit === "in" ? "inches" : "millimetres"}. A unit can be typed, such as 36 in or 914 mm.</p>
 <div class="grid">
   <Field label="Width" tip="envelopeWidth" value={shownIn(envelope?.width, units, "section")} origin={origin("envelope.width")} disabled={locked} oncommit={set("width")} />
   <Field label="Height" tip="envelopeHeight" value={shownIn(envelope?.height, units, "section")} origin={origin("envelope.height")} disabled={locked} oncommit={set("height")} />

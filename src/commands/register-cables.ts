@@ -53,9 +53,11 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
   }
   const placeholder = request.library === "placeholder";
   const own = placeholder ? [] : pickerCables(session.document?.raw, request.drafts === true);
-  const rows = placeholder ? PLACEHOLDER_CABLES : own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
+  const all: readonly CableRow[] = placeholder ? PLACEHOLDER_CABLES : own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
+  // Built-in rows only: a project row says itself what it still needs.
+  const rows = request.usableOnly ? all.filter((row) => row.vendorRow || rowProblem(row) == null) : all;
   const checked = placeholder ? new Set<string>() : own.length ? new Set([...checkedCableIds, ...own.filter((item) => item.approved).map((item) => item.row.id)]) : checkedCableIds;
-  const picked = pickRows(rows, request.selection ?? {}, checked);
+  const picked = pickRows(rows, request.selection ?? {}, checked, { fillSingle: request.fillSingle });
   const row = picked.resolvedId ? findRow(rows, picked.resolvedId) : undefined;
   return {
     ok: true,
@@ -67,6 +69,7 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
     errors: [],
     libraryVersion: placeholder ? "placeholder-EXAMPLE-DATA" : cableLibraryVersion,
     libraryRowCount: rows.length,
+    hiddenRowCount: all.length - rows.length,
     picker: { ...picked, resolved: row ? resolveCable(row, checked, request) : null },
   };
 }

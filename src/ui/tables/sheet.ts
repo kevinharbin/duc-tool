@@ -365,6 +365,7 @@ function circuitCommands(
     commands.push({ command: "circuit.move", bankId: ctx.bankId, id: rowId, conduitId: writes.conduit });
   }
   if (Object.keys(load).length > 0) commands.push({ command: "load.set", bankId: ctx.bankId, id: rowId, circuit: load });
+  if (writes.limitC != null) commands.push({ command: "circuit.update", bankId: ctx.bankId, id: rowId, ...(writes.limitC.trim() ? { cableValues: { tempNormalC: writes.limitC } } : { resetCable: ["tempNormalC"] }) });
   if (Object.keys(update).length > 0) commands.push({ command: "circuit.update", bankId: ctx.bankId, id: rowId, circuit: update });
   return { ok: true, commands };
 }
@@ -403,6 +404,7 @@ function cableCommands(
 }
 
 function columnForCommand(writes: Record<string, string>, command: CommandRequest): string {
+  if (command.cableValues?.tempNormalC !== undefined || command.resetCable) return "limitC";
   if (command.command === "circuit.move") return "conduit";
   if (command.command === "load.set") return Object.keys(writes).find((key) => ["role", "currentA", "temperatureC", "loadFactor", "lossFactor"].includes(key)) ?? "role";
   return Object.keys(writes)[0] ?? "";

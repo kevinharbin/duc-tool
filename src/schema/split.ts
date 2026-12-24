@@ -69,16 +69,52 @@ export function isSplit(circuit: Raw): boolean {
   return !buried(circuit) && new Set(circuitPlaces(circuit).map((place) => place.conduitId)).size > 1;
 }
 
+/** Every parallel set is complete in one conduit, neutral included, and the sets are not all in the same one. */
+export function setsApart(circuit: Raw): boolean {
+  if (circuit.construction === "3/C" || !isSplit(circuit)) return false;
+  const homes = new Map<number, Set<string>>();
+  for (const place of circuitPlaces(circuit)) if (place.set != null) homes.set(place.set, (homes.get(place.set) ?? new Set()).add(place.conduitId));
+  return [...homes.values()].every((used) => used.size === 1);
+}
+
+/** The fields that put parallel set n in the nth conduit, with its neutral and its own copy of each ground. */
+export function spreadSets(circuit: Raw, conduitIds: string[]): Raw {
+  const places = circuitPlaces(circuit).filter((place) => place.phase !== "ground").map((place) => ({ ...place, conduitId: conduitIds[(place.set ?? 1) - 1]! }));
+  const grounds = oneOfEach(rawList(circuit.grounds));
+  return {
+    ...placesToFields({ ...circuit, grounds: [] }, places),
+    ...(grounds.length > 0 ? { grounds: conduitIds.flatMap((conduitId, i) => grounds.map((ground) => (i === 0 ? { ...ground } : { ...ground, conduitId }))) } : {}),
+  };
+}
+
+/** The circuit's own conduit, then the empty ones in order, up to one per set. */
+export function spreadConduits(circuit: Raw, conduits: Raw[], circuits: Raw[]): string[] {
+  const own = [...new Set(circuitPlaces(circuit).map((place) => place.conduitId))];
+  const used = new Set(circuits.flatMap((item) => circuitPlaces(item).map((place) => place.conduitId)));
+  const free = conduits.map((item) => String(item.id)).filter((id) => !used.has(id));
+  return [...own, ...free].slice(0, setCountOf(circuit));
+}
+
+/** Grounds without their conduit, each kind once. */
+export function oneOfEach(grounds: Raw[]): Raw[] {
+  const plain = grounds.map(({ conduitId: _, ...ground }) => ground);
+  return plain.filter((ground, i) => plain.findIndex((other) => JSON.stringify(other) === JSON.stringify(ground)) === i);
+}
+
 /** Short name of one cable. The set number is given only when there is more than one. */
 export function placeLabel(place: Place, sets: number): string {
   if (place.phase === "ground") return "EGC";
   return `${place.phase}${sets > 1 ? place.set : ""}`;
 }
 
-/** For a split circuit, what one conduit holds: "A, N". Null for a circuit kept together. */
+/** For a split circuit, what one conduit holds: "A, N", or "set 2" when it holds whole sets. Null for a circuit kept together. */
 export function splitContents(circuit: Raw, conduitId: string): string | null {
   if (!isSplit(circuit)) return null;
   const sets = setCountOf(circuit);
+  if (setsApart(circuit)) {
+    const held = [...new Set(circuitPlaces(circuit).flatMap((place) => (place.conduitId === conduitId && place.set != null ? [place.set] : [])))];
+    return `${held.length === 1 ? "set" : "sets"} ${held.join(", ")}`;
+  }
   return [...new Set(circuitPlaces(circuit).filter((place) => place.conduitId === conduitId).map((place) => placeLabel(place, sets)))].join(", ");
 }
 
@@ -87,6 +123,7 @@ export function placesText(circuit: Raw): string {
   const places = circuitPlaces(circuit);
   const ids = [...new Set(places.map((place) => place.conduitId))];
   if (!isSplit(circuit)) return ids.join(", ");
+  if (setsApart(circuit) && ids.length === setCountOf(circuit)) return `${ids.join(", ")} (one set each)`;
   return ids.map((id) => `${id} ${splitContents(circuit, id)}`).join(" · ");
 }
 
@@ -103,7 +140,8 @@ export function splitIssues(circuit: Raw, conduits: Raw[]): Issue[] {
   const out: Issue[] = [];
   // A conduit with no metallic flag counts as metallic.
   const metallic = used.filter((conduitId) => conduits.find((item) => item.id === conduitId)?.metallic !== false);
-  if (metallic.length > 0) {
+  // Metallic conduit is allowed when each conduit holds complete sets, so its currents cancel.
+  if (metallic.length > 0 && !setsApart(circuit)) {
     out.push({
       code: "SPLIT_METALLIC",
       message: `Circuit ${id} would be split with metallic conduit (${metallic.join(", ")}). A circuit's conductors can only be split across nonmetallic conduit [N29].`,
