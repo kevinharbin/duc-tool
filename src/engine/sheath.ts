@@ -14,6 +14,8 @@
  * with K = 52.92 · (f/60) µΩ/ft when distances are in inches. D_ref is a
  * remote return distance; it cancels for a balanced set. Sheath currents
  * satisfy (Rs + j X) I_s = −j X I_c.
+ * A single-phase circuit has two opposite currents. A separate neutral has no
+ * shield, so it is a bare return current that only adds to the right-hand side.
  *
  * For three identical cables in equilateral contact this reduces to
  *   Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²),  Xm = K · log10(2 S / Dsm).
@@ -27,11 +29,21 @@ export interface SheathCableInput {
   xIn: number;
   yIn: number;
   currentA: number;
+  /** The part of currentA that does not come back in this cable's own shield. All of it when left out. */
+  outsideA?: number;
   /** Degrees. A = 0, B = −120, C = +120. */
   phaseDeg: number;
   shieldResistanceMicroOhmPerFt: number;
   shieldMeanDiameterIn: number;
   conductorRdcMicroOhmPerFt: number;
+}
+
+/** Current in a conductor with no shield, such as the neutral of a single-phase circuit. */
+export interface ReturnCurrent {
+  xIn: number;
+  yIn: number;
+  currentA: number;
+  phaseDeg: number;
 }
 
 export interface SheathCableResult {
@@ -90,7 +102,7 @@ function phasor(magnitude: number, deg: number): C {
  * Solve sheath currents for one solidly bonded group.
  * Cables closer than 0.01 in are treated as 0.01 in apart so the log stays finite.
  */
-export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: number): SheathCableResult[] {
+export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: number, returns: ReturnCurrent[] = []): SheathCableResult[] {
   const n = cables.length;
   if (n === 0) return [];
   const k = XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ * (frequencyHz / 60);
@@ -106,13 +118,17 @@ export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: num
       }
     }
   }
-  const ic = cables.map((c) => phasor(c.currentA, c.phaseDeg));
+  const ic = cables.map((c) => phasor(c.outsideA ?? c.currentA, c.phaseDeg));
   // Right-hand side −j X I_c, and matrix Rs + j X.
   const rhs: C[] = [];
   const a: C[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => ({ ...ZERO })));
   for (let i = 0; i < n; i++) {
     let drive: C = ZERO;
     for (let j = 0; j < n; j++) drive = cadd(drive, cmul({ re: 0, im: x[i]![j]! }, ic[j]!));
+    for (const back of returns) {
+      const distance = Math.hypot(cables[i]!.xIn - back.xIn, cables[i]!.yIn - back.yIn);
+      drive = cadd(drive, cmul({ re: 0, im: xAt(distance) }, phasor(back.currentA, back.phaseDeg)));
+    }
     // drive = j X I_c, and the sheath equation wants −j X I_c.
     rhs.push(cmul({ re: 0, im: -1 }, drive));
     for (let j = 0; j < n; j++) {

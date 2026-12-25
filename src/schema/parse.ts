@@ -588,6 +588,10 @@ function parseCircuit(
     errors.push({ code: "PHASES", message: "phases must be a whole number of 1 or more.", path: `${path}.phases` });
     return;
   }
+  if (construction === "3/C" && phaseCount !== 3) {
+    errors.push({ code: "PHASES", message: `Circuit ${id || path} has a 3/C cable, which is always three-phase. Set its phases to three-phase.`, path: `${path}.phases` });
+    return;
+  }
   const placements = Array.isArray(raw.placements) ? raw.placements : null;
   const sets = raw.sets == null ? 1 : numberAt(raw.sets, `${path}.sets`, errors) ?? 1;
   if (!Number.isInteger(sets) || sets < 1) {

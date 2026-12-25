@@ -1088,9 +1088,17 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
     fields.overallDiameter = built.value.overallDiameter ?? undefined;
     if (built.value.construction === "3/C") {
       fields.arrangement = undefined;
+      // A 3/C cable is always three-phase. The return neutral of a single-phase circuit goes with the old cable.
+      if (current && fields.phases === undefined && phaseCountOf(current) !== 3) {
+        fields.phases = 3;
+        if (phaseCountOf(current) === 1 && fields.neutral === undefined) fields.neutral = null;
+      }
       if ((readNumber(fields.sets ?? current?.sets) ?? 1) > 1) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
       if (Array.isArray(current?.placements)) throw new Refusal("SPLIT_MULTICONDUCTOR", "This circuit is split across conduits. A 3/C cable cannot be split.");
     }
+  }
+  if ((fields.construction ?? current?.construction) === "3/C" && fields.phases != null && Number(fields.phases) !== 3) {
+    throw new Refusal("PHASES", "A 3/C cable is always three-phase.");
   }
   const cable = fields.cable ?? current?.cable;
   const shielded = shieldedCable(cable);

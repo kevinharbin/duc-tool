@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Soil entry rules. Core spec section 3, soil thermal resistivity input. */
 
-import type { Issue } from "../engine/types.ts";
+import type { Issue, NormalizedBank } from "../engine/types.ts";
 
 /** Offered for a blank entry [N4]. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, ambientEarthC: 20 } as const;
@@ -18,6 +18,29 @@ export function rhoRangeHint(kmPerW: number | null, name: string): string | null
   const value = kmPerW * 100;
   if (value >= RANGE_CCM_PER_W.low - 1e-9 && value <= RANGE_CCM_PER_W.high + 1e-9) return null;
   return `${name} thermal resistivity is ${Number(value.toPrecision(4))} °C·cm/W, outside the usual ${RANGE_CCM_PER_W.low} to ${RANGE_CCM_PER_W.high}. Check the value and its unit.`;
+}
+
+const CABLE_RANGE_CCM_PER_W = { low: 200, high: 1000 };
+
+/** A hint for insulation or a jacket outside 200 to 1000 °C·cm/W, or null. It catches a value typed in the other unit. */
+export function cableRhoHint(kmPerW: number | null, name: string): string | null {
+  if (kmPerW == null) return null;
+  const { low, high } = CABLE_RANGE_CCM_PER_W;
+  const value = kmPerW * 100;
+  if (value >= low - 1e-9 && value <= high + 1e-9) return null;
+  return `${name} thermal resistivity is ${Number(value.toPrecision(4))} °C·cm/W (${Number(kmPerW.toPrecision(4))} K·m/W), outside the usual ${low} to ${high} °C·cm/W. Check the value and its unit.`;
+}
+
+/** One hint for each material of each circuit that needs it. */
+export function cableRhoWarnings(bank: Pick<NormalizedBank, "circuits" | "conductors">): Issue[] {
+  return bank.circuits.flatMap((circuit) => {
+    const cable = bank.conductors.find((item) => item.circuitId === circuit.id && item.kind === "phase");
+    if (!cable) return [];
+    const insulation = cableRhoHint(cable.insulationRhoKmPerW, "Insulation");
+    // A blank jacket value is the insulation's.
+    const jacket = cable.jacketRhoKmPerW === cable.insulationRhoKmPerW ? null : cableRhoHint(cable.jacketRhoKmPerW, "Jacket");
+    return [insulation, jacket].flatMap((message) => (message ? [{ code: "CABLE_RHO_RANGE", message: `Circuit ${circuit.id}: ${message}`, path: circuit.id }] : []));
+  });
 }
 
 export function soilWarnings(bank: { earthRhoKmPerW: number; concreteRhoKmPerW: number; installation: string }): Issue[] {
