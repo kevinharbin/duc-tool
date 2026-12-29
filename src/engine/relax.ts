@@ -25,6 +25,8 @@ export interface RelaxResult {
   residualA: number;
   converged: boolean;
   cancelled: boolean;
+  /** The temperatures ran away: no steady state at these currents. */
+  runaway?: boolean;
   snap: Map<string, Snapshot>;
   fields: Map<string, ThermalField>;
   mutuals: Map<string, MutualRise>;
@@ -309,7 +311,7 @@ function relax(prep: Prepared, control: RelaxControl): RelaxResult {
     const work = prep.conductors.get(prep.holders.get(item.circuitId)!)!;
     if (work.currentA <= AMP_TOL_A) work.tempC = Math.max(work.tempC, reachedC(prep, work.src.id, snap, fields, mutuals));
   }
-  return { iterations, residualC, residualA, converged, cancelled, snap, fields, mutuals };
+  return { iterations, residualC, residualA, converged, cancelled, runaway, snap, fields, mutuals };
 }
 
 export function safeRelax(prep: Prepared, control: RelaxControl | number): RelaxResult {
