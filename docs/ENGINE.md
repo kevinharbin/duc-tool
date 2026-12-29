@@ -56,9 +56,11 @@ Skin argument, `Rdc` in Ω/m:
 ```
 x = sqrt(8 π f k · 1e-7 / Rdc)
 F(x) = x⁴ / (192 + 0.8 x⁴)                 when x ≤ 2.8
-F(x) = −0.136 − 0.0177 x + 0.0563 x²      when x > 2.8
+F(x) = −0.136 − 0.0177 x + 0.0563 x² − s  when x > 2.8
 Ycs = F(x) with k = ks
 ```
+
+The two ranges do not quite meet: F steps up by 0.0010 at `x = 2.8`. A cable whose steady temperature falls on that step has no solution, so the step is spread out: `s = 0.0010 · (1 − (x − 2.8)/0.1)` up to `x = 2.9`, and 0 above it. AC resistance changes by less than 0.1%.
 
 `ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminium (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
 

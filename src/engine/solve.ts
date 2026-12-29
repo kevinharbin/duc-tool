@@ -398,8 +398,12 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   const SCALE_CAP_A = 20000;
   let lo = 0;
   let hi = 1;
+  // A trial that neither settled nor ran away says nothing about the limit.
+  let unsettled: RelaxResult | null = null;
+  const settledOrOver = () => (relaxed.converged || relaxed.runaway ? null : relaxed);
   applyScale(hi);
   relaxed = runRelax(prep, runtime);
+  unsettled = settledOrOver();
   let guard = 0;
   while (acceptable() && hi < SCALE_CAP_A && guard < 24) {
     lo = hi;
@@ -408,6 +412,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
     if (hi === lo) break;
     applyScale(hi);
     relaxed = runRelax(prep, runtime);
+    unsettled = settledOrOver();
   }
   if (acceptable() && hi >= SCALE_CAP_A) {
     prep.errors.push({
@@ -421,13 +426,18 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
     applyScale(mid);
     relaxed = runRelax(prep, runtime);
     if (acceptable()) lo = mid;
-    else hi = mid;
+    else {
+      hi = mid;
+      unsettled = settledOrOver();
+    }
   }
   applyScale(lo);
   const best = runRelax(prep, runtime);
   if (!best.converged) return nonConvergence(prep, bank, rating, best);
   relaxed = best;
   const limitingNow = conductorsAtLimit(prep, best);
+  // The search stopped under such a trial, and nothing is at its limit: this is not the rating.
+  if (unsettled && Object.values(limitingNow).every((ids) => ids.length === 0)) return nonConvergence(prep, bank, rating, unsettled);
   for (const id of limitingNow.fixedCurrent) {
     const work = prep.conductors.get(id)!;
     prep.warnings.push({

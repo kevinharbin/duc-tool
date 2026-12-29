@@ -46,13 +46,28 @@ export function besselArgument(rdcOhmPerM: number, kFactor: number, frequencyHz:
   return Math.sqrt((8 * Math.PI * frequencyHz * 1e-7 * kFactor) / rdcOhmPerM);
 }
 
-/** Loss fraction F(x) from the Bessel argument. */
+const RANGE_END = 2.8;
+/** The step between the two ranges is spread over this much of x. */
+const JOIN_WIDTH = 0.1;
+const lowRange = (x: number) => x ** 4 / (192 + 0.8 * x ** 4);
+const highRange = (x: number) => -0.136 - 0.0177 * x + 0.0563 * x * x;
+const STEP = highRange(RANGE_END) - lowRange(RANGE_END);
+
+/**
+ * Loss fraction F(x) from the Bessel argument.
+ *
+ * The two ranges do not quite meet: F steps up by 0.0010 at x = 2.8. A cable
+ * whose steady temperature falls on that step has no solution, and the
+ * iteration swings between its two sides. So the step is spread over a short
+ * range of x. That changes F by at most 0.0010, below x = 2.9 only.
+ */
 export function besselLossFraction(x: number): number {
-  if (x <= 2.8) {
+  if (x <= RANGE_END) {
     const x4 = x * x * x * x;
     return x4 / (192 + 0.8 * x4);
   }
-  return -0.136 - 0.0177 * x + 0.0563 * x * x;
+  const past = (x - RANGE_END) / JOIN_WIDTH;
+  return highRange(x) - (past < 1 ? STEP * (1 - past) : 0);
 }
 
 export function skinFactor(rdcOhmPerM: number, ks: number, frequencyHz: number): number {
