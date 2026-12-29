@@ -30,6 +30,24 @@ describe("sheath matrix", () => {
     for (const row of solved) expect(row.ysc).toBeCloseTo(hand, 2);
   });
 
+  it("matches the closed form of three cables in a flat row, where the shields differ", () => {
+    const [rs, rdc, dsm] = [240, 80, 1.3];
+    for (const s of [4, 9, 40]) {
+      const cables = ["A", "B", "C"].map((phase, i) => ({ id: phase, xIn: i * s, yIn: 30, currentA: 300, phaseDeg: phaseAngleDeg(phase), shieldResistanceMicroOhmPerFt: rs, shieldMeanDiameterIn: dsm, conductorRdcMicroOhmPerFt: rdc }));
+      const xm = 52.92 * Math.log10((2 * s) / dsm);
+      const step = 52.92 * Math.log10(2);
+      const [p, q] = [rs / (xm + step), rs / (xm - step / 3)];
+      const [sum, skew, under] = [p * p + 3 * q * q + 4, 2 * Math.sqrt(3) * (p - q), 4 * (p * p + 1) * (q * q + 1)];
+      const hand = [(sum + skew) / under, 1 / (q * q + 1), (sum - skew) / under].map((part) => (part * rs) / rdc);
+      solveSheathCurrents(cables, 60).forEach((row, i) => expect(row.ysc).toBeCloseTo(hand[i]!, 6));
+    }
+  });
+
+  it("leaves a shield with no other shield to come back in without circulating current", () => {
+    const [alone] = solveSheathCurrents([{ id: "A", xIn: 0, yIn: 30, currentA: 300, phaseDeg: 0, shieldResistanceMicroOhmPerFt: 240, shieldMeanDiameterIn: 1.3, conductorRdcMicroOhmPerFt: 80 }], 60);
+    expect(alone!.sheathCurrentA).toBeCloseTo(0, 6);
+  });
+
   it("places cradled cables on the conduit wall, with the second one at the bottom", () => {
     const parsed = parseProject({
       fileType: "duc.dbank",

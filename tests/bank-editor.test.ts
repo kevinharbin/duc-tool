@@ -211,9 +211,9 @@ describe("circuits", () => {
     must(session, { command: "circuit.update", id: "C1", circuit: { sets: 2 } });
     const one = run(session).result!.normal!.conductors;
     // From a separate solve of the same six shields at the packed positions, outside this repo's code,
-    // with one current in all phases of a circuit.
-    const separateTwo = [0.0554, 0.2138, 0.2019, 0.0492, 0.3369, 0.3226];
-    const separateOne = [0.0559, 0.2169, 0.2046, 0.049, 0.3332, 0.3189];
+    // with one current in all phases of a circuit and shield currents that add to zero.
+    const separateTwo = [0.0557, 0.1972, 0.2187, 0.0462, 0.3175, 0.344];
+    const separateOne = [0.0563, 0.2, 0.2219, 0.046, 0.3139, 0.3401];
     two.forEach((item, i) => expect(item.ysc).toBeCloseTo(separateTwo[i]!, 3));
     one.forEach((item, i) => expect(item.ysc).toBeCloseTo(separateOne[i]!, 3));
   });

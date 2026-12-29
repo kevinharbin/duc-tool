@@ -11,9 +11,10 @@
  * one matrix: the mutual reactance between cable i and cable k is
  *   X_ik = K · log10(D_ref / d_ik)    i ≠ k
  *   X_ii = K · log10(D_ref / (Dsm_i / 2))
- * with K = 52.92 · (f/60) µΩ/ft when distances are in inches. D_ref is a
- * remote return distance; it cancels for a balanced set. Sheath currents
- * satisfy (Rs + j X) I_s = −j X I_c.
+ * with K = 52.92 · (f/60) µΩ/ft when distances are in inches. Sheath currents
+ * satisfy (Rs + j X) I_s + j X I_c = V, with the same end voltage V on every
+ * shield of the group, and they add to zero: current that goes out in one shield
+ * comes back in the others, not in the earth. D_ref then cancels for any layout.
  * A single-phase circuit has two opposite currents. A separate neutral has no
  * shield, so it is a bare return current that only adds to the right-hand side.
  *
@@ -136,7 +137,11 @@ export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: num
       a[i]![j] = { re: resistance, im: x[i]![j]! };
     }
   }
-  const is = solveComplex(a, rhs);
+  // With no end voltage the currents need not add to zero. The voltage that makes them do so is common to every shield.
+  const free = solveComplex(a, rhs);
+  const perVolt = solveComplex(a, rhs.map(() => ({ re: 1, im: 0 })));
+  const volts = cdiv(free.reduce(cadd, ZERO), perVolt.reduce(cadd, ZERO));
+  const is = free.map((current, i) => csub(current, cmul(volts, perVolt[i]!)));
   return cables.map((c, i) => {
     const current = cabs(is[i] ?? ZERO);
     // I² · Rs with Rs in µΩ/ft is watts per foot after × 10⁻⁶.

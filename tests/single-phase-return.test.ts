@@ -46,11 +46,10 @@ describe("return current of a single-phase circuit", () => {
     for (const row of solveSheathCurrents(pair, 60)) expect(row.ysc).toBeCloseTo((rs / rdc) * (xm ** 2 / (xm ** 2 + rs ** 2)), 4);
   });
 
-  it("does not depend on a far reference when a bare neutral brings the current back", () => {
+  it("needs another shield for a circulating current when a bare neutral brings the line current back", () => {
     const line = { id: "L", xIn: 0, yIn: 0, currentA: 300, phaseDeg: 0, shieldResistanceMicroOhmPerFt: 900, shieldMeanDiameterIn: 0.987, conductorRdcMicroOhmPerFt: 50 };
-    const [alone] = solveSheathCurrents([line], 60);
     const [paired] = solveSheathCurrents([line], 60, [{ xIn: 1.172, yIn: 0, currentA: 300, phaseDeg: 180 }]);
-    expect(paired!.sheathCurrentA).toBeLessThan(0.1 * alone!.sheathCurrentA);
+    expect(paired!.sheathCurrentA).toBeCloseTo(0, 6);
   });
 
   for (const [name, extra] of [["line to neutral", { phases: 1, ...NEUTRAL }], ["line to line", { phases: 2 }]] as const) {
