@@ -15,6 +15,10 @@
  * satisfy (Rs + j X) I_s + j X I_c = V, with the same end voltage V on every
  * shield of the group, and they add to zero: current that goes out in one shield
  * comes back in the others, not in the earth. D_ref then cancels for any layout.
+ * Cables turn about one another along a run, so how the cables of one duct lie
+ * against those of the next is not known. The mean of log d over every turn is
+ * the log of the distance between the duct centres, so d_ik is that distance for
+ * cables in different ducts. Within a duct it is the distance between the cables.
  * A single-phase circuit has two opposite currents. A separate neutral has no
  * shield, so it is a bare return current that only adds to the right-hand side.
  *
@@ -25,10 +29,15 @@
 import { asMicroOhmPerFt, type MicroOhmPerFt } from "./units.ts";
 import { XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ } from "./shield.ts";
 
-export interface SheathCableInput {
-  id: string;
+/** Where a cable is, and the centre of the duct that holds it. */
+export interface CablePlace {
   xIn: number;
   yIn: number;
+  duct?: { id: string; xIn: number; yIn: number };
+}
+
+export interface SheathCableInput extends CablePlace {
+  id: string;
   currentA: number;
   /** The part of currentA that does not come back in this cable's own shield. All of it when left out. */
   outsideA?: number;
@@ -40,9 +49,7 @@ export interface SheathCableInput {
 }
 
 /** Current in a conductor with no shield, such as the neutral of a single-phase circuit. */
-export interface ReturnCurrent {
-  xIn: number;
-  yIn: number;
+export interface ReturnCurrent extends CablePlace {
   currentA: number;
   phaseDeg: number;
 }
@@ -99,6 +106,11 @@ function phasor(magnitude: number, deg: number): C {
   return { re: magnitude * Math.cos(rad), im: magnitude * Math.sin(rad) };
 }
 
+function distanceIn(a: CablePlace, b: CablePlace): number {
+  const [from, to] = a.duct && b.duct && a.duct.id !== b.duct.id ? [a.duct, b.duct] : [a, b];
+  return Math.hypot(from.xIn - to.xIn, from.yIn - to.yIn);
+}
+
 /**
  * Solve sheath currents for one solidly bonded group.
  * Cables closer than 0.01 in are treated as 0.01 in apart so the log stays finite.
@@ -113,10 +125,7 @@ export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: num
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       if (i === j) x[i]![j] = xAt(cables[i]!.shieldMeanDiameterIn / 2);
-      else {
-        const d = Math.hypot(cables[i]!.xIn - cables[j]!.xIn, cables[i]!.yIn - cables[j]!.yIn);
-        x[i]![j] = xAt(d);
-      }
+      else x[i]![j] = xAt(distanceIn(cables[i]!, cables[j]!));
     }
   }
   const ic = cables.map((c) => phasor(c.outsideA ?? c.currentA, c.phaseDeg));
@@ -127,8 +136,7 @@ export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: num
     let drive: C = ZERO;
     for (let j = 0; j < n; j++) drive = cadd(drive, cmul({ re: 0, im: x[i]![j]! }, ic[j]!));
     for (const back of returns) {
-      const distance = Math.hypot(cables[i]!.xIn - back.xIn, cables[i]!.yIn - back.yIn);
-      drive = cadd(drive, cmul({ re: 0, im: xAt(distance) }, phasor(back.currentA, back.phaseDeg)));
+      drive = cadd(drive, cmul({ re: 0, im: xAt(distanceIn(cables[i]!, back)) }, phasor(back.currentA, back.phaseDeg)));
     }
     // drive = j X I_c, and the sheath equation wants −j X I_c.
     rhs.push(cmul({ re: 0, im: -1 }, drive));

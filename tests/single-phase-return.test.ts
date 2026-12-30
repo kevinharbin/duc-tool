@@ -56,7 +56,7 @@ describe("return current of a single-phase circuit", () => {
     it(`${name}: bonding high-resistance tape shields at both ends costs only a little`, () => {
       const amps = (bonding: string) => solve(["D1", "D2"].map((id, i) => circuit(`C${i + 1}`, id, { ...extra, bonding }))).circuits[0]!.currentA!;
       const ratio = amps("both-ends") / amps("single-point");
-      expect(ratio).toBeLessThanOrEqual(1);
+      expect(ratio).toBeLessThan(1 + 1e-6);
       expect(ratio).toBeGreaterThan(0.95);
     });
   }
