@@ -223,6 +223,21 @@ export function groundDiameter(rows: readonly CableRow[], size: string, material
   return row && typeof odIn === "number" ? { odIn, rowId: row.id } : null;
 }
 
+/**
+ * Centre distance of touching phase conductors, metres, from the same cable
+ * the run uses: the outside of a 1/C cable, or of one core of a 3/C cable,
+ * whose jacket is around all three. Null when the row cannot be calculated.
+ */
+export function touchingSpacingM(row: CableRow): number | null {
+  const made = cableFromRow(row, { insulationRho: "1", shieldRdc20: "1" });
+  if (!made.ok) return null;
+  const { cable, construction } = made.value;
+  const at = (value: unknown) => (typeof value === "string" ? Number.parseFloat(value) : 0) * 0.0254;
+  if (construction === "1/C") return at(cable.jacketOuterDiameter);
+  const shield = cable.coreAssembly === "screened" ? (cable.shield as Record<string, unknown> | undefined) : undefined;
+  return shield ? at(shield.meanDiameter) + at(shield.wireDiameter ?? shield.thickness) : at(cable.insulationOuterDiameter);
+}
+
 function blank(value: unknown): boolean {
   return value == null || (typeof value === "string" && value.trim() === "");
 }

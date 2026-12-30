@@ -6,8 +6,8 @@
  * conductors, Cu or Al (Kevin Harbin, 2026-12-02, issue #109). No built-in
  * row is segmental; a segmental conductor needs its own ks and kp.
  *
- * Ycp needs a phase spacing. A library row does not carry one, so Ycp is 0
- * and flagged until the caller supplies a spacing.
+ * Ycp needs a phase spacing. The caller gives it: `cable.pick` uses touching
+ * cables unless told otherwise. With none, Ycp is 0 and flagged.
  */
 
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../engine/electrical.ts";
@@ -107,7 +107,7 @@ function proximity(row: CableRow, rdcOhmPerM: number, kp: number, frequencyHz: n
     return 0;
   }
   if (!(options.spacingM != null && options.spacingM > 0) || typeof row.cond_od_in !== "number") {
-    flags.push("Ycp omitted: phase spacing is not on the library row");
+    flags.push("Ycp omitted: the phase spacing is not known");
     return 0;
   }
   return proximityFactor(rdcOhmPerM, kp, frequencyHz, row.cond_od_in * 0.0254, options.spacingM);
