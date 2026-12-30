@@ -82,27 +82,20 @@ describe("cascading cable picker", () => {
     expect(rowLabel({ ...checked!, flags: ["suspected_vendor_typo:cond_od_in"] }, checkedCableIds)).toBe("EXAMPLE DATA");
   });
 
-  it("computes Rac from Rdc(T)·(1+Ycs+Ycp) and flags a user override", () => {
+  it("computes Rac from Rdc(T)·(1+Ycs+Ycp)", () => {
     const row = builtinCables.find((item) => item.id === "SW-10000-4_0")!;
     const rac = computeRac(row);
     const rdcFt = scaleResistance(0.051 / 1000, defaultAlpha("Cu"), 25, 90);
     const ycs = skinFactor(rdcFt / 0.3048, 1, 60);
-    expect(rac.computedRacOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs), 12);
+    expect(rac.racOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs), 12);
     expect(rac.ycp).toBe(0);
     expect(rac.flags).toContain("Ycp omitted: the phase spacing is not known");
-    expect(rac.override).toBe(false);
 
     const spaced = computeRac(row, { spacingM: 0.02 });
     const ycp = proximityFactor(rdcFt / 0.3048, 1, 60, 0.512 * 0.0254, 0.02);
     expect(spaced.ycp).toBeCloseTo(ycp, 12);
-    expect(spaced.computedRacOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs + ycp), 12);
+    expect(spaced.racOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs + ycp), 12);
     expect(spaced.flags.some((flag) => flag.startsWith("Ycp omitted"))).toBe(false);
-
-    const overridden = computeRac(row, { racOverrideOhmPerFt: 0.001 });
-    expect(overridden.override).toBe(true);
-    expect(overridden.racOhmPerFt).toBe(0.001);
-    expect(overridden.flags).toContain("user override");
-    expect(overridden.computedRacOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs), 12);
   });
 
   it("shows the resistance of touching cables, the same as the run gives", () => {
@@ -171,14 +164,12 @@ describe("cascading cable picker", () => {
       command: "cable.pick",
       library: "placeholder",
       selection,
-      racOverrideOhmPerFt: 1,
     });
     expect(response.ok).toBe(true);
     expect(response.libraryVersion).toBe("placeholder-EXAMPLE-DATA");
     expect(response.libraryRowCount).toBe(3);
     expect(response.picker?.resolved?.label).toBe("EXAMPLE DATA");
-    expect(response.picker?.resolved?.flags).toContain("user override");
-    expect(response.picker?.resolved?.rac.racOhmPerFt).toBe(1);
+    expect(response.picker?.resolved?.rac.racOhmPerFt).toBeGreaterThan(0);
     expect(response.picker?.resolved?.odIn).toBe(0.2);
   });
 });

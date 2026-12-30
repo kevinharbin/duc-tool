@@ -102,7 +102,6 @@ export interface CommandRequest extends EditorRequest {
   frequencyHz?: number;
   ks?: number;
   kp?: number;
-  racOverrideOhmPerFt?: number;
   /** cable.pick: leaves out built-in rows that cannot be calculated. */
   usableOnly?: boolean;
   /** cable.pick: a level with one value left is chosen without asking. */

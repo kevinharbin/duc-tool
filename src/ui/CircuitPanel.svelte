@@ -302,7 +302,7 @@
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
-    <CablePicker {units} project={session} {raw} {start} onresolve={resolved} />
+    <CablePicker project={session} {raw} {start} onresolve={resolved} />
     {#if rowId}
       <button type="button" disabled={locked} onclick={() => { const id = rowId!; problem = edit({ command: "cable.add", copyOf: id }) ?? `${id} was copied as a draft. It is under Project cable types below.`; }}>Copy to project and edit</button>
     {/if}

@@ -83,7 +83,6 @@ function resolveCable(row: CableRow, checked: ReadonlySet<string>, request: Comm
     kp: request.kp,
     spacingM: request.spacingM ?? touchingSpacingM(row) ?? undefined,
     phaseCount: request.phaseCount,
-    racOverrideOhmPerFt: request.racOverrideOhmPerFt,
   });
   return {
     id: row.id,

@@ -23,7 +23,6 @@ export interface RacOptions {
   spacingM?: number;
   /** 1 forces Ycp to 0. Omitted with a spacing uses the proximity factor. */
   phaseCount?: number;
-  racOverrideOhmPerFt?: number;
 }
 
 export interface RacComputation {
@@ -39,9 +38,7 @@ export interface RacComputation {
   rdcAtTempOhmPerFt: number | null;
   ycs: number | null;
   ycp: number | null;
-  computedRacOhmPerFt: number | null;
   racOhmPerFt: number | null;
-  override: boolean;
   flags: string[];
 }
 
@@ -79,8 +76,6 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
     ycp = proximity(row, rdcOhmPerM, kp, frequencyHz, options, flags);
     computed = rdcAtTempOhmPerFt * (1 + ycs + ycp);
   }
-  const override = typeof options.racOverrideOhmPerFt === "number" && Number.isFinite(options.racOverrideOhmPerFt);
-  if (override) flags.push("user override");
   return {
     temperatureC,
     temperatureProvenance,
@@ -94,9 +89,7 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
     rdcAtTempOhmPerFt,
     ycs,
     ycp,
-    computedRacOhmPerFt: computed,
-    racOhmPerFt: override ? options.racOverrideOhmPerFt! : computed,
-    override,
+    racOhmPerFt: computed,
     flags,
   };
 }

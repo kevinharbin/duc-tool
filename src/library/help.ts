@@ -158,7 +158,6 @@ export const HELP = {
   insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it, so a published value for the material is offered.",
   jacketRho: "Thermal resistivity of the jacket. Leave it blank to use the insulation value.",
   shieldResistance: "Resistance of the metal shield to direct current. It decides how much current circulates when both ends are bonded. The offered value is the least this shield can have, worked out from its size. A real tape is higher, so the offer gives a lower ampacity.",
-  racOverride: "Rac is the resistance of the conductor to alternating current, which is a little higher than to direct current. A value entered here replaces the computed one in this picker.",
 
   // Cables entered in the project
   rowStatus: "Draft while it is being entered, approved once a second person has checked it, retired when it should no longer be used.",

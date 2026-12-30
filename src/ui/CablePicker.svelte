@@ -6,10 +6,8 @@
   import "../commands/register-cables.ts";
   import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
 
-  import { readResistance } from "../schema/parse.ts";
 
   interface Props {
-    units?: "us" | "si";
     /** Told which row the choices lead to, or null. With it, the row can be put in a circuit. */
     onresolve?: (id: string | null) => void;
     /** The open project, whose own cables are then offered too. */
@@ -19,7 +17,7 @@
     /** The levels to start from, such as those of the last cable used. */
     start?: Record<string, string>;
   }
-  let { units = "us", onresolve, project, raw, start = {} }: Props = $props();
+  let { onresolve, project, raw, start = {} }: Props = $props();
 
   const alone = createSession();
   let session = $derived((void raw, project ?? alone));
@@ -29,7 +27,6 @@
 
   // The start is read once. Later choices are the user's.
   let selection = $state<Record<string, string>>(untrack(() => ({ ...start })));
-  let overrideText = $state("");
 
   const LEVEL_HELP: Record<PickerLevel, HelpKey> = {
     family: "family", voltageLevel: "voltageLevel", material: "material", configuration: "configuration", size: "size",
@@ -37,7 +34,6 @@
     overallOd: "overallOd", catalogNumber: "catalogNumber", id: "libraryId",
   };
 
-  let override = $derived(overrideText.trim() ? readResistance(overrideText, units) ?? undefined : undefined);
 
   let view = $derived(
     executeCommand(session, {
@@ -46,7 +42,6 @@
       drafts,
       usableOnly: !showUnusable,
       fillSingle: true,
-      racOverrideOhmPerFt: override == null ? undefined : override * 0.3048,
     }),
   );
 
@@ -76,7 +71,6 @@
 
   function resetPicker() {
     selection = {};
-    overrideText = "";
   }
 
   function assemblyLabel(assembly: "screened" | "belted" | "unscreened"): string {
@@ -88,14 +82,6 @@
   function formatOhm(value: number | null): string {
     if (value == null || !Number.isFinite(value)) return "not computed";
     return `${value.toPrecision(4)} Ω/ft`;
-  }
-
-  function syncValue(node: HTMLInputElement, value: string) {
-    const apply = (next: string) => {
-      if (node.value !== next) node.value = next;
-    };
-    apply(value);
-    return { update: apply };
   }
 </script>
 
@@ -150,7 +136,7 @@
           Ycp {cable.rac.ycp == null ? "—" : cable.rac.ycp.toPrecision(4)}.
         </p>
         <p class="report">
-          Report: {cable.id}; OD {cable.odIn ?? "n/a"} in; {cable.sourceTag}; Rac {formatOhm(cable.rac.racOhmPerFt)}{cable.rac.override ? "; user override" : ""}.
+          Report: {cable.id}; OD {cable.odIn ?? "n/a"} in; {cable.sourceTag}; Rac {formatOhm(cable.rac.racOhmPerFt)}.
         </p>
         <ul>
           {#each cable.flags as flag}
@@ -160,15 +146,9 @@
       </div>
     {/if}
   {/if}
-  <div class="overrides">
-    <label data-tip="racOverride">
-      <span class="tip">Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})</span>
-      <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
-    </label>
-    <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
-  </div>
+  <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
   <p class="note">
-    The resistance shown is for phase cables that touch. A Rac override replaces the computed value and is flagged.
+    The resistance shown is for phase cables that touch.
     ks and kp are 1, the value for round solid and stranded conductors.
   </p>
 </section>
@@ -232,30 +212,13 @@
     margin: 0.4rem 0 0;
     padding-left: 1.1rem;
   }
-  .overrides {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem;
-    align-items: end;
-    margin-top: 0.8rem;
-  }
   label {
     display: grid;
     gap: 0.2rem;
     font-size: 0.9rem;
   }
-  input {
-    font: inherit;
-    padding: 0.3rem 0.45rem;
-    border: 1px solid #c9c0b2;
-    border-radius: 0.3rem;
-    width: 10rem;
-    max-width: 100%;
-  }
-  .drafts input {
-    width: auto;
-  }
   .reset {
+    margin-top: 0.8rem;
     background: transparent;
   }
   .note {
