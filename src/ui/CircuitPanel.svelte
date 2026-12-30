@@ -364,7 +364,7 @@
         <summary>Cable values</summary>
         {#each cableValues(circuit) as item (item.key)}
           <div class="cable-value">
-            <Field tip={CABLE_VALUE_HELP[item.key]!} label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed ? "entered, changed from the library" : item.listed ? "listed value, not from its sheet" : "library"} oncommit={setCable(id, item.key)} />
+            <Field tip={CABLE_VALUE_HELP[item.key]!} label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed && item.value === "" ? "blank, the library has a value" : item.changed ? "entered, changed from the library" : item.listed ? "listed value, not from its sheet" : "library"} oncommit={setCable(id, item.key)} />
             {#if item.changed}<button type="button" disabled={locked} onclick={() => tell(edit({ command: "circuit.update", bankId, id, resetCable: [item.key] }))}>Reset to library ({item.libraryText})</button>{/if}
           </div>
         {/each}

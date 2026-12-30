@@ -468,7 +468,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
 
   const lossy = bank.circuits.filter((circuit) => circuit.dielectricMissing).map((circuit) => circuit.id);
-  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: this looks like shielded cable of 15 kV or more, and its dielectric loss is not counted, so the ampacity shown is too high. Choose the cable from the library again to count it.`, path: lossy[0]! });
+  if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: this looks like shielded cable of 15 kV or more, and its dielectric loss is not counted, so the ampacity shown is too high. Choose the cable from the library again to count it, or reset its insulation loss factor under Cable values.`, path: lossy[0]! });
   const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
   if (open.length > 0) {
     warnings.push({

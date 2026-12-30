@@ -33,7 +33,7 @@ export interface LibraryChange {
 }
 
 /** An older file lacks these. They cannot be cleared by hand, so a missing one is not the user's choice. */
-const DIELECTRIC = ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"];
+export const DIELECTRIC = ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"];
 
 /** Cable fields that come from the row. The rest are the user's. */
 const FROM_ROW = ["libraryId", "material", "rdc20", "conductorDiameter", "insulationOuterDiameter", "tempNormalC", "tempEmergC", "tempEmergSource", "jacketOuterDiameter", "jacketThickness", "shield", "coreAssembly", ...DIELECTRIC];
@@ -89,6 +89,13 @@ function differs(use: Use, now: Raw): boolean {
   return Object.entries(now).some(([key, value]) => !same(use.item[key], value) && !(key === "construction" && use.item[key] == null && value === "1/C"));
 }
 
+/** True for a cable of an older file, saved before its dielectric loss was counted. An entered loss is the user's own and stays. */
+function gainsLoss(use: Use, now: Raw): boolean {
+  const cable = use.item.cable;
+  return isRaw(cable) && isRaw(now.cable) && cable.dielectricOuterDiameter == null && now.cable.dielectricOuterDiameter != null
+    && [use.item.dielectricLoss, cable.dielectricLoss, cable.wd].every((value) => value == null);
+}
+
 function builtinRow(kind: Use["kind"], id: string, source: RowSource | null): Raw | null {
   const row = (kind === "conduit" ? findConduitType(id) : source?.row(id)) as unknown as Raw | undefined;
   // The single-file build leaves the sheet links out, so they are not part of a snapshot.
@@ -132,7 +139,8 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
     if (!before) continue;
     const after = builtinRow(use.kind, use.id, source);
     const now = after ? present(use, before, source) : null;
-    if (after && (same(before, after) || (now && !differs(use, now)))) continue;
+    const gains = now != null && gainsLoss(use, now);
+    if (after && ((same(before, after) && !gains) || (now && !differs(use, now)))) continue;
     const key = `${use.kind}|${use.id}`;
     const change = out.get(key) ?? {
       kind: use.kind,
@@ -141,6 +149,9 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
       fields: after ? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((field) => !same(before[field], after[field])).map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })) : [],
       uses: [],
     };
+    if (gains && !change.fields.some((item) => item.field === "insulationLossFactor")) {
+      change.fields.push({ field: "insulationLossFactor", before: null, after: ((now as Raw).cable as Raw).insulationLossFactor });
+    }
     change.uses.push({ path: use.path, bank: use.bank, item: String(use.item.id ?? "") });
     out.set(key, change);
   }
