@@ -26,7 +26,8 @@ import { bankChecks } from "../engine/bank-checks.ts";
 import { reinforcedLabel, reinforcedSolverBank } from "../engine/reinforced.ts";
 import { bankLayout, bankOf, rawBanks, rawList, unitsOf } from "../schema/layout.ts";
 import { isRaw } from "../schema/raw.ts";
-import { allConduitTypes, allSpacers } from "../library/project-library.ts";
+import { projectConduitTypes, allConduitTypes, allSpacers } from "../library/project-library.ts";
+import { conduitTemplate, readConduitCsv, writeConduitCsv } from "../library/conduit-csv.ts";
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
 import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
@@ -82,7 +83,7 @@ export interface CommandRequest extends EditorRequest {
   layers?: string[];
   /** drawing.export for scope project: one file with every bank, or a file per bank. Omitted, the last choice of the project. */
   packaging?: string;
-  /** cable.export: a header and column notes, with no rows. */
+  /** cable.export, conduitType.export: a header and column notes, with no rows. */
   template?: boolean;
   /** cable.pick: also offer project rows that are still drafts. */
   drafts?: boolean;
@@ -145,10 +146,12 @@ export interface CommandResponse {
   projectDrawing?: ProjectDrawing;
   /** spacer.list: built-in rows, then the project's own. */
   spacers?: SpacerRow[];
-  /** cable.export */
+  /** cable.export, conduitType.export */
   csv?: { fileName: string; text: string };
   /** cable.add, cable.update: what the rows still need, by row and column. */
   cableIssues?: CellIssue[];
+  /** conduitType.add with csv: rows that were left out, and things to know. */
+  conduitIssues?: CellIssue[];
   saved?: unknown;
   provenance?: ProvenanceEntry[];
   revisionLog?: RevisionEntry[];
@@ -295,7 +298,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "undo" || command === "redo") {
     return historyCommand(session, command);
   }
-  if (command === "cable.export") return exportCables(session, request);
+  if (command === "cable.export" || command === "conduitType.export") return exportLibrary(session, request);
   if (command === "spacer.list") {
     return {
       ...base(session, command, true),
@@ -391,7 +394,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
   if (command === "results.get") return getResults(session, request);
   return base(session, command, false, [{
     code: "NOT_IMPLEMENTED",
-    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, spacer.list, bank.list, bank.get, validate, calc.run, results.get, report.export, results.check, library.changes, drawing.export.`,
+    message: `Command '${command}' is not in this build. Implemented: project.create, project.open, project.save, document.set, batch, ${EDITOR_COMMANDS.join(", ")}, review.list, ${REVIEW_COMMANDS.join(", ")}, undo, redo, cable.pick, cable.export, conduitType.export, spacer.list, bank.list, bank.get, validate, calc.run, results.get, report.export, results.check, library.changes, drawing.export.`,
   }]);
 }
 
@@ -687,12 +690,15 @@ export function packCalcRun(
 }
 
 /** The project's cable rows as CSV, in project units unless the request names others. */
-function exportCables(session: Session, request: CommandRequest): CommandResponse {
+function exportLibrary(session: Session, request: CommandRequest): CommandResponse {
   const units = request.units ?? (session.parsed?.project?.units === "si" ? "si" : "us");
-  if (request.template) return { ...base(session, request.command, true), csv: { fileName: "cable-template.csv", text: vendorTemplate(units) } };
+  const conduits = request.command === "conduitType.export";
+  const file = (fileName: string, text: string) => ({ ...base(session, request.command, true), csv: { fileName, text } });
+  if (request.template) return conduits ? file("conduit-template.csv", conduitTemplate(units)) : file("cable-template.csv", vendorTemplate(units));
   if (!session.document) return base(session, request.command, false, [{ code: "NO_PROJECT", message: "Open a project before this command." }]);
   const name = fileSafe(session.parsed?.project?.name ?? "project");
-  return { ...base(session, request.command, true), csv: { fileName: `${name}-cables.csv`, text: writeVendorCsv(projectCables(session.document.raw), units) } };
+  const raw = session.document.raw;
+  return conduits ? file(`${name}-conduits.csv`, writeConduitCsv(projectConduitTypes(raw), units)) : file(`${name}-cables.csv`, writeVendorCsv(projectCables(raw), units));
 }
 
 function cableIssuesOf(session: Session, request: CommandRequest): CellIssue[] {
@@ -927,6 +933,7 @@ function writeCommand(session: Session, request: CommandRequest): CommandRespons
   const parsed = reparse(session);
   return {
     ...(command.startsWith("cable.") ? { cableIssues: cableIssuesOf(session, request) } : {}),
+    ...(command === "conduitType.add" && request.csv != null ? { conduitIssues: readConduitCsv(String(request.csv)).issues } : {}),
     ...base(session, command, parsed.ok, parsed.errors, parsed.warnings),
     ...documentView(session),
     author,

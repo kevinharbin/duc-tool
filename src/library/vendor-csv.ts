@@ -338,7 +338,7 @@ export function readVendorCsv(input: string): CsvRead {
   return { rows, issues };
 }
 
-const quote = (value: string) => (/[",\r\n\t]|^\s|\s$|^#/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+export const quoteCell = (value: string) => (/[",\r\n\t]|^\s|\s$|^#/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 /** Rows by type_id, columns always in the same order. A value already in the asked unit is written as it was entered. */
 export function writeVendorCsv(rows: readonly VendorRow[], units: "us" | "si"): string {
@@ -357,7 +357,7 @@ export function writeVendorCsv(rows: readonly VendorRow[], units: "us" | "si"): 
       return String(Number((number * factor).toPrecision(units === "us" ? 9 : 12)));
     }));
   }
-  return `${lines.map((cells) => cells.map(quote).join(",")).join("\r\n")}\r\n`;
+  return `${lines.map((cells) => cells.map(quoteCell).join(",")).join("\r\n")}\r\n`;
 }
 
 /** Header and one line of notes. The line starts with #, so it is skipped if it is left in the file. */

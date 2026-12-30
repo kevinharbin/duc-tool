@@ -19,12 +19,13 @@ import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
 import { DIELECTRIC, libraryUpdateWrites } from "./data-snapshot.ts";
 import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
-import { findConduitType } from "../library/conduits.ts";
+import { CONDUIT_TYPES, findConduitType } from "../library/conduits.ts";
+import { readConduitCsv } from "../library/conduit-csv.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
 import { tradeSizeOd } from "../library/spacers.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import type { CableRow } from "../library/types.ts";
-import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, type VendorRow } from "../library/vendor-csv.ts";
+import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, type CellIssue, type VendorRow } from "../library/vendor-csv.ts";
 import {
   bankOf,
   bankLayout,
@@ -99,9 +100,9 @@ export interface EditorRequest {
   set?: number;
   /** circuit.move with phase "ground": which ground entry, from 1. Default 1. */
   groundEntry?: number;
-  /** cable.add: CSV text, or rows pasted from a spreadsheet. */
+  /** cable.add, conduitType.add: CSV text, or rows pasted from a spreadsheet. */
   csv?: string;
-  /** cable.add: a row with a type_id already in the project takes its place. */
+  /** cable.add, conduitType.add with csv: a row with a type_id already in the project takes its place. */
   replace?: boolean;
   /** cable.add, conduitType.add, spacer.add: the library row to copy. */
   copyOf?: string;
@@ -188,7 +189,7 @@ const PROJECT_COMMANDS: Record<string, (root: Raw, request: EditorRequest) => Wr
   "standards.clear": standardsClear,
   "cable.add": cableAdd,
   "cable.update": cableUpdate,
-  "conduitType.add": (root, request) => libraryAdd(root, request, "conduitTypes"),
+  "conduitType.add": (root, request) => (request.csv != null ? conduitTypesImport(root, request) : libraryAdd(root, request, "conduitTypes")),
   "conduitType.update": (root, request) => libraryUpdate(root, request, "conduitTypes"),
   "spacer.add": (root, request) => libraryAdd(root, request, "spacers"),
   "spacer.update": (root, request) => libraryUpdate(root, request, "spacers"),
@@ -885,6 +886,21 @@ function libraryAdd(root: Raw, request: EditorRequest, kind: LibraryKind): Write
   return [{ path: `library.${kind}[${projectRows(root, kind).length}]`, value: dropBlank(row) }];
 }
 
+/** Every usable row of a CSV file in one step. */
+function conduitTypesImport(root: Raw, request: EditorRequest): Write[] {
+  const read = readConduitCsv(String(request.csv));
+  if (read.rows.length === 0) throw new Refusal("CSV", csvProblem(read.issues));
+  const next = [...projectRows(root, "conduitTypes")];
+  const same = (a: unknown, b: unknown) => String(a ?? "").toLowerCase() === String(b).toLowerCase();
+  for (const row of read.rows) {
+    if (CONDUIT_TYPES.some((type) => same(type.id, row.id))) throw new Refusal("TYPE_ID", `'${String(row.id)}' is a built-in row. Give the project row another type_id.`);
+    const at = next.findIndex((item) => same(item.id, row.id));
+    if (at >= 0 && !request.replace) throw new Refusal("TYPE_ID", `'${String(row.id)}' is already in the project. Choose to replace it, or give the row another type_id.`);
+    next.splice(at < 0 ? next.length : at, at < 0 ? 0 : 1, dropBlank(at < 0 ? row : { ...row, id: next[at]!.id }));
+  }
+  return [{ path: "library.conduitTypes", value: next }];
+}
+
 /** The citation covers the catalog values, so a changed value drops it. */
 function differs(before: Raw, given: Raw): boolean {
   return Object.entries(given).some(([key, value]) => !["id", "source", "notes"].includes(key) && value !== before[key]);
@@ -935,13 +951,19 @@ function settled(row: VendorRow): VendorRow {
   return { ...row, status: checkVendorRow(row).status };
 }
 
+/** Why nothing was read. A long file repeats itself, so only the first lines are named. */
+function csvProblem(issues: CellIssue[]): string {
+  const named = issues.slice(0, 3).map((issue) => `Line ${issue.line}${issue.column ? `, ${issue.column}` : ""}: ${issue.message}`);
+  return [...named, ...(issues.length > 3 ? [`${issues.length - 3} more.`] : [])].join(" ");
+}
+
 function cableAdd(root: Raw, request: EditorRequest): Write[] {
   const rows = projectCables(root);
   const builtIn = (id: string) => library?.row(id) != null;
   let incoming: VendorRow[];
   if (request.csv != null) {
     const read = readVendorCsv(String(request.csv));
-    if (read.rows.length === 0) throw new Refusal("CSV", read.issues.map((issue) => `Line ${issue.line}${issue.column ? `, ${issue.column}` : ""}: ${issue.message}`).join(" "));
+    if (read.rows.length === 0) throw new Refusal("CSV", csvProblem(read.issues));
     incoming = read.rows;
   } else {
     let start: VendorRow = { status: "draft" };

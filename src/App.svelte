@@ -967,9 +967,12 @@
     panel?.scrollIntoView({ block: "nearest" });
   }
 
+  /** The mark at the start makes Excel read it as UTF-8. */
+  const downloadCsv = (name: string, text: string) => host.download(name, new Blob(["\uFEFF", text], { type: "text/csv" }));
+
   function exportCables() {
     const done = executeCommand(session, { command: "cable.export", template: false, units });
-    if (done.csv) host.download(done.csv.fileName, new Blob(["\uFEFF", done.csv.text], { type: "text/csv" }));
+    if (done.csv) downloadCsv(done.csv.fileName, done.csv.text);
     else status = done.errors.map((issue) => issue.message).join(" ");
   }
 
@@ -1294,8 +1297,8 @@
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
           {/if}
-          <CableLibrary {raw} {units} locked={locked || !project} {edit} ask={(request) => executeCommand(session, request)} download={(name, text) => host.download(name, new Blob(["\uFEFF", text], { type: "text/csv" }))} />
-          <LibraryPanel {raw} locked={locked || !project} {edit} />
+          <CableLibrary {raw} {units} locked={locked || !project} {edit} ask={(request) => executeCommand(session, request)} download={downloadCsv} />
+          <LibraryPanel {raw} {units} locked={locked || !project} {edit} ask={(request) => executeCommand(session, request)} download={downloadCsv} />
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
