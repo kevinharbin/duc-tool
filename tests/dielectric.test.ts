@@ -197,4 +197,51 @@ describe("dielectric loss", () => {
       expect(codes(session).includes("DIELECTRIC_LOSS"), id).toBe(warned);
     }
   });
+
+  /** The project as saved before the loss of this cable was counted. */
+  function older(id: string): Session {
+    const saved = structuredClone(must(bank([id, id]), { command: "project.save" } as CommandRequest).saved) as Raw;
+    for (const circuit of rawList(rawBanks(saved)[0]!.bank.circuits)) {
+      const cable = circuit.cable as Raw;
+      for (const key of ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"]) delete cable[key];
+      if (id === TWO_RATINGS) delete cable.ratedKv;
+    }
+    const session = createSession();
+    must(session, { command: "project.open", project: saved } as CommandRequest);
+    return session;
+  }
+  const TWO_RATINGS = builtinCables.find((row) => row.voltage_rating === "5 kV 133% / 8 kV 100%" && row.cores === 1 && cableFromRow(row, { insulationRho: "500", jacketRho: "500", shieldRdc20: "50" }).ok)!.id;
+
+  it("offers an older file the values its cables lack, and one update counts the loss", () => {
+    for (const id of ["SW-46311-500-560117", TWO_RATINGS]) {
+      const session = older(id);
+      expect(watts(session)).toBe(0);
+      const [change, ...rest] = must(session, { command: "library.changes" } as CommandRequest).libraryChanges!;
+      expect(rest).toEqual([]);
+      expect(change).toMatchObject({ id, available: true, fields: [{ field: "insulationLossFactor", before: null, after: 0.02 }] });
+      expect(change!.uses).toHaveLength(2);
+      must(session, { command: "library.update" } as CommandRequest);
+      const fresh = bank([id, id]);
+      expect(watts(session)).toBeCloseTo(watts(fresh), 12);
+      expect(solve(session).circuits.map((item) => item.currentA)).toEqual(solve(fresh).circuits.map((item) => item.currentA));
+      expect(must(session, { command: "library.changes" } as CommandRequest).libraryChanges).toEqual([]);
+    }
+  });
+
+  it("does not offer them where the loss itself was entered", () => {
+    const session = older("SW-46311-500-560117");
+    for (const i of [0, 1]) must(session, { command: "document.set", path: `banks[0].circuits[${i}].dielectricLoss`, value: 0.1 } as CommandRequest);
+    expect(must(session, { command: "library.changes" } as CommandRequest).libraryChanges).toEqual([]);
+  });
+
+  it("counts the loss of an older cable once one of its values is entered or reset", () => {
+    const full = watts(bank([TWO_RATINGS]));
+    const typed = older(TWO_RATINGS);
+    expect(change(typed, { insulationLossFactor: "0.005" }).errors).toEqual([]);
+    expect(watts(typed)).toBeCloseTo(full / 4, 9);
+    expect(cableOf(typed)).toMatchObject({ permittivitySource: "listed", insulationLossFactorSource: "user" });
+    const reset = older(TWO_RATINGS);
+    must(reset, { command: "circuit.update", id: "C1", resetCable: ["insulationLossFactor"] } as CommandRequest);
+    expect(watts(reset)).toBeCloseTo(full, 9);
+  });
 });

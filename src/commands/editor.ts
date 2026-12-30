@@ -17,7 +17,7 @@ import { cellOf, spacerSetup } from "../library/array-layout.ts";
 import { CUSTOM_SPACER } from "../library/spacers.ts";
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { COMMENT_LIMIT } from "./limits.ts";
-import { libraryUpdateWrites } from "./data-snapshot.ts";
+import { DIELECTRIC, libraryUpdateWrites } from "./data-snapshot.ts";
 import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { findConduitType } from "../library/conduits.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
@@ -1127,6 +1127,12 @@ function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at
     next[key] = value;
     writes.push({ path: `${at}.${key}`, value, provenance });
   };
+  const lib = library;
+  const row = lib ? libraryCable(current.cable, (rowId, entry) => lib.cable(rowId, entry, ctx.root)) : null;
+  // A cable from an older file has none of the values behind dielectric loss. One of them alone would count no loss.
+  if ([...Object.keys(given).filter((key) => !blank(given[key])), ...reset].some((key) => key === "permittivity" || key === "insulationLossFactor") && next.dielectricOuterDiameter == null && row?.dielectricOuterDiameter != null) {
+    for (const key of ["ratedKv", ...DIELECTRIC]) put(key, row[key], "library");
+  }
   for (const [key, value] of Object.entries(given)) {
     if (value === undefined) continue;
     if (SHEET_GAPS.includes(key)) {
@@ -1159,8 +1165,6 @@ function cableValueWrites(ctx: Context, request: EditorRequest, current: Raw, at
     } else put(key, length(value, item.label.toLowerCase(), ctx.units, key === "jacketThickness" ? "zero-up" : "positive"), "user");
   }
   if (reset.length > 0) {
-    const lib = library;
-    const row = lib ? libraryCable(current.cable, (rowId, entry) => lib.cable(rowId, entry, ctx.root)) : null;
     if (!row) throw new Refusal("CABLE", "This cable has no library row to go back to.");
     for (const key of reset) {
       put(key, row[key], "library");

@@ -478,13 +478,13 @@ function currentAngleDeg(prep: Prepared, work: WorkConductor, circuit: WorkCircu
   return labels.length === 2 ? 180 * labels.indexOf(work.src.phase) : phaseAngleDeg(work.src.phase);
 }
 
-/** The neutral cables of a line-to-neutral circuit, which bring its current back. */
 /** The place of a cable for the shield matrix, with the centre of its duct. */
 function shieldPlace(prep: Prepared, work: WorkConductor): CablePlace {
   const conduit = prep.conduits.get(work.src.conduitId)!;
   return { ...laidCentre(prep, work), duct: { id: conduit.src.id, xIn: conduit.xIn, yIn: conduit.depthIn } };
 }
 
+/** The neutral cables of a line-to-neutral circuit, which bring its current back. */
 function returnCurrents(prep: Prepared, circuit: WorkCircuit): ReturnCurrent[] {
   const line = prep.conductors.get(circuit.phaseIds[0] ?? "");
   if (!circuit.src.singlePhase || !line) return [];
