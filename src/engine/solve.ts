@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Neher-McGrath steady-state solver. Modes A–D and steady-state emergency.
- * Core spec section 5. Dielectric loss is counted for shielded cable of 25 kV and up.
+ * Core spec section 5. Dielectric loss is counted for shielded cable.
  *
  * The iteration is a damped fixed-point loop on conductor temperature and
  * current. Mode A wraps that loop in a scale-factor search.
@@ -79,7 +79,7 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
   const baseWarnings: Issue[] = [];
   const assumptions: string[] = [
     bank.circuits.some((circuit) => circuit.dielectricWPerM > 0)
-      ? "Dielectric loss is steady heat, so the earth outside the cable carries it at a loss factor of 1. It is zero for cable rated below 25 kV."
+      ? "Dielectric loss is steady heat, so the earth outside the cable carries it at a loss factor of 1."
       : "Dielectric loss is zero (Wd = 0).",
     "Neher-McGrath is the method. The IEC-style method is not run.",
     "Thermal-ohm-foot formulas use the rounded factor 0.012, not ln(10)/(2π·30.48) = 0.012023.",

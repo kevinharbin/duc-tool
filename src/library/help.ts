@@ -168,7 +168,7 @@ export const HELP = {
   enteredBy: "Initials of the person who typed the values in.",
   checkedBy: "Initials of a second person who compared the values with the data sheet.",
   entryDate: "The day the values were entered.",
-  permittivity: "How much charge the insulation holds, compared with air. It is used for dielectric loss, which is counted for shielded cable rated 25 kV and up.",
+  permittivity: "How much charge the insulation holds, compared with air. It is used for dielectric loss, which is counted for shielded library cable.",
   insulationLossFactor: "The share of the charging power that turns to heat in the insulation, also called tan δ or dissipation factor. This heat is there all day, whatever the load. The cable maker can give it. 0 leaves the loss out.",
   voltageRating: "Rated voltage of the cable in kilovolts.",
   insulationLevel: "How thick the insulation is for its voltage class. A higher level is for systems that take longer to clear a ground fault.",
