@@ -43,6 +43,8 @@ Which is Core's `R′ca = Ri + qs·Rsd + qs·Rd + qe·R′e` when the conductors
 Rdc(T) = Rdc(20 °C) · (1 + α · (T − 20))
 ```
 
+`α` is the coefficient at 20 °C. A data sheet value at 25 °C is first taken to 20 °C: `Rdc(20 °C) = Rdc(25 °C) / (1 + 5 α)`.
+
 If a size is given and `rdc20` is not, at 20 °C:
 
 ```

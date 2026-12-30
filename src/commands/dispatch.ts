@@ -95,6 +95,7 @@ export interface CommandRequest extends EditorRequest {
   /** cable.pick */
   library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
+  /** Centre distance of the phases, metres. Omitted: the cables touch. */
   spacingM?: number;
   phaseCount?: number;
   temperatureC?: number;

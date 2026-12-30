@@ -7,6 +7,9 @@ import { builtinCables, cableLibraryVersion, checkedCableIds } from "../src/libr
 import { EXTRA_LEVELS, levelValue, pickRows, rowLabel, SPEC_LEVELS } from "../src/library/picker.ts";
 import { PLACEHOLDER_CABLES } from "../src/library/placeholder.ts";
 import { computeRac } from "../src/library/rac.ts";
+import { cableFromRow, rowProblem } from "../src/library/to-cable.ts";
+import { solveBank } from "../src/engine/index.ts";
+import { parseProject } from "../src/schema/parse.ts";
 
 describe("cascading cable picker", () => {
   it("loads the built-in library as a versioned module", () => {
@@ -86,7 +89,7 @@ describe("cascading cable picker", () => {
     const ycs = skinFactor(rdcFt / 0.3048, 1, 60);
     expect(rac.computedRacOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs), 12);
     expect(rac.ycp).toBe(0);
-    expect(rac.flags).toContain("Ycp omitted: phase spacing is not on the library row");
+    expect(rac.flags).toContain("Ycp omitted: the phase spacing is not known");
     expect(rac.override).toBe(false);
 
     const spaced = computeRac(row, { spacingM: 0.02 });
@@ -100,6 +103,38 @@ describe("cascading cable picker", () => {
     expect(overridden.racOhmPerFt).toBe(0.001);
     expect(overridden.flags).toContain("user override");
     expect(overridden.computedRacOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs), 12);
+  });
+
+  it("shows the resistance of touching cables, the same as the run gives", () => {
+    const session = createSession();
+    const ids = ["SW-10000-500", ...["M1", "M2", "M5"].map((family) => builtinCables.find((row) => row.family === family && rowProblem(row) == null)!.id)];
+    for (const id of ids) {
+      const row = builtinCables.find((item) => item.id === id)!;
+      const shown = executeCommand(session, { command: "cable.pick", selection: { ...selectionFor(row), id } }).picker?.resolved;
+      expect(shown?.id).toBe(id);
+      const made = cableFromRow(row, { insulationRho: "350", shieldRdc20: "1000 uOhm/ft" });
+      if (!made.ok) throw new Error(made.message);
+      const { cable, construction, overallDiameter } = made.value;
+      const parsed = parseProject({
+        fileType: "duc.dbank", schemaVersion: 1, project: { name: "P", units: "us" },
+        banks: [{
+          id: "B", name: "B", envelope: { width: "24 in", height: "24 in", topDepth: "36 in" }, ambientEarthC: 20, earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W",
+          conduits: [{ id: "D1", x: "12 in", y: "12 in", outerDiameter: "8.625 in", innerDiameter: "7.98 in", wallRho: "600 Ccm/W", metallic: false }],
+          circuits: [{ id: "C1", conduitId: "D1", construction, phases: 3, loadFactor: 1, role: "solve-for", bonding: construction === "1/C" && cable.shield ? "single-point" : cable.shield ? "both-ends" : "none", cable, ...(overallDiameter ? { overallDiameter } : {}) }],
+        }],
+      });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      const run = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!.conductors[0]!;
+      expect(shown!.rac.ycp, id).toBeGreaterThan(0);
+      expect(shown!.rac.ycp! / run.ycp, id).toBeCloseTo(1, 4);
+      expect(shown!.rac.flags.some((flag) => flag.startsWith("Ycp"))).toBe(false);
+    }
+  });
+
+  it("takes a 25 °C data sheet resistance to 20 °C before using the 20 °C coefficient", () => {
+    expect(scaleResistance(1, 0.00393, 20, 25)).toBeCloseTo(1.01965, 12);
+    expect(scaleResistance(1.01965, 0.00393, 25, 20)).toBeCloseTo(1, 12);
+    expect(scaleResistance(1.01965, 0.00393, 25, 90)).toBeCloseTo(1.2751, 12);
   });
 
   it("labels an engineer Rdc as not vendor data and skips Rac when Rdc is absent", () => {

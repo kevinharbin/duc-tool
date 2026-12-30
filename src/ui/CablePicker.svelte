@@ -6,7 +6,7 @@
   import "../commands/register-cables.ts";
   import { createSession, executeCommand, type Session } from "../commands/dispatch.ts";
 
-  import { readLength, readResistance } from "../schema/parse.ts";
+  import { readResistance } from "../schema/parse.ts";
 
   interface Props {
     units?: "us" | "si";
@@ -30,7 +30,6 @@
   // The start is read once. Later choices are the user's.
   let selection = $state<Record<string, string>>(untrack(() => ({ ...start })));
   let overrideText = $state("");
-  let spacingText = $state("");
 
   const LEVEL_HELP: Record<PickerLevel, HelpKey> = {
     family: "family", voltageLevel: "voltageLevel", material: "material", configuration: "configuration", size: "size",
@@ -38,7 +37,6 @@
     overallOd: "overallOd", catalogNumber: "catalogNumber", id: "libraryId",
   };
 
-  let spacingM = $derived(spacingText.trim() ? readLength(spacingText, units) ?? undefined : undefined);
   let override = $derived(overrideText.trim() ? readResistance(overrideText, units) ?? undefined : undefined);
 
   let view = $derived(
@@ -49,7 +47,6 @@
       usableOnly: !showUnusable,
       fillSingle: true,
       racOverrideOhmPerFt: override == null ? undefined : override * 0.3048,
-      spacingM,
     }),
   );
 
@@ -80,7 +77,6 @@
   function resetPicker() {
     selection = {};
     overrideText = "";
-    spacingText = "";
   }
 
   function assemblyLabel(assembly: "screened" | "belted" | "unscreened"): string {
@@ -165,10 +161,6 @@
     {/if}
   {/if}
   <div class="overrides">
-    <label data-tip="phaseSpacing">
-      <span class="tip">Phase spacing ({units === "us" ? "in" : "mm"})</span>
-      <input use:syncValue={spacingText} inputmode="decimal" oninput={(event) => (spacingText = event.currentTarget.value)} />
-    </label>
     <label data-tip="racOverride">
       <span class="tip">Rac override ({units === "us" ? "µΩ/ft" : "Ω/m"})</span>
       <input use:syncValue={overrideText} inputmode="decimal" oninput={(event) => (overrideText = event.currentTarget.value)} />
@@ -176,7 +168,7 @@
     <button type="button" class="reset" onclick={resetPicker}>Reset picker</button>
   </div>
   <p class="note">
-    Blank spacing leaves Ycp at 0 and flags it. A Rac override replaces the computed value and is flagged.
+    The resistance shown is for phase cables that touch. A Rac override replaces the computed value and is flagged.
     ks and kp are 1, the value for round solid and stranded conductors.
   </p>
 </section>

@@ -37,8 +37,9 @@ export function rdc20OhmPerFt(material: "Cu" | "Al", kcmil: number, layFactor: n
   return (resistivityOhmCmilPerFt(material) / (kcmil * 1000)) * layFactor;
 }
 
+/** Resistance at another temperature. `alphaPerC` is the coefficient at 20 °C, so a value given at 25 °C goes by way of 20 °C. */
 export function scaleResistance(rdcAtRef: number, alphaPerC: number, refC: number, tempC: number): number {
-  return rdcAtRef * (1 + alphaPerC * (tempC - refC));
+  return (rdcAtRef / (1 + alphaPerC * (refC - 20))) * (1 + alphaPerC * (tempC - 20));
 }
 
 /** Bessel argument x for skin or proximity. Rdc in Ω/m. */
