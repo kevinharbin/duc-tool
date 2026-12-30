@@ -106,7 +106,7 @@ export interface NormalizedCircuit {
   terminationOpen?: true;
   /** Which values behind the dielectric loss are general ones for the material, not this cable's own. */
   dielectricListed?: string;
-  /** Set when the cable is rated 25 kV or more, or looks it, and has no values for dielectric loss. */
+  /** Set when the cable is rated 15 kV or more, or looks it, and has no values for dielectric loss. */
   dielectricMissing?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];

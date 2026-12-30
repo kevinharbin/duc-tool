@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/** Dielectric loss of shielded cable rated 25 kV and up, 2026-12-24. */
+/** Dielectric loss of shielded cable. From 25 kV up since 2026-12-24, at every voltage since 2026-12-30. */
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
@@ -103,16 +103,29 @@ describe("dielectric loss", () => {
     expect(Math.max(...solve(session).circuits.map((item) => item.temperatureC!))).toBeCloseTo(105, 1);
   });
 
-  it("is counted from 25 kV up, and not for a neutral or below 25 kV", () => {
-    expect(watts(bank(["SW-46501-1_0-554733"]))).toBeGreaterThan(0);
-    const low = bank(["SW-46301-1_0-672622"]);
-    expect(watts(low)).toBe(0);
-    expect(solve(low).assumptions).toContain("Dielectric loss is zero (Wd = 0).");
-    expect(codes(low)).not.toContain("DIELECTRIC_LOSS");
-    for (const row of builtinCables.filter((item) => ["25 kV", "35 kV"].includes(item.voltage_rating ?? ""))) {
-      const made = cableFromRow(row, { insulationRho: "500", shieldRdc20: "50" });
-      if (made.ok) expect(made.value.cable.insulationLossFactor, row.id).toBe(row.family === "M6" ? 0.004 : 0.02);
+  it("is counted for all shielded cable, at the higher of two printed ratings, and not for a neutral or unshielded cable", () => {
+    const kv = new Set<unknown>();
+    let shielded = 0;
+    for (const row of builtinCables) {
+      const made = cableFromRow(row, { insulationRho: "500", jacketRho: "500", shieldRdc20: "50" });
+      if (!made.ok) continue;
+      if (!made.value.shielded) {
+        expect(made.value.cable.insulationLossFactor, row.id).toBeUndefined();
+        continue;
+      }
+      shielded += 1;
+      kv.add(made.value.cable.ratedKv);
+      expect(made.value.cable.insulationLossFactor, row.id).toBe(row.family === "M6" ? 0.004 : 0.02);
+      if (row.voltage_rating === "5 kV 133% / 8 kV 100%") expect(made.value.cable.ratedKv, row.id).toBe(8);
     }
+    expect(shielded).toBeGreaterThan(200);
+    expect([...kv].sort((a, b) => Number(a) - Number(b))).toEqual([5, 8, 15, 25, 35]);
+    // By hand for one 15 kV cable, from the diameters its circuit holds.
+    const low = bank(["SW-46301-1_0-672622"]);
+    const [outer, inner] = [cableOf(low).dielectricOuterDiameter, cableOf(low).dielectricInnerDiameter].map((value) => parseFloat(String(value)));
+    expect(watts(low)).toBeCloseTo((377 * 2 * Math.PI * 8.8541878e-12 * 3) / Math.log(outer! / inner!) * (15000 ** 2 / 3) * 0.02, 3);
+    expect(watts(low)).toBeGreaterThan(0.05);
+    expect(codes(low)).not.toContain("DIELECTRIC_LOSS");
     const session = bank([BIG], { neutral: { currentCarrying: true, currentFraction: 0.2 } });
     const byKind = Object.fromEntries(solve(session).conductors.map((item) => [item.kind, item.losses.dielectricWPerFt ?? 0]));
     expect(byKind.phase).toBeGreaterThan(0.3);
@@ -128,7 +141,10 @@ describe("dielectric loss", () => {
     expect(change(session, { permittivity: "0.5" }).errors[0]!.code).toBe("NUMBER");
     must(session, { command: "circuit.update", id: "C1", resetCable: ["insulationLossFactor"] } as CommandRequest);
     expect(watts(session)).toBeCloseTo(before, 9);
-    expect(change(bank(["SW-46301-1_0-672622"]), { permittivity: "3" }).errors[0]!.code).toBe("CABLE");
+    expect(change(bank(["SW-46301-1_0-672622"]), { permittivity: "2.8" }).errors).toEqual([]);
+    const plain = bank(["SW-10006-500"]);
+    expect(watts(plain)).toBe(0);
+    expect(change(plain, { permittivity: "3" }).errors[0]!.code).toBe("CABLE");
   });
 
   it("calls only listed values example data, not ones that were entered", () => {
@@ -170,8 +186,8 @@ describe("dielectric loss", () => {
       .toMatchObject({ dielectricOuterDiameter: "1.863 in", permittivity: 3, insulationLossFactor: 0.02, insulationLossFactorSource: "listed" });
   });
 
-  it("warns on an older file, whose 25 kV and 35 kV cables have no such values", () => {
-    for (const [id, warned] of [["SW-46501-500-554519", true], [BIG, true], ["SW-46311-500-560117", false]] as const) {
+  it("warns on an older file, whose cables of 15 kV and more have no such values", () => {
+    for (const [id, warned] of [["SW-46501-500-554519", true], [BIG, true], ["SW-46311-500-560117", true], [builtinCables.find((row) => row.voltage_rating === "5 kV 133% / 8 kV 100%" && row.cores === 1 && row.shield_type !== "none")!.id, false]] as const) {
       const session = bank([id]);
       const raw = structuredClone(session.document!.raw) as Raw;
       const cable = rawList(rawBanks(raw)[0]!.bank.circuits)[0]!.cable as Raw;

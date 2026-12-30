@@ -733,7 +733,7 @@ function parseCircuit(
     ...(notes.length > 0 ? { notes } : {}),
     ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
     ...(insulated && insulated.wattsPerM > 0 && listed.length > 0 ? { dielectricListed: listed.join(" and ") } : {}),
-    ...(enteredLoss == null && !insulated && shield != null && (cable.ratedKv != null ? Number(cable.ratedKv) >= 25 : (insulationOuter - conductorDiameter) / 2 > THICK_INSULATION_M) ? { dielectricMissing: true as const } : {}),
+    ...(enteredLoss == null && !insulated && shield != null && (cable.ratedKv != null ? Number(cable.ratedKv) >= 15 : (insulationOuter - conductorDiameter) / 2 > THICK_INSULATION_M) ? { dielectricMissing: true as const } : {}),
     ...(termination == null && lowVoltage && ownLimit != null && ownLimit > 75 ? { terminationOpen: true as const } : {}),
     phaseSpacingM: phaseSpacing,
     construction,
@@ -764,8 +764,8 @@ function dielectricOf(cable: Record<string, unknown>, frequencyHz: number, units
   return { wattsPerM: 2 * Math.PI * frequencyHz * farads * ((kv * 1000) ** 2 / 3) * lossFactor, kv, permittivity, lossFactor };
 }
 
-/** Insulation with its semiconducting layers, on 25 kV cable and up. In the library the thickest 15 kV cable has 0.285 in and the thinnest 25 kV cable 0.301 in. */
-const THICK_INSULATION_M = 0.293 * 0.0254;
+/** Insulation with its semiconducting layers, on 15 kV cable and up. In the library the thickest 8 kV cable has 0.186 in and the thinnest 15 kV cable 0.216 in. */
+const THICK_INSULATION_M = 0.201 * 0.0254;
 
 function coreAssemblyOf(
   construction: Construction,
