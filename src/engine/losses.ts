@@ -9,7 +9,7 @@ import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./e
 import { packDuct } from "./pack.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
-import { phaseAngleDeg, solveSheathCurrents, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
+import { phaseAngleDeg, solveSheathCurrents, type CablePlace, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
 import {
   circulatingLossFraction,
   eddyLossFraction,
@@ -479,12 +479,18 @@ function currentAngleDeg(prep: Prepared, work: WorkConductor, circuit: WorkCircu
 }
 
 /** The neutral cables of a line-to-neutral circuit, which bring its current back. */
+/** The place of a cable for the shield matrix, with the centre of its duct. */
+function shieldPlace(prep: Prepared, work: WorkConductor): CablePlace {
+  const conduit = prep.conduits.get(work.src.conduitId)!;
+  return { ...laidCentre(prep, work), duct: { id: conduit.src.id, xIn: conduit.xIn, yIn: conduit.depthIn } };
+}
+
 function returnCurrents(prep: Prepared, circuit: WorkCircuit): ReturnCurrent[] {
   const line = prep.conductors.get(circuit.phaseIds[0] ?? "");
   if (!circuit.src.singlePhase || !line) return [];
   return prep.order.map((id) => prep.conductors.get(id)!)
     .filter((work) => work.src.kind === "neutral" && work.src.circuitId === circuit.src.id && work.currentA > 0)
-    .map((work) => ({ ...laidCentre(prep, work), currentA: work.currentA, phaseDeg: phaseAngleDeg(line.src.phase) + 180 }));
+    .map((work) => ({ ...shieldPlace(prep, work), currentA: work.currentA, phaseDeg: phaseAngleDeg(line.src.phase) + 180 }));
 }
 
 function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | null {
@@ -495,11 +501,9 @@ function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | nu
   const loss = shieldLoss(prep, work, undefined, false, "sheath-matrix");
   const rs = loss.shieldResistanceOhmPerFt;
   if (rs == null) return null;
-  const place = laidCentre(prep, work);
   return {
     id: work.src.id,
-    xIn: place.xIn,
-    yIn: place.yIn,
+    ...shieldPlace(prep, work),
     currentA: work.currentA,
     // The return in a concentric neutral cancels the line current for everything outside it.
     ...(circuit.src.singlePhase && shield.form === "wires" ? { outsideA: work.currentA * Math.max(0, 1 - circuit.neutralFraction) } : {}),

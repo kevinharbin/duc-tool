@@ -43,6 +43,21 @@ describe("sheath matrix", () => {
     }
   });
 
+  it("gives three cables in one duct the same loss whatever the ducts beside them hold, or how they lie", () => {
+    const [s, dsm, rs, rdc] = [2.4, 2.1, 42, 7];
+    const hand = trefoilYsc(asMicroOhmPerFt(rs), asMicroOhmPerFt(rdc), s, dsm, 60);
+    for (const turn of [0, 0.4, 1.7]) {
+      const cables = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((k) => {
+        const duct = { id: `D${k}`, xIn: (k % 3) * 8, yIn: 30 + Math.floor(k / 3) * 8 };
+        return ["A", "B", "C"].map((phase, i) => {
+          const angle = turn * k + (i * 2 * Math.PI) / 3;
+          return { id: `${k}${phase}`, xIn: duct.xIn + (s / Math.sqrt(3)) * Math.cos(angle), yIn: duct.yIn + (s / Math.sqrt(3)) * Math.sin(angle), duct, currentA: 300, phaseDeg: phaseAngleDeg(phase), shieldResistanceMicroOhmPerFt: rs, shieldMeanDiameterIn: dsm, conductorRdcMicroOhmPerFt: rdc };
+        });
+      });
+      for (const row of solveSheathCurrents(cables, 60)) expect(row.ysc).toBeCloseTo(hand, 6);
+    }
+  });
+
   it("leaves a shield with no other shield to come back in without circulating current", () => {
     const [alone] = solveSheathCurrents([{ id: "A", xIn: 0, yIn: 30, currentA: 300, phaseDeg: 0, shieldResistanceMicroOhmPerFt: 240, shieldMeanDiameterIn: 1.3, conductorRdcMicroOhmPerFt: 80 }], 60);
     expect(alone!.sheathCurrentA).toBeCloseTo(0, 6);
