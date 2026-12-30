@@ -1,6 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** The conduit and spacer rows with their citations. A copy becomes a project row that can be edited. */
+  import type { CommandRequest, CommandResponse } from "../commands/dispatch.ts";
+  import { readConduitCsv } from "../library/conduit-csv.ts";
+  import type { CellIssue } from "../library/vendor-csv.ts";
   import { LIBRARY_HELP } from "../library/help.ts";
   import { allConduitTypes, allSpacers, projectConduitTypes, projectRows } from "../library/project-library.ts";
   import { listSpacers } from "../library/spacers.ts";
@@ -9,14 +12,24 @@
 
   interface Props {
     raw: unknown;
+    units: "us" | "si";
     locked: boolean;
     edit: Edit;
+    /** A command that answers and changes nothing. */
+    ask: (request: CommandRequest) => CommandResponse;
+    download: (name: string, text: string) => void;
   }
-  let { raw, locked, edit }: Props = $props();
+  let { raw, units, locked, edit, ask, download }: Props = $props();
 
   let vendor = $state("");
   let tradeSize = $state("");
   let problem = $state("");
+  let input = $state<HTMLInputElement | null>(null);
+  let pasted = $state("");
+  let replace = $state(false);
+  let imported = $state("");
+  let report = $state.raw<CellIssue[]>([]);
+  let openId = $state<string | null>(null);
   let types = $derived(allConduitTypes(raw));
   let own = $derived(new Set(projectConduitTypes(raw).map((item) => item.id)));
   let all = $derived(allSpacers(raw));
@@ -28,6 +41,28 @@
   function send(request: Parameters<Edit>[0]) {
     problem = edit(request) ?? "";
   }
+
+  function read(csv: string): boolean {
+    const found = readConduitCsv(csv);
+    report = found.issues;
+    send({ command: "conduitType.add", csv, replace });
+    imported = problem ? "" : `${found.rows.length} conduit ${found.rows.length === 1 ? "type was" : "types were"} added. Choose Project types when you add a conduit.`;
+    return !problem;
+  }
+
+  function onFile(event: Event) {
+    const box = event.currentTarget as HTMLInputElement;
+    const file = box.files?.[0];
+    if (!file) return;
+    file.text().then(read, () => (problem = `${file.name} could not be read.`));
+    box.value = "";
+  }
+
+  function give(template: boolean) {
+    const done = ask({ command: "conduitType.export", template, units });
+    if (done.csv) download(done.csv.fileName, done.csv.text);
+    else problem = done.errors.map((issue) => issue.message).join(" ");
+  }
 </script>
 
 <details class="library">
@@ -36,7 +71,28 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   <h3>Conduit types</h3>
-  <p class="note">The library has no wall thermal resistivity for PVC, because there is no cited value. It is entered on the conduit and marked EXAMPLE DATA. Steel uses the cited default in the engine.</p>
+  <p class="note">The built-in PVC and steel types have a wall thermal resistivity. For a project type that is not metal, enter it on the conduit.</p>
+  <div class="actions">
+    <button type="button" disabled={locked} onclick={() => input?.click()}>Import conduit CSV</button>
+    <input bind:this={input} type="file" accept=".csv,text/csv" hidden aria-label="Conduit CSV file" onchange={onFile} />
+    <button type="button" disabled={own.size === 0} onclick={() => give(false)}>Export conduit CSV</button>
+    <button type="button" onclick={() => give(true)}>Blank conduit template</button>
+    <label class="check" data-tip="replaceConduits"><input type="checkbox" bind:checked={replace} /> <span class="tip">Replace conduit types with the same type_id</span></label>
+  </div>
+  <label class="paste" data-tip="pasteConduits"><span class="tip">Paste conduit rows from a spreadsheet, with or without the header</span>
+    <textarea rows="2" bind:value={pasted} disabled={locked}></textarea>
+  </label>
+  <button type="button" disabled={locked || !pasted.trim()} onclick={() => { if (read(pasted)) pasted = ""; }}>Add pasted conduit rows</button>
+  {#if imported}<p role="status">{imported}</p>{/if}
+  {#if report.length > 0}
+    <h4>Last import</h4>
+    <div class="table-wrap scroll">
+      <table>
+        <thead><tr><th>Line</th><th>Row</th><th>Column</th><th>Message</th></tr></thead>
+        <tbody>{#each report as issue, i (i)}<tr><td>{issue.line}</td><td>{issue.typeId}</td><td>{issue.column}</td><td class="notes">{issue.message}</td></tr>{/each}</tbody>
+      </table>
+    </div>
+  {/if}
   <div class="table-wrap scroll">
     <table>
       <thead><tr><th>Type</th><th>OD (in)</th><th>Wall</th><th>ID</th><th>Source</th><th></th></tr></thead>
@@ -44,14 +100,15 @@
         {#each types as type (type.id)}
           <tr>
             <td>{type.tradeSize} in {type.materialLabel}{own.has(type.id) ? " (project)" : ""}</td><td>{type.odIn}</td><td>{type.wallIn}</td><td>{(type.odIn - 2 * type.wallIn).toFixed(3)}</td>
-            <td>{type.source || "EXAMPLE DATA"}</td>
-            <td><button type="button" disabled={locked} aria-label={`Copy ${type.id} to the project`} onclick={() => send({ command: "conduitType.add", copyOf: type.id })}>Copy</button></td>
+            <td class="notes">{type.source || "EXAMPLE DATA"}</td>
+            <td><button type="button" disabled={locked} aria-label={`Copy ${type.id} to the project`} onclick={() => send({ command: "conduitType.add", copyOf: type.id })}>Copy</button>{#if own.has(type.id)} <button type="button" aria-label={`Edit ${type.id}`} aria-expanded={openId === type.id} onclick={() => (openId = openId === type.id ? null : type.id)}>{openId === type.id ? "Close" : "Edit"}</button>{/if}</td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  {#each projectRows(raw, "conduitTypes") as row, i (i)}
+  <!-- A row that cannot be used is always open, because it is not in the table. -->
+  {#each projectRows(raw, "conduitTypes").filter((row) => shown(row.id) === openId || !own.has(shown(row.id))) as row (row)}
     <fieldset disabled={locked}>
       <legend>Project type {shown(row.id)}</legend>
       <div class="grid">
@@ -100,6 +157,9 @@
 
 <style>
   .library { margin: 1rem 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.6rem 0; }
+  .paste { display: grid; gap: 0.2rem; margin-bottom: 0.4rem; }
+  textarea { font: inherit; width: 100%; }
   .scroll { max-height: 18rem; overflow: auto; }
   .notes { white-space: normal; min-width: 16rem; }
   .filters { display: flex; gap: 0.8rem; }

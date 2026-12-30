@@ -67,6 +67,8 @@ export const HELP = {
   trenchToCentre: "Height of the bottom conduit's centre above the trench bottom when it rests on this spacer.",
   replaceRows: "When a row in the file has the same type_id as one in the project, the new one takes its place. Without this, such a row is refused.",
   pasteRows: "Copy rows in a spreadsheet and paste them here. The columns are the ones in the template.",
+  replaceConduits: "When a row in the file has the same type_id as a project conduit type, the new one takes its place. Without this, the file is refused.",
+  pasteConduits: "Copy conduit rows in a spreadsheet and paste them here. The columns are the ones in the template.",
   newCableRow: "A unique name for the cable you are about to enter.",
   unusableCables: "Also lists cables whose data sheet leaves out a value the calculation needs, or has a suspected misprint in one. They can be looked at but not added.",
   draftCables: "Also lists cables you entered that no second person has checked and approved yet.",
