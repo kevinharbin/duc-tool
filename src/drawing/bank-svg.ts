@@ -46,6 +46,11 @@ export function showLength(inches: number, units: "us" | "si"): string {
   return units === "us" ? `${Number(inches.toFixed(3))}` : `${Number((inches * 25.4).toFixed(1))}`;
 }
 
+/** About as wide as the widest of these numbers is drawn, at this text size. */
+export function textWidth(words: string[], size: number): number {
+  return Math.max(0, ...words.map((word) => word.length)) * size * 0.62;
+}
+
 export function bankSvg(layout: BankLayout, units: "us" | "si", projectName = "", below: BankLayout | null = null, overlay: SvgOverlay | null = null, notice = ""): BankSvg | null {
   const first = drawSheet(layout, units, projectName, overlay, notice);
   if (!first) return null;
@@ -79,8 +84,14 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   const maxX = Math.max(width, right);
   const maxY = Math.max(height, low);
   const rightPad = text * (layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 ? 22 : 13);
-  const box = { x: minX - text * 6, y: minY - text * 7, w: maxX - minX + rightPad, h: maxY - minY + text * (18 + 1.2 * (layout.heatNotes?.length ?? 0)) };
   const show = (inches: number) => showLength(inches, units);
+  const columns = centerLines(layout.conduits.map((conduit) => conduit.xM));
+  const rows = centerLines(layout.conduits.map((conduit) => conduit.yM));
+  const covers = overlay ? [] : concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits });
+  // The line of the row spacings, clear of the cover written right of the concrete.
+  const beside = Math.max(maxX + text * 2.6, width + text * 0.8 + textWidth(covers.filter((cover) => cover.face === "right").map((cover) => show(cover.coverM * IN_PER_M)), text));
+  const rowsEnd = overlay ? 0 : beside + text * 0.8 + textWidth(rows.slice(1).map((y, i) => show(y - rows[i]!)), text);
+  const box = { x: minX - text * 6, y: minY - text * 7, w: Math.max(maxX + rightPad - text * 6, rowsEnd) - minX + text * 6, h: maxY - minY + text * (18 + 1.2 * (layout.heatNotes?.length ?? 0)) };
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
   const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
@@ -108,10 +119,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     }
   }
 
-  const columns = centerLines(layout.conduits.map((conduit) => conduit.xM));
-  const rows = centerLines(layout.conduits.map((conduit) => conduit.yM));
   const below = maxY + text * 2.6;
-  const beside = maxX + text * 2.6;
   // A results drawing has no dimensions, so that they never cross its longer labels.
   if (!overlay) columns.forEach((x, i) => {
     stroke(x, maxY, x, below + text * 0.5, dash);
@@ -168,7 +176,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     out.push("</g>");
   }
 
-  for (const cover of overlay ? [] : concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits })) {
+  for (const cover of covers) {
     const conduit = layout.conduits.find((item) => item.id === cover.conduitId)!;
     const cx = conduit.xM * IN_PER_M;
     const cy = conduit.yM * IN_PER_M;

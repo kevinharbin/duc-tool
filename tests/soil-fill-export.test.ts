@@ -230,6 +230,23 @@ describe("drawing.export", () => {
     expect(executeCommand(session, { command: "drawing.export" })).toMatchObject({ ok: true, method: "iec-style", verified: false });
   });
 
+  it("keeps the row spacing line clear of the cover written beside the concrete", () => {
+    const layout = bankLayout(start().document!.raw, "B & <1>")!;
+    const inch = M_PER_IN;
+    const at = (xM: number, yM: number) => ({ ...layout.conduits[0]!, xM: xM * inch, yM: yM * inch, outerDiameterM: 5.563 * inch });
+    const bank = { ...layout, envelope: { ...layout.envelope!, widthM: 46.8 * inch, heightM: 20.19 * inch }, conduits: [at(40.5405, 5.7), at(40.5405, 14.51)] };
+    for (const units of ["us", "si"] as const) {
+      const svg = bankSvg(bank, units)!.svg;
+      const [x, , w] = /viewBox="([^"]+)"/.exec(svg)![1]!.split(" ").map(Number) as [number, number, number];
+      const words = [...svg.matchAll(/<text x="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([\d.]+)<\/text>/g)].map((m) => ({ from: +m[1]!, to: +m[1]! + m[3]!.length * +m[2]! * 0.556, text: m[3] }));
+      const cover = words.find((word) => word.text === (units === "us" ? "3.478" : "88.3"))!;
+      const row = words.find((word) => word.text === (units === "us" ? "8.81" : "223.8"))!;
+      expect(cover.from).toBeGreaterThan(46.8);
+      expect(row.from - 46.8 * 0.03 * 0.3).toBeGreaterThan(cover.to);
+      expect(row.to).toBeLessThan(x + w);
+    }
+  });
+
   it("draws a bank with no envelope, keeps an outside conduit on the page, and skips an empty bank", () => {
     const layout = bankLayout(start().document!.raw, "B & <1>")!;
     expect(bankSvg({ ...layout, envelope: null }, "si")!.svg).toContain("millimeters");
