@@ -160,7 +160,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.6rem 0; }
   .paste { display: grid; gap: 0.2rem; margin-bottom: 0.4rem; }
   textarea { font: inherit; width: 100%; }
-  .scroll { max-height: 18rem; overflow: auto; }
+  .scroll { max-height: 18rem; overflow: auto; padding: 0 1.1rem 1.1rem 0; }
   .notes { white-space: normal; min-width: 16rem; }
   .filters { display: flex; gap: 0.8rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; }

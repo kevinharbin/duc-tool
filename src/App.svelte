@@ -1769,6 +1769,8 @@
   }
   :global(.table-wrap) {
     overflow-x: auto;
+    /* Some browsers draw the scroll bar over the content, so it gets an empty strip of its own. */
+    padding-bottom: 1.1rem;
     max-width: 100%;
   }
   :global(.side table),
