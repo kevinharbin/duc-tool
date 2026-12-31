@@ -124,7 +124,7 @@ describe("editor shell", () => {
   it("hides the EXAMPLE DATA banner when every thermal value is cited and the run flags none", () => {
     const project = citedProject();
     const doc = loadDocument(project);
-    expect(unvalidatedThermalPaths(doc.provenance, 0)).toEqual([]);
+    expect(unvalidatedThermalPaths(doc.provenance, 0, null)).toEqual([]);
     const session = createSession();
     executeCommand(session, { command: "project.open", project });
     const ran = executeCommand(session, { command: "calc.run", bankId: "DB-1" });

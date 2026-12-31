@@ -194,9 +194,23 @@ describe("report content", () => {
   it("marks each unvalidated input and gives every source", () => {
     const { html } = report(start());
     const row = (name: string) => plain(new RegExp(`<tr><td>${name}.*?</tr>`, "s").exec(html)![0]);
-    expect(row("Earth thermal")).toContain("90 °C·cm/W EXAMPLE DATA user entry");
+    expect(row("Earth thermal")).toContain("90 °C·cm/W EXAMPLE DATA not recorded");
     expect(row("Frequency")).not.toContain("EXAMPLE DATA");
     expect(plain(html)).toContain("Southwire");
+    expect(row("Frequency")).not.toContain("user entry");
+  });
+
+  it("shows a recorded source in place of EXAMPLE DATA, and lists what is assumed", () => {
+    const session = start();
+    must(session, { command: "soil.set", soil: { earthRho: "90 Ccm/W", earthRhoSource: "Lab test", concreteRho: "85 Ccm/W", concreteRhoSource: "Assumed", ambientEarthC: 21, ambientSource: "Geotech report" } });
+    const { html } = report(session);
+    const row = (name: string) => plain(new RegExp(`<tr><td>${name}.*?</tr>`, "s").exec(html)![0]);
+    expect(row("Earth thermal")).toMatch(/90 °C·cm\/W Lab test/);
+    expect(row("Ambient earth")).toMatch(/21 °C Geotech report/);
+    expect(row("Concrete thermal")).toMatch(/85 °C·cm\/W Assumed/);
+    expect(plain(html)).toContain("Assumed, not measured: concrete thermal resistivity.");
+    must(session, { command: "soil.set", soil: { earthRhoSource: null } });
+    expect(plain(report(session).html)).toMatch(/Earth thermal resistivity ρ 90 °C·cm\/W EXAMPLE DATA not recorded/);
   });
 
   it("gives every position when asked", () => {

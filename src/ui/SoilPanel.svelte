@@ -4,7 +4,7 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
@@ -46,7 +46,8 @@
     return {
       ...item,
       value: item.short ? shownIn(value, units, "rho") : shown(value),
-      origin: value == null ? "" : origin(key),
+      // The source beside the value says more than "entered".
+      origin: value == null || origin(key) === "entered" || shown(bank[item.source]) ? "" : origin(key),
       note: shown(bank[item.source]),
       example: unvalidatedPaths.some((path) => path.endsWith(`.${key}`)),
       range: item.short && value != null ? rhoRangeHint(readRho(value, units), item.short) : null,
@@ -86,7 +87,7 @@
   const removeSource = (index: number) => (problem = update({ heatSources: sources.filter((_, i) => i !== index).map(plain) }) ?? "");
 
   function useCautious() {
-    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: "Assumed" } }) ?? "";
+    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: ASSUMED } }) ?? "";
   }
 
   function chooseSource(event: Event, key: string) {
@@ -109,21 +110,21 @@
 </script>
 
 <h2>Soil / thermal</h2>
-<p class="note">A plain resistivity is taken as {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no cited source is marked EXAMPLE DATA.</p>
+<p class="note">A plain resistivity is taken as {units === "us" ? "C·cm/W" : "K·m/W"}. A value with no source chosen is marked EXAMPLE DATA.</p>
 {#if missing && giver}
   <p class="offer"><button type="button" disabled={locked} onclick={() => (problem = edit({ command: "soil.copy", bankId: giver!.id, toBankIds: [bankId] }) ?? "")}>Use the soil values of {giver.name}</button></p>
 {/if}
 {#each values as item (item.key)}
   <div class="value">
+    <div class="pair">
     <Field label={item.label} tip={item.tip} value={item.value} placeholder={item.offered} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
-    {#if item.short}
       <label class="source" data-tip="rhoSource"><span class="tip">Source</span>
         <select value={item.note} disabled={locked} onchange={(event) => chooseSource(event, item.source)}>
           <option value="">Not recorded</option>
-          {#each [...new Set([...RHO_SOURCES, item.note])].filter(Boolean) as name (name)}<option value={name}>{name}</option>{/each}
+          {#each [...new Set([...(item.short ? RHO_SOURCES : AMBIENT_SOURCES), item.note])].filter(Boolean) as name (name)}<option value={name}>{name}</option>{/each}
         </select>
       </label>
-    {/if}
+    </div>
     {#if item.offered && !item.value}
       <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered [N4]. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
     {/if}
@@ -199,6 +200,9 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.6rem; margin: 0.4rem 0 0.6rem; align-items: start; }
   fieldset { border: 1px solid #c9c0b2; border-radius: 0.4rem; margin: 0 0 0.7rem; }
   .value { margin: 0 0 0.9rem; }
+  .pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.6rem; align-items: start; }
+  .pair .source { margin: 0; }
+  .pair select { width: 100%; min-width: 0; }
   .source { display: grid; gap: 0.15rem; font-size: 0.9rem; margin: 0.3rem 0; }
   .offer { margin: 0.3rem 0; }
 </style>

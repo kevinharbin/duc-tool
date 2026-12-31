@@ -2,13 +2,36 @@
 /** Soil entry rules. Core spec section 3, soil thermal resistivity input. */
 
 import type { Issue, NormalizedBank } from "../engine/types.ts";
+import type { Raw } from "./layout.ts";
 
 /** Offered for a blank entry [N4]. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, ambientEarthC: 20 } as const;
 export const N4_SOURCE = "Annex B, B.2 basis [N4]";
-/** High end of the usual range for concrete. Offered as an assumption, so it stays EXAMPLE DATA. */
+/** High end of the usual range for concrete. Offered as an assumption. */
 export const CAUTIOUS_CONCRETE_CCM_PER_W = 85;
-export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", "Assumed"];
+export const ASSUMED = "Assumed";
+export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", ASSUMED];
+export const AMBIENT_SOURCES = ["Field measurement", "Geotech report", "Published soil temperatures", ASSUMED];
+
+const SOURCED: { values: string[]; source: string; name: string }[] = [
+  { values: ["ambientEarthC", "ambientC"], source: "ambientSource", name: "ambient earth temperature" },
+  { values: ["earthRho", "earthRhoKmPerW"], source: "earthRhoSource", name: "earth thermal resistivity" },
+  { values: ["concreteRho", "concreteRhoKmPerW"], source: "concreteRhoSource", name: "concrete thermal resistivity" },
+];
+
+/** The recorded source of a soil value, by either of its names in the file. Blank when there is none. */
+export function soilSource(bank: Raw | null | undefined, key: string): string {
+  const field = SOURCED.find((item) => item.values.includes(key));
+  const source = field ? bank?.[field.source] : null;
+  return typeof source === "string" ? source.trim() : "";
+}
+
+/** One line for the soil values that are marked as assumed. */
+export function soilAssumptions(bank: Raw): string[] {
+  const inEarth = bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable";
+  const names = SOURCED.filter((item) => bank[item.source] === ASSUMED && item.values.some((key) => bank[key] != null) && !(inEarth && item.source === "concreteRhoSource")).map((item) => item.name);
+  return names.length === 0 ? [] : [`Assumed, not measured: ${names.join(", ")}.`];
+}
 
 const RANGE_CCM_PER_W = { low: 30, high: 300 };
 

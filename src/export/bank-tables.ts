@@ -11,6 +11,7 @@ import type { ConduitType } from "../library/conduits.ts";
 import { ABOUT, BONDING } from "../library/help.ts";
 import { methodCaption, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import { rawList, type BankLayout, type Raw } from "../schema/layout.ts";
+import { soilSource } from "../schema/soil.ts";
 import type { ProjectHeader } from "../schema/parse.ts";
 import { isSplit, placesText, setCountOf } from "../schema/split.ts";
 import { numberIn, type UnitKind } from "../schema/unit-fields.ts";
@@ -89,7 +90,7 @@ function about(input: BankTablesInput): ExportTable {
   const rho = us ? "°C·cm/W" : "K·m/W";
   const soil = (label: string, kind: "rho" | null, ...names: string[]): ExportCell[] => {
     const name = names.find((item) => raw[item] != null) ?? names[0]!;
-    return [label, quantity(shown(raw[name]), kind ?? undefined, project.units), flagged(...names)];
+    return [label, quantity(shown(raw[name]), kind ?? undefined, project.units), flagged(...names) ?? (soilSource(raw, name) || null)];
   };
   const flags = run?.summary.exampleFlags ?? [];
   const example = run ? run.summary.exampleData : input.unvalidatedPaths.length > 0;

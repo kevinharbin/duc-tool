@@ -3,6 +3,8 @@
 
 import type { BankSolveReport } from "../engine/report.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
+import type { Raw } from "../schema/layout.ts";
+import { soilSource } from "../schema/soil.ts";
 
 const THERMAL_PATH = /(?:^|\.)(earthRho|earthRhoKmPerW|concreteRho|concreteRhoKmPerW|ambientEarthC|ambientC|wallRho|wallThermalResistivity|insulationRho|jacketRho|alphaIn2PerHour)$/;
 
@@ -20,9 +22,10 @@ export function isCitedTag(tag: ProvenanceTag): boolean {
   return tag === "library" || /^\[N\d+\]$/.test(tag);
 }
 
-export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number): string[] {
+/** A soil value with a recorded source is not example data. An assumed one is listed with the assumptions instead. */
+export function unvalidatedThermalPaths(provenance: ProvenanceEntry[], bankIndex: number, bank: Raw | null | undefined): string[] {
   return provenance
-    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && (entry.path.startsWith(`banks[${bankIndex}].`) || entry.path.startsWith("bank.")))
+    .filter((entry) => isThermalPath(entry.path) && !isCitedTag(entry.tag) && (entry.path.startsWith(`banks[${bankIndex}].`) || entry.path.startsWith("bank.")) && !soilSource(bank, entry.path.slice(entry.path.lastIndexOf(".") + 1)))
     .map((entry) => entry.path);
 }
 

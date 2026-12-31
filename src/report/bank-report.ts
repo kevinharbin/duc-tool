@@ -22,7 +22,7 @@ import { ductLabel, heatColor, heatScale, OVER_MARK, positionColumns, type Ratin
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
 import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
-import { diffusivityMm2PerS } from "../schema/soil.ts";
+import { diffusivityMm2PerS, soilAssumptions } from "../schema/soil.ts";
 import { isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
 import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
@@ -125,7 +125,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const tagAt = (path: string) => input.provenance.find((entry) => entry.path === path)?.tag;
   /** The first of the names a field may have in the file. */
   const fieldPath = (holder: Raw, at: string, ...names: string[]) => `${at}.${names.find((name) => holder[name] != null) ?? names[0]}`;
-  const sourceOf = (path: string, note = "") => [sourceText(tagAt(path)), note].filter(Boolean).map(esc).join(", ");
+  const sourceOf = (path: string) => esc(sourceText(tagAt(path)));
   const flagged = (path: string) => (input.unvalidatedPaths.includes(path) ? ` ${EXAMPLE}` : "");
 
   // ---- cables
@@ -148,7 +148,10 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   // ---- 1. Case basis and inputs
   const soil = (names: string[], note: unknown) => {
     const path = fieldPath(raw, input.path, ...names);
-    return { source: sourceOf(path, text(note)), flag: flagged(path) };
+    const tag = sourceText(tagAt(path));
+    // The recorded source already names the reference that the value came with.
+    const source = [text(note).includes(tag) ? "" : tag, text(note)].filter(Boolean).join(", ");
+    return { source: esc(source || "not recorded"), flag: flagged(path) };
   };
   const ambient = soil(["ambientEarthC", "ambientC"], raw.ambientSource);
   const earth = soil(["earthRho", "earthRhoKmPerW"], raw.earthRhoSource);
@@ -211,6 +214,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     `<table class="head"><tbody>${basis.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join("")}</tbody></table>`,
     iec ? `<p class="notice">${IEC_LABEL}. No calculation is run for this method, so this report has no results. Neher-McGrath is the validated reference.</p>` : "",
     table("Inputs", ["Input", "Value", "Source"], inputs),
+    `<p>A blank source is a value entered for this bank.</p>`,
     table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs));
 
   // ---- 2. Summary
@@ -306,7 +310,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const example = (row != null && (own ? !own.approved : label === "EXAMPLE DATA")) || (id !== "" && !row);
     return [
       esc(circuit.id), esc(cableText(circuit)), phase ? `${[phase.conductorDiameterM, phase.insulationOuterDiameterM, phase.jacketOuterDiameterM].map((item) => showLength(item * IN_PER_M, units)).join(" / ")} ${lengthUnit}` : DASH,
-      `${row ? `${cable.nominal === true ? "Nominal, based on " : ""}${esc(sourceTag(row, "vendor"))}` : id ? `library row ${esc(id)}` : esc(`entered dimensions (${sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))})`)}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
+      `${row ? `${cable.nominal === true ? "Nominal, based on " : ""}${esc(sourceTag(row, "vendor"))}` : id ? `library row ${esc(id)}` : esc(["entered dimensions", sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))].filter(Boolean).join(", "))}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
       esc(text(cable.libraryId)) || DASH,
     ];
   });
@@ -316,7 +320,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const wallPath = fieldPath(conduit, `${input.path}.conduits[${index}]`, "wallRho", "wallThermalResistivity");
     return [
       esc(conduit.id), esc(`${size} ${material}`), place ? `${length(place.innerDiameterM)} / ${length(place.outerDiameterM)}` : DASH, place ? `${length(place.xM)}, ${length(place.yM)}` : DASH,
-      wall && !wall.metallic ? `${rho(wall.wallRhoKmPerW)}${flagged(wallPath)}` : DASH, type ? "library" : sourceOf(`${input.path}.conduits[${index}].innerDiameter`),
+      wall && !wall.metallic ? `${rho(wall.wallRhoKmPerW)}${flagged(wallPath)}` : DASH, type ? "library" : sourceOf(`${input.path}.conduits[${index}].innerDiameter`) || DASH,
     ];
   });
   section("Cable and conduit data used",
@@ -377,6 +381,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     "Grounds carry 0 A. A neutral makes heat only when it is set as current-carrying.",
     "Data marked Generic or EXAMPLE DATA has no cited source. The inputs and the thermal resistivities are the user's responsibility.",
     ...(conduits.some((conduit) => conduit.metallic === false && pvcWallRho(conduit.typeId) != null && conduit.wallRho == null && conduit.wallThermalResistivity == null) ? [PVC_WALL_LINE] : []),
+    ...soilAssumptions(raw),
     ...nominalAssumptions(circuits),
     ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
   ]));
@@ -431,7 +436,7 @@ const contentText = (item: string) => item.replace(/^(.*) \((.*)\)$/, (_, id: st
 const modeText = (summary: ResultsSummary) => summary.caption.split(" · ").slice(1).join(" · ").replace(/^mode/, "Mode");
 
 function sourceText(tag: ProvenanceTag | undefined): string {
-  if (tag === "user" || tag == null) return "user entry";
+  if (tag === "user" || tag == null) return "";
   return tag === "library" ? "library" : tag === "import" ? "imported" : tag === "default" ? "default" : tag;
 }
 
