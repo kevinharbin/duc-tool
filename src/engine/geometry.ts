@@ -114,3 +114,22 @@ export function geometryIssues(input: GeometryInput): { errors: Issue[]; warning
 export function inches(metres: number): string {
   return `${(metres * IN_PER_M).toFixed(3)} in`;
 }
+
+/** Edges of a group of conduits, metres. */
+export function conduitExtent(conduits: readonly GeometryConduit[]): { left: number; right: number; top: number; bottom: number } {
+  return {
+    left: Math.min(...conduits.map((c) => c.xM - c.outerDiameterM / 2)),
+    right: Math.max(...conduits.map((c) => c.xM + c.outerDiameterM / 2)),
+    top: Math.min(...conduits.map((c) => c.yM - c.outerDiameterM / 2)),
+    bottom: Math.max(...conduits.map((c) => c.yM + c.outerDiameterM / 2)),
+  };
+}
+
+/** Positions are written to 0.0001 in, so a group this close to the middle is centred. */
+export const CENTRED_M = 0.001 * M_PER_IN;
+
+/** How far a group of conduits has to move to stand in the middle of the envelope. */
+export function centreShift(envelope: { widthM: number; heightM: number }, conduits: readonly GeometryConduit[]): { dxM: number; dyM: number } {
+  const { left, right, top, bottom } = conduitExtent(conduits);
+  return { dxM: (envelope.widthM - left - right) / 2, dyM: (envelope.heightM - top - bottom) / 2 };
+}

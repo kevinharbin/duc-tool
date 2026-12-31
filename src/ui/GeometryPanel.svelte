@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  import { concreteCover, COVER_MIN_IN } from "../engine/geometry.ts";
+  import { CENTRED_M, centreShift, concreteCover, COVER_MIN_IN } from "../engine/geometry.ts";
   import { IN_PER_M } from "../engine/units.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import Term from "./Term.svelte";
@@ -13,16 +13,26 @@
     bankId: string;
     envelope: Raw | null;
     layout: BankLayout;
+    /** The conduits stand on a vendor's spacers. */
+    spacers: boolean;
     units: "us" | "si";
     locked: boolean;
     origin: Origin;
     edit: Edit;
   }
   const setInstallation = (event: Event) => (fitProblem = edit({ command: "bank.update", bankId, bank: { installation: (event.currentTarget as HTMLSelectElement).value } }) ?? "");
-  let { bankId, envelope, layout, units, locked, origin, edit }: Props = $props();
+  let { bankId, envelope, layout, spacers, units, locked, origin, edit }: Props = $props();
 
   let unit = $derived(units === "us" ? "in" : "mm");
   let covers = $derived(concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits }));
+  let inside = $derived(layout.conduits.filter((conduit) => !conduit.beside));
+  /** Null when there is nothing to centre. A bank on spacers is measured left to right, because the spacer base sets its height. */
+  let offCentre = $derived.by(() => {
+    if (!layout.envelope || inside.length === 0) return null;
+    const { dxM, dyM } = centreShift(layout.envelope, inside);
+    return Math.abs(dxM) > CENTRED_M || (!spacers && Math.abs(dyM) > CENTRED_M);
+  });
+  let place = $derived(layout.noConcrete ? "outline" : "concrete");
   let fitProblem = $state("");
 
   const set = (key: "width" | "height" | "topDepth") => (text: string) =>
@@ -46,8 +56,12 @@
 <button type="button" disabled={locked || layout.conduits.length === 0} onclick={() => (fitProblem = edit({ command: "geometry.fitCover", bankId }) ?? "")}>
   Set dimensions based on standard cover
 </button>
+<button type="button" disabled={locked || offCentre == null || (!offCentre && !spacers)} onclick={() => (fitProblem = edit({ command: "geometry.centerConduits", bankId }) ?? "")}>
+  Centre the conduits in the {place}
+</button>
 {#if fitProblem}<p class="problem" role="alert">{fitProblem}</p>{/if}
 <p class="note">Standard cover is {COVER_MIN_IN.top} in top and bottom and {COVER_MIN_IN.left} in at the sides. The conduits keep their spacing and the top depth does not change.</p>
+{#if offCentre != null}<p class="note">{offCentre ? "The conduits are off centre." : spacers ? "The conduits are centred left to right." : "The conduits are centred."} Centring keeps the {place} size and the conduit spacing.{spacers ? " The spacer base sets the height, so conduits on spacers stand on the bottom." : ""}</p>{/if}
 
 {#if !layout.noConcrete}
 <h3>Concrete <Term tip="cover">cover</Term></h3>
