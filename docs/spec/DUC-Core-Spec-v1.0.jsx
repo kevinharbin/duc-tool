@@ -702,7 +702,7 @@ export default function App() {
         <BulletList
           items={[
             "Basis: NFPA 70-2026 (issued 20 Aug 2025, effective 9 Sep 2025), used as published.",
-            "The Annex B typical thermal resistivities [N4] and the conduit fill limits of 53% for one conductor, 31% for two, and 40% for more than two [N11] are the same in the 2011 through 2026 editions (confirmed by Kevin Harbin, 2026-12-31).",
+            "The Annex B typical thermal resistivities [N4], the conduit fill limits of 53% for one conductor, 31% for two, and 40% for more than two [N11], and the jam ratio note [N12] are the same in the 2011 through 2026 editions (confirmed by Kevin Harbin, 2026-12-31).",
             "A new edition means a new module version in an app release, checked item by item against this table.",
             "Optional 'Load standards update' replaces specific N# values; a banner shows when active and the project file and report record it.",
             "NEC-derived defaults and checks show an [N#] badge in the UI.",
