@@ -35,6 +35,8 @@
   let touches = $derived(best && here && best.type.odIn > here.type.odIn ? [...new Set(plan.conduits.flatMap((item) => sizeTouches(layout, item.id, best.type)))] : []);
 
   function use(typeId: string) {
+    const question = `A smaller conduit runs hotter and lowers the ampacity. In test banks, the smallest size that fits carried 3 to 7% less than an 8 in conduit. Run the bank again after the change.\n\nChange ${names} from ${here?.type.tradeSize} in to ${best?.type.tradeSize} in?`;
+    if (smaller && !window.confirm(question)) return;
     const changes = plan.conduits.map((item) => ({ command: "conduit.update", bankId, id: item.id, conduit: { typeId } }));
     problem = edit(changes.length === 1 ? changes[0]! : { command: "batch", summary: `Size of ${names}`, commands: changes }) ?? "";
   }
@@ -49,7 +51,6 @@
         {best.type.id === here.type.id ? `${names} ${many ? "are" : "is"} already the smallest.` : `The smallest is ${best.type.tradeSize} in, ${best.fillPercent.toFixed(1)}% full.`}
         {wider ? "This allows for the widest cable of the nominal kind." : ""}</p>
       {#if best.type.id !== here.type.id}
-        {#if smaller}<p class="warning"><strong>A smaller conduit runs hotter and lowers the ampacity.</strong> In test banks, the smallest size that fits carried 3 to 7% less than an 8 in conduit. Run the bank again after the change.</p>{/if}
         {#each touches as item (item)}<p class="problem">At {best.type.tradeSize} in: {item}</p>{/each}
         <button type="button" disabled={locked} onclick={() => use(best.type.id)}>Change {names} to {best.type.tradeSize} in</button>
       {/if}
@@ -65,5 +66,4 @@
 <style>
   .sizes { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border-left: 3px solid #7d9a8c; background: #f3f7f4; }
   .sizes p { margin: 0.2rem 0; }
-  .sizes .warning { padding: 0.3rem 0.5rem; background: #fff4d6; border-left: 3px solid #c99a1c; }
 </style>
