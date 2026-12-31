@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createSession, executeCommand } from "../src/commands/dispatch.ts";
 import { saveDocument } from "../src/schema/document.ts";
-import { blankProject, historyButtons, NON_UNDO_COMMANDS, shortcutAction } from "../src/ui/history-controls.ts";
+import { createStepNotes, blankProject, historyButtons, NON_UNDO_COMMANDS, shortcutAction } from "../src/ui/history-controls.ts";
 
 function tiny() {
   return {
@@ -123,5 +123,23 @@ describe("undo and redo controls", () => {
     executeCommand(session, { command: "undo" });
     expect(JSON.stringify(saveDocument(session.document!))).toBe(afterUser);
     expect(session.document!.revisionLog).toHaveLength(1);
+  });
+});
+
+describe("the note line around an edit", () => {
+  const [move, redone, again] = [{}, {}, {}];
+  const notes = createStepNotes();
+  notes.keep(move, { before: "Saved a.dbank.json.", after: "D1 moved off its spacer." });
+
+  it("goes back on Undo and forward on Redo", () => {
+    expect(notes.undo(move, redone, "D1 moved off its spacer.")).toBe("Saved a.dbank.json.");
+    expect(notes.redo(redone, again, "Saved a.dbank.json.")).toBe("D1 moved off its spacer.");
+    expect(notes.undo(again, {}, "D1 moved off its spacer.")).toBe("Saved a.dbank.json.");
+  });
+
+  it("keeps newer text, and text of an edit that set none", () => {
+    expect(notes.undo(move, {}, "Downloaded a.svg.")).toBe("Downloaded a.svg.");
+    expect(notes.undo({}, {}, "Downloaded a.svg.")).toBe("Downloaded a.svg.");
+    expect(notes.undo(undefined, undefined, "")).toBe("");
   });
 });

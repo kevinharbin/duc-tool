@@ -20,6 +20,31 @@ export function historyButtons(state: HistoryControlState): { undoDisabled: bool
   };
 }
 
+interface StepNote {
+  /** What the note line said before the edit, and after it. */
+  before: string;
+  after: string;
+}
+
+/**
+ * What the note line said around an edit, by its undo step. Undo and Redo put
+ * the matching text back, unless the line has said something else since.
+ */
+export function createStepNotes() {
+  const notes = new WeakMap<object, StepNote>();
+  const step = (from: "before" | "after", to: "before" | "after") => (taken: object | undefined, made: object | undefined, now: string): string => {
+    const note = taken && notes.get(taken);
+    if (!note) return now;
+    if (made) notes.set(made, note);
+    return now === note[from] ? note[to] : now;
+  };
+  return {
+    keep: (made: object, note: StepNote) => void notes.set(made, note),
+    undo: step("after", "before"),
+    redo: step("before", "after"),
+  };
+}
+
 export function shortcutAction(event: {
   key: string;
   ctrlKey: boolean;
