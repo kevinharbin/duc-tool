@@ -8,7 +8,7 @@ import { M_PER_IN } from "../src/engine/units.ts";
 import { ductChecks } from "../src/library/duct-checks.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { bankLayout, type BankLayout, type Raw } from "../src/schema/layout.ts";
-import { N4_SOURCE } from "../src/schema/soil.ts";
+import { COMMON_USE, EARTH_SOURCES, N4_SOURCE } from "../src/schema/soil.ts";
 import { shellView } from "../src/ui/model.ts";
 
 const LV = { id: "SW-10000-500", insulationRho: "350" };
@@ -55,6 +55,28 @@ describe("soil.set", () => {
     expect(entry()).toBe("user");
     expect(bankOf(session).earthRho).toBe("100 Ccm/W");
     expect(bankOf(session).earthRhoSource).toBeUndefined();
+  });
+
+  it("cites Annex B for each of its earth values", () => {
+    expect(EARTH_SOURCES.map((item) => [item.source, item.ccmPerW])).toEqual([["Annex B, AVG [N4]", 90], ["Annex B, Wet [N4]", 60], ["Annex B, Dry [N4]", 120]]);
+    const session = start();
+    soil(session, { ambientEarthC: 20, concreteRho: "80" });
+    for (const type of EARTH_SOURCES) {
+      soil(session, { earthRho: `${type.ccmPerW} Ccm/W`, earthRhoSource: type.source });
+      expect(run(session).ok).toBe(true);
+      const html = executeCommand(session, { command: "report.export" }).report!.html;
+      expect(html.includes("Assumed, not measured: earth thermal resistivity."), type.source).toBe(false);
+      expect(/<tr>(?:(?!<\/tr>).)*Earth thermal resistivity(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0].includes("EXAMPLE DATA"), type.source).toBe(false);
+    }
+  });
+
+  it("reports the 20 °C earth temperature as common use, not as EXAMPLE DATA", () => {
+    const session = start();
+    soil(session, { earthRho: "90", concreteRho: "80", ambientEarthC: 20, ambientSource: COMMON_USE });
+    expect(run(session).ok).toBe(true);
+    const row = /<tr>(?:(?!<\/tr>).)*Ambient earth(?:(?!<\/tr>).)*<\/tr>/s.exec(executeCommand(session, { command: "report.export" }).report!.html)![0];
+    expect(row).toContain("Common Use");
+    expect(row).not.toContain("EXAMPLE DATA");
   });
 
   it("warns outside 30 to 300 and never blocks", () => {

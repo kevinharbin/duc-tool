@@ -4,14 +4,23 @@
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 import type { Raw } from "./layout.ts";
 
-/** Offered for a blank entry [N4]. Never used until the user accepts it. */
+/** Offered for a blank entry: the resistivities from [N4], the temperature as common use. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, concreteRhoCcmPerW: 55, ambientEarthC: 20 } as const;
 export const N4_SOURCE = "Annex B, B.2 basis [N4]";
+/** Source of the offered 20 °C earth temperature. Kevin Harbin, 2026-12-31. */
+export const COMMON_USE = "Common Use";
 /** High end of the usual range for concrete. Offered as an assumption. */
 export const CAUTIOUS_CONCRETE_CCM_PER_W = 85;
 export const ASSUMED = "Assumed";
+/** The Annex B earth resistivities [N4], °C·cm/W. Choosing one as the source fills in its value. */
+export const EARTH_SOURCES: readonly { source: string; ccmPerW: number }[] = [
+  { source: "Annex B, AVG [N4]", ccmPerW: SOIL_DEFAULTS.earthRhoCcmPerW },
+  { source: "Annex B, Wet [N4]", ccmPerW: 60 },
+  { source: "Annex B, Dry [N4]", ccmPerW: 120 },
+];
+
 export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", ASSUMED];
-export const AMBIENT_SOURCES = ["Field measurement", "Geotech report", "Published soil temperatures", ASSUMED];
+export const AMBIENT_SOURCES = ["Field measurement", "Geotech report", "Published soil temperatures", COMMON_USE, ASSUMED];
 
 const SOURCED: { values: string[]; source: string; name: string }[] = [
   { values: ["ambientEarthC", "ambientC"], source: "ambientSource", name: "ambient earth temperature" },
