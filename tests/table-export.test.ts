@@ -8,6 +8,7 @@ import { createSession, executeCommand, type CommandRequest, type Session } from
 import { positionColumns } from "../src/results/summary.ts";
 import { bankLayout, rawBanks, rawList } from "../src/schema/layout.ts";
 import { circuitRows } from "../src/ui/model.ts";
+import { ductChecks } from "../src/library/duct-checks.ts";
 import { columnsFor, rowsFor, TABLE_KINDS } from "../src/ui/tables/rows.ts";
 
 function must(session: Session, request: CommandRequest) {
@@ -50,7 +51,7 @@ describe("the workbook", () => {
     const root = session.document!.raw;
     const bank = rawBanks(root)[0]!.bank;
     for (const { id, label } of TABLE_KINDS) {
-      const rows = rowsFor(id, { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: bankLayout(root, "North"), units, unvalidatedPaths: [0, 1].map((i) => `banks[0].circuits[${i}].cable.insulationRho`) });
+      const rows = rowsFor(id, { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: bankLayout(root, "North"), units, unvalidatedPaths: [0, 1].map((i) => `banks[0].circuits[${i}].cable.insulationRho`), checks: ductChecks(bankLayout(root, "North")!) });
       const names: Record<string, string> = { "solve-for": "Solve for", none: "None" };
       const read = table(book[label]!);
       expect(read.length).toBe(rows.length);
@@ -97,6 +98,7 @@ describe("the workbook", () => {
     expect(table(sheets(session).Circuits!)[0]!["Load factor"]).toBe("62.5%");
     const book = sheets(session);
     expect(table(book.Conduits!)[0]!["Wall ρ (C·cm/W)"]).toBe("480");
+    expect(table(book.Conduits!).every((row) => /^(N\/A|\d+\.\d\d(, can jam)?)$/.test(row["Jam ratio [N12]"]!))).toBe(true);
     expect(table(book.Positions!)[0]!["x (in)"]).toBe("6");
     expect(table(book.Cables!)[0]!["Shield µΩ/ft"]).toBe("50");
   });

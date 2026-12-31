@@ -513,6 +513,7 @@ function exportTables(session: Session, request: CommandRequest, format: "csv" |
     run: last?.result ? { result: last.result, reinforced: last.reinforcedResult ?? null, summary: summarize(last.result, last.reinforcedResult, unvalidatedPaths.length > 0) } : null,
     ownCables: pickerCables(root, true),
     conduitTypes: allConduitTypes(root),
+    checks: found.bank.installation === "direct-buried-cable" ? [] : ductChecks(layout, valuesFor(root)),
     at: session.now(),
   }, format, title);
   return {

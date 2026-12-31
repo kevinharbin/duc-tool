@@ -5,6 +5,7 @@ import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { bankSvg } from "../src/drawing/bank-svg.ts";
 import { M_PER_IN } from "../src/engine/units.ts";
+import { rowsFor } from "../src/ui/tables/rows.ts";
 import { ductChecks } from "../src/library/duct-checks.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { bankLayout, type BankLayout, type Raw } from "../src/schema/layout.ts";
@@ -187,6 +188,14 @@ describe("fill and jam", () => {
     }
     expect(duct(3.3, [1, 1, 1, 0.3])).toMatchObject({ jamInBand: false });
     for (const cables of [[1, 1, 1, 0.5], [1, 1, 1, 0.3, 0.7], [1, 1, 0.4, 0.4], [1.2, 1, 1, 1]]) expect(duct(3, cables), String(cables)).toMatchObject({ jamRatio: null, jamInBand: false });
+  });
+
+  it("shows the jam ratio in the conduit table, or N/A", () => {
+    const shown = (inner: number, cables: number[]) => rowsFor("conduits", { conduits: [{ id: "D1" }], circuits: [], layout: null, units: "us", unvalidatedPaths: [], checks: [duct(inner, cables)] })[0]!.values.jamRatio;
+    expect(shown(3, [1, 1, 1])).toBe("3.00, can jam");
+    expect(shown(3, [1, 1, 1, 0.3])).toBe("3.00, can jam");
+    expect(shown(4, [1, 1, 1])).toBe("4.00");
+    for (const cables of [[], [1], [1, 1, 1, 1]]) expect(shown(3, cables)).toBe("N/A");
   });
 
   it("does not judge a conduit whose cable has no diameter, or an empty one", () => {

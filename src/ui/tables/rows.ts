@@ -4,6 +4,7 @@
  * Values are the strings the forms show, so the same unit parser reads them.
  */
 
+import type { DuctCheck } from "../../library/duct-checks.ts";
 import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredRhos, usesPvcWall } from "../../library/offered-values.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { pvcWallText, type ConduitType } from "../../library/conduits.ts";
@@ -58,6 +59,7 @@ export function columnsFor(kind: TableKind, units: "us" | "si"): SheetColumn[] {
       { id: "wallRho", header: `Wall ρ (${rho})`, editable: true },
       { id: "comment", header: "Comment", editable: true },
       { id: "contents", header: "Contents", editable: false },
+      { id: "jamRatio", header: "Jam ratio [N12]", editable: false },
     ];
   }
   if (kind === "circuits") {
@@ -100,7 +102,7 @@ export interface OwnCable {
 
 export function rowsFor(
   kind: TableKind,
-  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[]; ownCables?: OwnCable[]; conduitTypes?: readonly ConduitType[] },
+  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[]; ownCables?: OwnCable[]; conduitTypes?: readonly ConduitType[]; checks?: readonly DuctCheck[] },
 ): SheetRow[] {
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
@@ -117,7 +119,7 @@ function conduitRow(
   kind: "positions" | "conduits",
   conduit: Raw,
   index: number,
-  input: { layout: BankLayout | null; units: "us" | "si"; conduitTypes?: readonly ConduitType[] },
+  input: { layout: BankLayout | null; units: "us" | "si"; conduitTypes?: readonly ConduitType[]; checks?: readonly DuctCheck[] },
 ): SheetRow {
   const id = shown(conduit.id) || `conduit-${index + 1}`;
   const place = input.layout?.conduits.find((item) => item.index === index);
@@ -146,9 +148,15 @@ function conduitRow(
       wallRho: plainIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
       comment: shown(conduit.comment),
       contents,
+      jamRatio: jamText(input.checks?.find((item) => item.conduitId === id)),
     },
     marked: usesPvcWall(conduit) ? ["wallRho"] : [],
   };
+}
+
+/** The ratio, with a note when it is in the band to avoid. N/A unless three equal cables are in the conduit, with any others small. */
+function jamText(check: DuctCheck | undefined): string {
+  return check?.jamRatio == null ? "N/A" : `${check.jamRatio.toFixed(2)}${check.jamInBand ? ", can jam" : ""}`;
 }
 
 function enteredSize(conduit: Raw, place: { outerDiameterM: number } | undefined, units: "us" | "si"): string {
