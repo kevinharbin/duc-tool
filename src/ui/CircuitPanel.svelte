@@ -318,7 +318,7 @@
       const show = (value: unknown) => (item.kind === "temperature" || item.kind === "number" ? shown(value) : shownIn(value, units, item.kind));
       const source = cable[`${item.key}Source`];
       const changed = row != null && (JSON.stringify(cable[item.key]) !== JSON.stringify(row[item.key]) || (item.kind === "number" && source !== row[`${item.key}Source`]));
-      return { ...item, listed: item.kind === "number" && source === "listed", value: show(cable[item.key]), changed, inLibrary: row != null, libraryText: show(row?.[item.key]) || "blank" };
+      return { ...item, listed: item.kind !== "number" ? "" : source === "typical" ? "typical value, Southwire Power Cable Manual" : source === "listed" ? "listed value, not from its sheet" : "", value: show(cable[item.key]), changed, inLibrary: row != null, libraryText: show(row?.[item.key]) || "blank" };
     });
   }
 
@@ -425,7 +425,7 @@
         <summary>Cable values</summary>
         {#each cableValues(circuit) as item (item.key)}
           <div class="cable-value">
-            <Field tip={CABLE_VALUE_HELP[item.key]!} label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed && item.value === "" ? "blank, the library has a value" : item.changed ? "entered, changed from the library" : item.listed ? "listed value, not from its sheet" : "library"} oncommit={setCable(id, item.key)} />
+            <Field tip={CABLE_VALUE_HELP[item.key]!} label={item.label} value={item.value} disabled={locked} origin={!item.inLibrary ? "entered" : item.changed && item.value === "" ? "blank, the library has a value" : item.changed ? "entered, changed from the library" : item.listed || "library"} oncommit={setCable(id, item.key)} />
             {#if item.changed}<button type="button" disabled={locked} onclick={() => tell(edit({ command: "circuit.update", bankId, id, resetCable: [item.key] }))}>Reset to library ({item.libraryText})</button>{/if}
           </div>
         {/each}

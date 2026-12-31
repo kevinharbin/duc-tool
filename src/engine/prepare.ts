@@ -484,6 +484,12 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     });
   }
 
+  const typical = new Map<string, string[]>();
+  for (const circuit of bank.circuits) if (circuit.dielectricTypical) typical.set(circuit.dielectricTypical, [...(typical.get(circuit.dielectricTypical) ?? []), circuit.id]);
+  for (const [names, ids] of typical) {
+    const both = names.includes(" and ");
+    assumptions.push(`${ids.length === 1 ? "Circuit" : "Circuits"} ${ids.join(", ")}: insulation ${names} ${both ? "are typical values" : "is a typical value"} for the material from the Southwire Power Cable Manual, 4th edition, chapters 3 and 6, because the cable's sheet does not give ${both ? "them" : "it"}. The maker's own can be entered under Cable values.`);
+  }
   const lossy = bank.circuits.filter((circuit) => circuit.dielectricMissing).map((circuit) => circuit.id);
   if (lossy.length > 0) warnings.push({ code: "DIELECTRIC_LOSS", message: `Circuit${lossy.length > 1 ? "s" : ""} ${lossy.join(", ")}: this looks like shielded cable of 15 kV or more, and its dielectric loss is not counted, so the ampacity shown is too high. Choose the cable from the library again to count it, or reset its insulation loss factor under Cable values.`, path: lossy[0]! });
   const open = bank.circuits.filter((circuit) => circuit.terminationOpen).map((circuit) => circuit.id);
