@@ -16,7 +16,7 @@ import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
 import { cellOf, spacerSetup } from "../library/array-layout.ts";
 import { CUSTOM_SPACER } from "../library/spacers.ts";
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
-import { COMMENT_LIMIT } from "./limits.ts";
+import { COMMENT_LIMIT, PROJECT_COMMENT_LIMIT } from "./limits.ts";
 import { DIELECTRIC, libraryUpdateWrites } from "./data-snapshot.ts";
 import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { CONDUIT_TYPES, findConduitType } from "../library/conduits.ts";
@@ -48,7 +48,7 @@ import { blank } from "../schema/raw.ts";
 
 export interface EditorRequest {
   command?: string;
-  /** project.update: name, number, engineer, codeEdition, units. */
+  /** project.update: name, number, engineer, comments, codeEdition, units. */
   project?: unknown;
   bankId?: string;
   /** Conduit or circuit id the command acts on. */
@@ -250,6 +250,7 @@ export function expandEditorCommand(root: unknown, request: EditorRequest): Expa
 
 /** Refuses a comment over the limit wherever it is written. */
 export function commentProblem(path: string, value: unknown): string | null {
+  if (path === "project.comments" && typeof value === "string" && value.length > PROJECT_COMMENT_LIMIT) return `The user comments can hold ${PROJECT_COMMENT_LIMIT} characters. These have ${value.length}.`;
   if (!/(?:conduits|circuits)\[\d+\]\.comment$/.test(path) || typeof value !== "string") return null;
   return value.length > COMMENT_LIMIT ? `A comment can hold ${COMMENT_LIMIT} characters. This one has ${value.length}.` : null;
 }
@@ -258,10 +259,10 @@ export function commentProblem(path: string, value: unknown): string | null {
 
 function projectUpdate(root: Raw, request: EditorRequest): Write[] {
   const given = isRaw(request.project) ? request.project : {};
-  onlyKeys(given, ["name", "number", "engineer", "codeEdition", "units"], "project.update");
+  onlyKeys(given, ["name", "number", "engineer", "comments", "codeEdition", "units"], "project.update");
   if (Object.keys(given).length === 0) throw new Refusal("PROJECT", "Give a project field to set.");
   const writes: Write[] = [];
-  for (const key of ["name", "number", "engineer", "codeEdition"]) {
+  for (const key of ["name", "number", "engineer", "comments", "codeEdition"]) {
     if (given[key] === undefined) continue;
     const text = String(given[key] ?? "").trim();
     if (!text && key === "name") throw new Refusal("PROJECT", "Enter a project name.");

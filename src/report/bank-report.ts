@@ -332,6 +332,10 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
     conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Center x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) + footnote(conduitFootnote(conduits)) : "");
 
+  // ---- 9. The user's own words. Paragraphs are apart, so a long text can run over a page.
+  const remarks = project.comments.trim();
+  if (remarks) section("User comments", ...remarks.split(/\n\s*\n/).map((item) => `<p class="comment">${esc(item)}</p>`));
+
   // ---- appendix: only what the Reinforced variant changes
   const extra = input.reinforced;
   const set = extra?.layout.reinforced;

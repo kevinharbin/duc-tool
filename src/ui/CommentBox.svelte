@@ -8,9 +8,10 @@
     value: string;
     limit: number;
     disabled: boolean;
+    rows?: number;
     oncommit: (text: string) => string | null;
   }
-  let { label, tip, value, limit, disabled, oncommit }: Props = $props();
+  let { label, tip, value, limit, disabled, rows = 2, oncommit }: Props = $props();
 
   let text = $state("");
   let refused = $state("");
@@ -27,7 +28,7 @@
 </script>
 
 <label data-tip={tip}><span class="tip">{label}</span>
-  <textarea rows="2" bind:value={text} {disabled} aria-invalid={over} onchange={commit}></textarea>
+  <textarea {rows} bind:value={text} {disabled} aria-invalid={over} onchange={commit}></textarea>
   <span class:problem={over}>{text.trim().length}/{limit}{over ? ". Too long, so it is not saved." : ""}</span>
 </label>
 {#if refused && !over}<p class="problem" role="alert">{refused}</p>{/if}

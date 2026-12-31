@@ -2,6 +2,8 @@
 <script lang="ts">
   /** Project header fields and the unit system. */
   import type { ProjectHeader } from "../schema/parse.ts";
+  import { PROJECT_COMMENT_LIMIT } from "../commands/limits.ts";
+  import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
   import type { Edit } from "./edit-types.ts";
 
@@ -37,6 +39,10 @@
 </div>
 <p class="note">A bare number is read in these units. A unit can always be typed, such as 36 in or 914 mm. Switching units is one Undo step and does not change any result.</p>
 {#if !EDITIONS.includes(project.codeEdition)}<p class="hint" role="status">This tool's [N#] references are for NFPA 70-2026.</p>{/if}
+
+<h3>User comments</h3>
+<p class="note">For the reader of the report: where values came from, the assumptions made, and the site standards or specifications to follow.</p>
+<CommentBox label="Comments for the report" tip="projectComments" value={project.comments} limit={PROJECT_COMMENT_LIMIT} rows={8} disabled={locked} oncommit={set("comments")} />
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
 <style>
