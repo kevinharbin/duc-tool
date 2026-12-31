@@ -72,7 +72,7 @@ export interface ConductorReport {
     /** Per this conductor's own I²R. */
     ri: ThermalQuantity;
     rj: ThermalQuantity;
-    /** AmpCalc convention: gap resistance times the number of loss-producing conductors. */
+    /** Gap resistance times the number of loss-producing conductors. */
     rsd: ThermalQuantity;
     rd: ThermalQuantity;
     re: ThermalQuantity;

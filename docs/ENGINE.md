@@ -4,7 +4,7 @@ Neher-McGrath steady state for cables in a concrete duct bank, as used for the c
 
 The IEC-style method in Core section 5 is not in this build. Where the name appears, it is **IEC-style, unverified**.
 
-Code lives in `src/engine/` and has no UI imports. Internal storage and the CLI result are SI. A few thermal expressions are evaluated in inches and thermal ohm-feet, because that is the form checked against the public AmpCalc Ex1a report, then converted.
+Code lives in `src/engine/` and has no UI imports. Internal storage and the CLI result are SI. A few thermal expressions are evaluated in inches and thermal ohm-feet, because that is the form the 1957 paper gives them in, then converted.
 
 ## 1. Ampacity (Core §5 equation 1)
 
@@ -26,7 +26,7 @@ Tc = Ta + ΔTmutual + I² · Rac · Ri
 - `Qearth = Qgap + Qpipe`
 - `ΔTmutual` temperature rise from every other conduit
 
-`Ri` multiplies only that conductor's loss. `Rgap`, `Rduct` and `Rearth` multiply the conduit total. AmpCalc's printed `Rsd`, `Rd` and `Re` are those totals multiplied by the number of loss-producing conductors, so that one conductor's `I² Rac` recovers the same rise when the conductors are equal. The result reports both.
+`Ri` multiplies only that conductor's loss. `Rgap`, `Rduct` and `Rearth` multiply the conduit total. The result's `Rsd`, `Rd`, and `Re` are those totals multiplied by the number of loss-producing conductors, so that one conductor's `I² Rac` recovers the same rise when the conductors are equal. The result reports both.
 
 Loss ratios, with `Yp` the user-supplied conduit loss factor (0 if omitted):
 
@@ -51,7 +51,7 @@ If a size is given and `rdc20` is not, at 20 °C:
 Rdc(20 °C) = ρ20 · lay / (kcmil · 1000)     Ω/ft
 ```
 
-`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminum (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminum unless the cable overrides it.
+`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminum (61.0% IACS). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminum unless the cable overrides it.
 
 Skin argument, `Rdc` in Ω/m:
 
@@ -64,7 +64,7 @@ Ycs = F(x) with k = ks
 
 The two ranges do not quite meet: F steps up by 0.0010 at `x = 2.8`. A cable whose steady temperature falls on that step has no solution, so the step is spread out: `s = 0.0010 · (1 − (x − 2.8)/0.1)` up to `x = 2.9`, and 0 above it. AC resistance changes by less than 0.1%.
 
-`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminum (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
+`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminum (Kevin Harbin, 2026-12-02). Segmental conductors have no default: enter both from a cited source.
 
 Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the center spacing:
 
@@ -74,7 +74,7 @@ Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
 
 `xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. In a 3/C cable the touching distance is the outside of one core, `Dcore` in section 11, not the overall jacket. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
 
-Checked against AmpCalc Ex1a (Ycs 0.0164, Ycp 0.0328) and the Linenbrink 2014 worked skin and proximity values.
+Checked against the Linenbrink 2014 worked skin and proximity values.
 
 ## 3. Insulation, jacket, gap, duct wall (Core §5)
 
@@ -95,15 +95,13 @@ Rgap = A / (1 + (B + C · Tm) · Ds′)
 
 The air-gap expression was fitted for an equivalent cable or group diameter of about 1–4 in and a cable-to-duct drop near 20 °C. The formula is not changed outside that fit. The result carries an advisory warning, naming the conduit position, when the equivalent diameter is under 1 in, or when the computed drop is outside 10–40 °C. That band is "Engineer direction: K. Harbin, issue #6, 2026-12-14 (no published source)".
 
-At `Tm = 60 °C` the nonmetallic-in-concrete set reproduces AmpCalc Ex1a's Rsd of 4.829 thermal ohm-ft. The iterated `Tm` for that bank is about 67–69 °C, so the solved Rsd is a little lower. The ampacity still lands inside 1%.
-
 Duct wall, per total watt, `t` thickness and `Dod` outside diameter, inches:
 
 ```
 Rduct = 0.0104 · ρd · t / (Dod − t)
 ```
 
-AmpCalc's Rd is `n · Rduct`. Nonmagnetic walls use this thin-wall form.
+The result's `Rd` is `n · Rduct`. Nonmagnetic walls use this thin-wall form.
 
 A magnetic steel (RGS) wall uses the cylindrical form. Per total watt:
 
@@ -131,7 +129,7 @@ u  = Lcenter / rb
 Gb = log10( u + sqrt(u² − 1) )
 ```
 
-`Lcenter` is the depth of the envelope center. This Gb is 0.857 for the AmpCalc Ex1a envelope (19 in by 26.5 in, top at 30 in).
+`Lcenter` is the depth of the envelope center. This Gb is 0.857 for an envelope 19 in by 26.5 in with its top at 30 in.
 
 Fictitious diameter, inches, `α` in in²/h:
 
@@ -155,7 +153,7 @@ At `μ = 1` the `Dx` terms cancel:
 Rearth = 0.012 · [ ρc · log10(4 L / De) + (ρe − ρc) · Gb ]
 ```
 
-which is the external part of AmpCalc Ex1a's Rcap on each row. With no concrete envelope, `Gb` is omitted and `ρc` is replaced by `ρe`.
+With no concrete envelope, `Gb` is omitted and `ρc` is replaced by `ρe`.
 
 `Dx` is raised to `De` if the formula would otherwise put it inside the duct, and the far log is omitted if `4 L` is inside `Dx`.
 
@@ -170,7 +168,7 @@ Rmutual = 0.012 · [ ρc · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
 
 `dsplit = max(d, Dx)`. The `Gb` term is the same envelope correction the self term carries in section 4, because the heat of every conduit crosses the concrete and then the earth. With no concrete envelope, `ρc` is replaced by `ρe` and the `Gb` term is omitted; at `μ = 1` that is `0.012 ρe log10(d′ / d)`. A heat source outside the envelope would use that form too. This is equation (3) in inch units. Kevin Harbin, 2026-12-22: before that date the engine used `ρe` for the whole mutual path.
 
-`tests/mutual-envelope.test.ts` compares the external resistance of the hottest conduit (self plus mutual) with a 2D finite-volume conduction solution. The two agree within 2% on 3×3 and 4×4 banks at ρe/ρc of 120/60 and 60/100 °C·cm/W. AmpCalc Ex1a, at 90/85, cannot separate the two forms.
+`tests/mutual-envelope.test.ts` compares the external resistance of the hottest conduit (self plus mutual) with a 2D finite-volume conduction solution. The two agree within 2% on 3×3 and 4×4 banks at ρe/ρc of 120/60 and 60/100 °C·cm/W. A bank at 90/85 cannot separate the two forms.
 
 `μ` is the source conduit's loss factor. If several circuits share a conduit, the engine uses the larger `μ` (more of the heat treated as continuous).
 
@@ -329,7 +327,7 @@ A bank with a field that cannot be read is not run, so a circuit is never left o
 The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
 
 - **A.** One scale on every solve-for circuit (`I = scale · share`, `share` default 1). Fixed-current circuits stay at the entered load. Fixed-temperature circuits are solved so the conductor stays at the entered temperature. The search keeps the largest scale at which every limited conductor is within its limit.
-- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. This is the AmpCalc Ex1a case (a different ampacity on each row). One current flows in all phases of a circuit, so the hottest conductor sits at the limit and the others are cooler. This matters when the phases are in different ducts or have different shield loss. A current-carrying neutral that is hotter than its own limit sets the current too.
+- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. Each row of a bank can have a different ampacity. One current flows in all phases of a circuit, so the hottest conductor sits at the limit and the others are cooler. This matters when the phases are in different ducts or have different shield loss. A current-carrying neutral that is hotter than its own limit sets the current too.
 - **C.** Currents are fixed, including a solve-for circuit, which must have a load. Temperatures are solved.
 - **D.** Each circuit uses its own role.
 

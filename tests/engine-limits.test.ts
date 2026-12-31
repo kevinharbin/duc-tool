@@ -94,9 +94,9 @@ function goldenBanks() {
     return parseProject({
       fileType: "duc.dbank",
       schemaVersion: 1,
-      project: { name: "AmpCalc Ex1a", units: "us" },
+      project: { name: "Six ducts", units: "us" },
       banks: [{
-        id: "EX1A", name: "EX1A", method: "neher-mcgrath", solveMode, frequencyHz: 60,
+        id: "SIX", name: "SIX", method: "neher-mcgrath", solveMode, frequencyHz: 60,
         ambientEarthC: "20 C", earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W",
         diffusivity: { mode: "from-rho" }, installation: "duct-bank",
         envelope: { width: "19 in", height: "26.5 in", topDepth: "30 in" },
@@ -111,8 +111,8 @@ function goldenBanks() {
   return [
     { name: "example", bank: example.banks[0]! },
     { name: "tiny", bank: tinyBank },
-    { name: "ampcalc-ex1a-A", bank: mode("A") },
-    { name: "ampcalc-ex1a-B", bank: mode("B") },
+    { name: "six-ducts-A", bank: mode("A") },
+    { name: "six-ducts-B", bank: mode("B") },
   ];
 }
 
