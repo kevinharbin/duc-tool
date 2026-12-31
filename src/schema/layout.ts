@@ -20,6 +20,7 @@ import {
 } from "../engine/reinforced.ts";
 import type { Arrangement } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
+import { cableSection, type CableSection } from "./cable-section.ts";
 import { isRaw, rawList, type Raw } from "./raw.ts";
 import { conduitY, readLength, readNumber, readTemperature } from "./parse.ts";
 import { circuitPlaces, isNeutralPlace, isSplit, placeLabel, setsApart, setCountOf, splitContents } from "./split.ts";
@@ -34,6 +35,8 @@ export interface LayoutCable {
   /** Which cable of the circuit this is. Null for a 3/C cable and for a ground with no circuit. */
   ref: { phase: string; set?: number; groundEntry?: number } | null;
   diameterM: number;
+  /** What a 3/C cable holds. Absent when its entry does not say. */
+  section?: CableSection;
   /** From the conduit centre, y down. Null when the cable does not fit. */
   centre: { xM: number; yM: number } | null;
 }
@@ -303,6 +306,8 @@ function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diame
     out.push({ id: `${circuitId}|${kind}|${out.length}`, circuitId, kind, label, ref, diameterM: d });
   if (circuit.construction === "3/C") {
     add("multiconductor", circuitId, null);
+    const section = cableSection(circuit, diameterM, units);
+    if (section) out[0]!.section = section;
     return out;
   }
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;

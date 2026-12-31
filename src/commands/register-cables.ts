@@ -21,6 +21,8 @@ import {
   type Session,
 } from "./dispatch.ts";
 import { registerEditorLibrary } from "./editor.ts";
+import { registerCableExtras } from "../schema/cable-section.ts";
+import { cableExtras } from "../library/cable-extras.ts";
 
 const nominal = nominalCables(builtinCables, checkedCableIds);
 /** The widest cable each nominal one stands for, inches, by row id. */
@@ -43,6 +45,11 @@ registerEditorLibrary({
   nominal: nominalIds,
   build: cableFromRow,
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
+});
+
+registerCableExtras((id) => {
+  const row = findRow(builtinCables, id);
+  return row ? cableExtras(row, builtinCables) : null;
 });
 
 function pickCable(session: Session, request: CommandRequest): CommandResponse {
