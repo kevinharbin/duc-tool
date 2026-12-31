@@ -1109,7 +1109,6 @@
   <button type="button" class="skip" onclick={() => void goToStep(step)}>Skip to the steps</button>
   <header>
     <div>
-      <p class="kicker">M3 Electrical and I&amp;C</p>
       <h1>DUC Tool</h1>
       <p class="expansion">Ductbank Underground Cable Tool</p>
     </div>
@@ -1550,12 +1549,6 @@
     gap: 1rem 2rem;
     align-items: end;
     justify-content: space-between;
-  }
-  .kicker {
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    margin: 0 0 0.35rem;
   }
   h1 {
     font-size: 2rem;
