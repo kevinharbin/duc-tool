@@ -5,6 +5,7 @@
  * a number has the decimals it has there.
  */
 
+import { ANNEX_MARK, usesPvcWall } from "../library/offered-values.ts";
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { ConduitType } from "../library/conduits.ts";
@@ -17,7 +18,7 @@ import { isSplit, placesText, setCountOf } from "../schema/split.ts";
 import { numberIn, type UnitKind } from "../schema/unit-fields.ts";
 import { shown } from "../ui/edit-types.ts";
 import { circuitRows, type CircuitResultRow } from "../ui/model.ts";
-import { columnsFor, rowsFor, TABLE_KINDS, type OwnCable, type TableKind } from "../ui/tables/rows.ts";
+import { columnsFor, footnoteFor, rowsFor, TABLE_KINDS, type OwnCable, type TableKind } from "../ui/tables/rows.ts";
 
 /** A number keeps its decimals. One entered as a percentage is 0.5 for 50%. Null is an empty cell. */
 export type ExportCell = string | { value: number; digits: number; percent?: boolean } | null;
@@ -130,11 +131,11 @@ function entryTable(kind: TableKind, label: string, input: BankTablesInput): Exp
   const text = (id: string, value: string) => (id === "role" ? ROLE[value] : id === "bonding" ? BONDING[value] : undefined) ?? (value || null);
   return {
     name: label,
-    caption: raw.method === "iec-style" ? `${label}. IEC-style, unverified` : label,
+    caption: [raw.method === "iec-style" ? `${label}. IEC-style, unverified` : label, footnoteFor(kind, conduits, rawList(raw.circuits), project.units)].filter(Boolean).join(". "),
     head: [...columns.map((column) => column.header), ...(kind === "conduits" ? ["Thermal"] : [])],
     rows: rows.map((row, index) => [
       ...columns.map(({ id }) => (PLAIN.has(id) || WITH_UNIT[id] ? quantity(row.values[id] ?? "", WITH_UNIT[id], project.units) : text(id, row.values[id] ?? ""))),
-      ...(kind === "conduits" ? [wall(index) ? EXAMPLE : null] : []),
+      ...(kind === "conduits" ? [wall(index) ? EXAMPLE : usesPvcWall(conduits[index]!) ? `Annex B ${ANNEX_MARK}` : null] : []),
     ]),
   };
 }

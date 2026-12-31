@@ -213,6 +213,23 @@ describe("report content", () => {
     expect(plain(report(session).html)).toMatch(/Earth thermal resistivity ρ 90 °C·cm\/W EXAMPLE DATA not recorded/);
   });
 
+  it("lists an offered cable resistivity as an assumption, and marks a typed one", () => {
+    const session = start();
+    const set = (value: string) => must(session, { command: "circuit.update", id: "C1", cableValues: { insulationRho: value } });
+    const cell = () => plain(/<h3>Circuit inputs|<caption>Circuit inputs[\s\S]*?<\/table>/.exec(report(session).html)?.[0] ?? report(session).html);
+    set("650 Ccm/W");
+    const words = plain(report(session).html);
+    expect(words).toContain("Circuit C1: insulation 650 °C·cm/W. Cable sheets do not give the thermal resistivity, so it is the value for the material in Annex B [N4].");
+    expect(words).toContain("[N4] Annex B, B.2");
+    expect(cell()).toMatch(/650 °C·cm\/W (?!EXAMPLE)/);
+    const note = "† Annex B value for the material [N4], because the vendor's sheet does not give one.";
+    expect(words).toContain(note);
+    expect(words).toMatch(/650 °C·cm\/W ?†/);
+    set("640 Ccm/W");
+    expect(plain(report(session).html)).not.toContain("Circuit C1: insulation");
+    expect(cell()).toContain("640 °C·cm/W EXAMPLE DATA");
+  });
+
   it("gives every position when asked", () => {
     const session = start();
     must(session, { command: "circuit.remove", id: "C2" });

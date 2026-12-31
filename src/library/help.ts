@@ -93,7 +93,7 @@ export const HELP = {
   innerDiameter: "Inside diameter of the conduit. It decides how many cables fit.",
   outerDiameter: "Outside diameter of the conduit.",
   magneticSteel: "Tick this for steel that a magnet sticks to. Current in the cables then makes extra heat in the conduit wall.",
-  wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables. Left blank, a built-in PVC conduit uses 600 °C·cm/W (6.0 K·m/W) and steel uses its own value.",
+  wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables. Left blank, a built-in PVC conduit uses 650 °C·cm/W (6.5 K·m/W) and steel uses its own value.",
   fill: "Share of the conduit's inside area that the cables take up. Over the limit the tool warns but still runs [N11].",
   jamRatio: "Conduit inside diameter divided by cable diameter, for three equal cables. In a certain range the three cables can wedge side by side in a bend while being pulled [N12].",
   conduitPurpose: "What this conduit is kept for, such as Spare or Fiber. The drawing shows it while the conduit is empty, and new sets of a circuit are not put in it on their own.",
@@ -138,7 +138,7 @@ export const HELP = {
   splitPlace: "The conduit this one cable lies in.",
   tableContents: "The circuits and cables in this conduit.",
   tableBasis: "Nominal means this cable stands for others like it. Choose the exact cable before the design is final.",
-  tableThermal: "Shows EXAMPLE DATA when a thermal value used here has no cited source.",
+  tableThermal: "Shows Annex B when a resistivity here is its value for the material, and EXAMPLE DATA when one has no cited source.",
 
   // Values of one cable
   conductorResistance: "Resistance of the conductor to direct current at 20 °C. A higher value means more heat for the same current.",
@@ -166,7 +166,7 @@ export const HELP = {
   overallOd: "Outside diameter of the finished cable.",
   catalogNumber: "The maker's order number.",
   libraryId: "The name of this row in the cable library.",
-  insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it, so a published value for the material is offered.",
+  insulationRho: "Thermal resistivity of the insulation: how strongly it resists heat leaving the conductor. The data sheets do not give it, so the Annex B value for the material is offered.",
   jacketRho: "Thermal resistivity of the jacket. Leave it blank to use the insulation value.",
   shieldResistance: "Resistance of the metal shield to direct current. It decides how much current circulates when both ends are bonded. The offered value is the least this shield can have, worked out from its size. A real tape is higher, so the offer gives a lower ampacity.",
 

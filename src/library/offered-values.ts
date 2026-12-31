@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Values the data sheets leave out, offered for one library row. Nothing here
- * is used until the user accepts it, and an accepted resistivity still counts
- * as EXAMPLE DATA.
+ * is used until the user accepts it. A resistivity that is still the offered one
+ * is listed with the assumptions and its source. A typed one is EXAMPLE DATA.
  */
 
 import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
 import { awgDiameterMil } from "../engine/units.ts";
 import { numberIn, type UnitSystem } from "../schema/unit-fields.ts";
+import { isRaw, type Raw } from "../schema/layout.ts";
+import { pvcWallRho } from "./conduits.ts";
 import type { CableRow } from "./types.ts";
 
-export const OFFERED_RHO_SOURCE = "IEC 60287-2-1, as listed by Cableizer";
+export const OFFERED_RHO_SOURCE = "Annex B [N4]";
 
 export interface OfferedValues {
   /** °C·cm/W. */
@@ -20,13 +22,12 @@ export interface OfferedValues {
   shieldRdc20: number | null;
 }
 
-/** Thermal resistivity by material, °C·cm/W. EPR and PVC insulation depend on the voltage class. */
+/** Annex B values by material [N4], °C·cm/W: rubber and rubber-like, polyethylene, PVC. It does not list XLPE. */
 function insulationRho(row: CableRow): number | null {
   const name = row.ins_material ?? "";
-  const medium = /^M/.test(row.family ?? "");
-  if (/EPR/.test(name)) return medium ? 500 : 350;
-  if (/XLPE/.test(name)) return 350;
-  if (/PVC/.test(name)) return medium ? 600 : 500;
+  if (/EPR/.test(name)) return 500;
+  if (/XLPE/.test(name)) return 450;
+  if (/PVC/.test(name)) return 650;
   return null;
 }
 
@@ -58,8 +59,8 @@ export function offeredValues(row: CableRow): OfferedValues {
   const shield = row.vendorRow ? null : leastShieldOhm(row);
   return {
     insulationRho: row.vendorRow ? null : insulationRho(row),
-    // PVC only: the list has no value for CPE.
-    jacketRho: !row.vendorRow && /^PVC/.test(row.jacket_material ?? "") ? 500 : null,
+    // PVC only: Annex B has no value for CPE.
+    jacketRho: !row.vendorRow && /^PVC/.test(row.jacket_material ?? "") ? 650 : null,
     shieldRdc20: shield == null ? null : Number(shield.toPrecision(3)),
   };
 }
@@ -122,4 +123,52 @@ export function fillValues(from: CableRow | null, to: CableRow, held: EnteredVal
     jacketRho: carried.jacketRho.trim() || (was?.jacketRho && !held.jacketRho.trim()) ? carried.jacketRho : now.jacketRho,
     shieldRdc20: carried.shieldRdc20.trim() ? carried.shieldRdc20 : now.shieldRdc20,
   };
+}
+
+/** Finds a built-in row by its id. */
+export type RowLookup = (id: string) => CableRow | undefined;
+
+/** Which resistivities of a circuit's cable are the ones offered for its library row. */
+export function offeredRhos(circuit: unknown, units: UnitSystem, rowOf: RowLookup | undefined): { row: CableRow | null; insulationRho: boolean; jacketRho: boolean } {
+  const cable = isRaw(circuit) && isRaw(circuit.cable) ? circuit.cable : {};
+  const row = typeof cable.libraryId === "string" ? rowOf?.(cable.libraryId) ?? null : null;
+  if (!row) return { row: null, insulationRho: false, jacketRho: false };
+  const offer = offeredText(row, units);
+  const same = (key: "insulationRho" | "jacketRho") => cable[key] != null && offer[key] !== "" && isOffer(key, String(cable[key]), offer[key], units);
+  return { row, insulationRho: same("insulationRho"), jacketRho: same("jacketRho") };
+}
+
+/** One line for each set of offered values in use. */
+export function offeredAssumptions(circuits: readonly Raw[], units: UnitSystem, rowOf: RowLookup | undefined): string[] {
+  const groups = new Map<string, string[]>();
+  for (const circuit of circuits) {
+    const { row, insulationRho, jacketRho } = offeredRhos(circuit, units, rowOf);
+    if (!row || (!insulationRho && !jacketRho)) continue;
+    const offer = offeredText(row, units);
+    const values = [insulationRho && `insulation ${offer.insulationRho}`, jacketRho && `jacket ${offer.jacketRho}`].filter(Boolean).join(" and ");
+    const text = `${values} ${units === "us" ? "°C·cm/W" : "K·m/W"}. Cable sheets do not give the thermal resistivity, so it is the value for the material in ${OFFERED_RHO_SOURCE}.${insulationRho && /XLPE/.test(row.ins_material ?? "") ? " Annex B does not list XLPE, so the value for polyethylene is used." : ""}`;
+    groups.set(text, [...(groups.get(text) ?? []), String(circuit.id)]);
+  }
+  return [...groups].map(([text, ids]) => `${ids.length === 1 ? "Circuit" : "Circuits"} ${ids.join(", ")}: ${text}`);
+}
+
+/** Follows a value that comes from Annex B and not from the vendor. */
+export const ANNEX_MARK = "†";
+const ANNEX_NOTE = `${ANNEX_MARK} Annex B value for the material [N4], because the vendor's sheet does not give one.`;
+
+/** The footnote for a table of cables, or "" when none of its resistivities is an offered one. */
+export function cableFootnote(circuits: readonly Raw[], units: UnitSystem, rowOf: RowLookup | undefined): string {
+  const used = circuits.map((circuit) => offeredRhos(circuit, units, rowOf)).filter((item) => item.insulationRho || item.jacketRho);
+  if (used.length === 0) return "";
+  return used.some((item) => item.insulationRho && /XLPE/.test(item.row?.ins_material ?? "")) ? `${ANNEX_NOTE} Annex B does not list XLPE, so the value for polyethylene is used.` : ANNEX_NOTE;
+}
+
+/** True when the run gives this conduit the built-in PVC wall value. */
+export function usesPvcWall(conduit: Raw): boolean {
+  return conduit.directBuried !== true && conduit.wallRho == null && conduit.wallThermalResistivity == null && pvcWallRho(conduit.typeId) != null;
+}
+
+/** The footnote for a table of conduits, or "" when every wall resistivity is an entered one. */
+export function conduitFootnote(conduits: readonly Raw[]): string {
+  return conduits.some(usesPvcWall) ? ANNEX_NOTE : "";
 }

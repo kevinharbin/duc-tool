@@ -39,9 +39,8 @@ function lossVoltage(row: CableRow, shielded: boolean): number | null {
 }
 
 /**
- * Relative permittivity and loss factor of the insulation [IEC 60287-1-1, as
- * listed by Cableizer]. The list has a lower loss factor above 30 kV. The higher
- * one is used throughout, so the ampacity errs low.
+ * Relative permittivity and loss factor of the insulation. Usual values for the
+ * material, EXAMPLE DATA until they are checked against a source that can be cited.
  */
 const DIELECTRIC: [RegExp, { permittivity: number; insulationLossFactor: number }][] = [
   [/EPR/, { permittivity: 3, insulationLossFactor: 0.02 }],

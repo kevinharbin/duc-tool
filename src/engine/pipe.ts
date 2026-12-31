@@ -14,9 +14,7 @@
  *    s is from the center of a conductor to the center of the 3/C cable,
  *    S / √3 for round cores in contact. That makes the 3/C row equal the
  *    triangular one.
- *    Inches and µΩ/ft at 60 Hz. The two 1/C rows equal the metric coefficients
- *    of the IEC 60287-1-1 steel-pipe clause as restated by Cableizer, which
- *    also gives the 60 Hz basis and the (f/60)^1.5 scaling.
+ *    Inches and µΩ/ft at 60 Hz. Other frequencies scale by (f/60)^1.5.
  * 2. Skin, proximity and shield loss inside magnetic conduit are
  *    1.7 times their value outside it.
  *
@@ -35,7 +33,7 @@ import type { Arrangement, Construction } from "./types.ts";
 export const MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR = 1.7;
 
 export const STEEL_CONDUIT_LOSS_SOURCE =
-  "Neher-McGrath, AIEE 57-660 (1957), Calculation of Losses. The 1/C wall-loss coefficients agree with the IEC 60287-1-1 steel-pipe clause as restated by Cableizer. Owner decision, Kevin Harbin, 2026-12-22.";
+  "Neher-McGrath, AIEE 57-660 (1957), Calculation of Losses. Owner decision, Kevin Harbin, 2026-12-22.";
 
 /** Why a steel conduit result still carries an EXAMPLE DATA flag. */
 export const STEEL_CONDUIT_EXTRAPOLATED =

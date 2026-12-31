@@ -6,7 +6,7 @@
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import type { Selection } from "./model.ts";
   import SpreadsheetTable from "./SpreadsheetTable.svelte";
-  import { rowsFor, TABLE_KINDS, type OwnCable, type TableKind } from "./tables/rows.ts";
+  import { footnoteFor, rowsFor, TABLE_KINDS, type OwnCable, type TableKind } from "./tables/rows.ts";
   import type { DryRun, SheetContext } from "./tables/sheet.ts";
 
   interface Props {
@@ -32,6 +32,7 @@
 
   let kind = $state<TableKind>("positions");
   let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCables, conduitTypes, units });
+  let footnote = $derived(footnoteFor(kind, conduits, circuits, units));
   let rows = $derived(rowsFor(kind, { conduits, circuits, layout, units, unvalidatedPaths, ownCables, conduitTypes }));
 </script>
 
@@ -44,6 +45,7 @@
   </div>
   {#key `${bankId}|${kind}`}
     <SpreadsheetTable {kind} {rows} {units} {locked} {ctx} {drawing} changed={kind === "circuits" || kind === "cables" ? changed.circuits : changed.conduits} {circuits} {dryRun} {commit} {ondrawing} />
+{#if footnote}<p class="note">{footnote}</p>{/if}
   {/key}
 </section>
 

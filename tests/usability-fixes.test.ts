@@ -132,10 +132,10 @@ describe("copies", () => {
 });
 
 describe("offered cable values", () => {
-  it("offers by material and voltage, and nothing where there is no value", () => {
-    expect(offeredValues(LV)).toMatchObject({ insulationRho: 350, shieldRdc20: null });
+  it("offers the Annex B value of the material, and nothing where there is no value", () => {
+    expect(offeredValues(LV)).toMatchObject({ insulationRho: 450, shieldRdc20: null });
     expect(offeredValues(MV)).toMatchObject({ insulationRho: 500, jacketRho: null });
-    expect(offeredValues(builtinCables.find((row) => row.family === "L1")!).insulationRho).toBe(500);
+    expect(offeredValues(builtinCables.find((row) => row.family === "L1")!).insulationRho).toBe(650);
     for (const row of builtinCables) if (!rowProblem(row)) expect(offeredValues(row).insulationRho, row.id).not.toBeNull();
     expect(offeredText(MV, "si").insulationRho).toBe("5");
   });

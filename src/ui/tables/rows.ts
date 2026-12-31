@@ -4,6 +4,7 @@
  * Values are the strings the forms show, so the same unit parser reads them.
  */
 
+import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredRhos, usesPvcWall } from "../../library/offered-values.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { pvcWallText, type ConduitType } from "../../library/conduits.ts";
 import { findRow } from "../../library/picker.ts";
@@ -27,6 +28,8 @@ export interface SheetRow {
   id: string;
   kind: "conduit" | "circuit";
   values: Record<string, string>;
+  /** Columns whose value comes from Annex B. They carry the mark of the footnote. */
+  marked?: string[];
 }
 
 export const TABLE_KINDS: { id: TableKind; label: string }[] = [
@@ -102,7 +105,12 @@ export function rowsFor(
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
   }
-  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units, input.ownCables ?? [])));
+  return input.circuits.map((circuit, index) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, index, input.unvalidatedPaths, input.units, input.ownCables ?? [])));
+}
+
+/** Printed with the table when some of its thermal values come from Annex B, else "". */
+export function footnoteFor(kind: TableKind, conduits: Raw[], circuits: Raw[], units: "us" | "si"): string {
+  return kind === "cables" ? cableFootnote(circuits, units, (id) => findRow(builtinCables, id)) : kind === "conduits" ? conduitFootnote(conduits) : "";
 }
 
 function conduitRow(
@@ -139,6 +147,7 @@ function conduitRow(
       comment: shown(conduit.comment),
       contents,
     },
+    marked: usesPvcWall(conduit) ? ["wallRho"] : [],
   };
 }
 
@@ -170,15 +179,16 @@ function circuitRow(circuit: Raw): SheetRow {
   };
 }
 
-function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", ownCables: OwnCable[]): SheetRow {
+function cableRow(circuit: Raw, index: number, unvalidatedPaths: string[], units: "us" | "si", ownCables: OwnCable[]): SheetRow {
   const id = shown(circuit.id);
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const libraryId = shown(cable.libraryId);
   const own = ownCables.find((item) => item.row.id === libraryId);
   const row = libraryId ? findRow(builtinCables, libraryId) ?? own?.row : undefined;
   const selection = cableSelectionOf(row);
+  const offered = offeredRhos(circuit, units, (key) => findRow(builtinCables, key));
   const shield = isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null;
-  const example = unvalidatedPaths.some((path) => path.includes(`circuits`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
+  const example = unvalidatedPaths.some((path) => path.includes(`circuits[${index}].`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
     || (libraryId !== "" && !checkedCableIds.has(libraryId) && own?.approved !== true);
   return {
     id,
@@ -195,8 +205,9 @@ function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", 
       insulationRho: plainIn(cable.insulationRho, units, "rho"),
       jacketRho: plainIn(cable.jacketRho, units, "rho"),
       shieldRdc20: plainIn(shield?.rdc20, units, "resistance"),
-      example: example ? "EXAMPLE DATA" : "",
+      example: example ? "EXAMPLE DATA" : offered.insulationRho || offered.jacketRho ? `Annex B ${ANNEX_MARK}` : "",
     },
+    marked: (["insulationRho", "jacketRho"] as const).filter((key) => offered[key]),
   };
 }
 
