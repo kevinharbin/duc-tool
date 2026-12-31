@@ -27,7 +27,7 @@ const REDUCERS = [
 const SAME = 0.0005;
 
 export interface Seat {
-  /** Conduit centre below the spacer centre. Negative is above. */
+  /** Conduit center below the spacer center. Negative is above. */
   dropIn: number;
   holder: "spacer" | "saddle" | "reducer" | "oversize";
   /** Reducer part number. */
@@ -92,14 +92,14 @@ export function spacerSetup(root: unknown, bank: Raw): SpacerSetup | null {
   return { vendor: spacer.vendor, separationIn: spacer.separation, columnSizes, rows: array.rows, columns: columns as SpacerRow[] };
 }
 
-/** Column centre lines from the first: half of each spacer OD, plus the separation. */
+/** Column center lines from the first: half of each spacer OD, plus the separation. */
 export function columnOffsets(setup: SpacerSetup): number[] {
   const out = [0];
   for (let i = 1; i < setup.columns.length; i++) out.push(out[i - 1]! + (setup.columns[i - 1]!.odIn + setup.columns[i]!.odIn) / 2 + setup.separationIn);
   return out;
 }
 
-/** Spacer centre above the trench bottom. A row with no base height stands at 3 in clear, the default cover. */
+/** Spacer center above the trench bottom. A row with no base height stands at 3 in clear, the default cover. */
 export function heightAbove(setup: SpacerSetup, column: number, row: number): number {
   const spacer = setup.columns[column]!;
   return (spacer.baseToCentreIn ?? 3 + spacer.odIn / 2) + (setup.rows - 1 - row) * spacer.pitchIn;
@@ -148,7 +148,7 @@ export function gridOf(conduits: readonly { x: number; y: number; r: number }[])
   const across = group(conduits.map((item) => item.x), radii);
   let columns = across.middle.length;
   const column = [...across.group];
-  // Columns that could not stand side by side come from staggered or centred rows.
+  // Columns that could not stand side by side come from staggered or centered rows.
   // The fullest row then gives the columns, and the others keep their order in it.
   if (across.middle.some((middle, i) => i > 0 && middle - across.middle[i - 1]! < (across.radius[i - 1]! + across.radius[i]!) * (1 - 1e-6))) {
     const inRow = rows.middle.map((_, row) => conduits.map((_, i) => i).filter((i) => rows.group[i] === row).sort((a, b) => conduits[a]!.x - conduits[b]!.x));
@@ -179,8 +179,8 @@ export interface SpacerPlacement {
   row: number;
   column: number;
   spacerId: string;
-  centre: { xIn: number; yIn: number };
-  /** Conduit centre below the spacer centre, inches. Negative is above. */
+  center: { xIn: number; yIn: number };
+  /** Conduit center below the spacer center, inches. Negative is above. */
   saddleDropIn: number;
   holder: Seat["holder"];
   part: string | null;
@@ -208,7 +208,7 @@ export function spacerPlacements(root: unknown, bank: Raw): SpacerPlacement[] {
       index,
       ...cell,
       spacerId: spacer.id,
-      centre: { xIn: first * IN_PER_M + offsets[cell.column]!, yIn: height * IN_PER_M - heightAbove(setup, cell.column, cell.row) + seat.dropIn },
+      center: { xIn: first * IN_PER_M + offsets[cell.column]!, yIn: height * IN_PER_M - heightAbove(setup, cell.column, cell.row) + seat.dropIn },
       saddleDropIn: seat.dropIn,
       holder: seat.holder,
       part: seat.part,
@@ -223,7 +223,7 @@ export function spacerIssues(root: unknown, bank: Raw): Issue[] {
   const setup = spacerSetup(root, bank);
   if (!setup) return [];
   const placed = spacerPlacements(root, bank);
-  const asConduit = (item: SpacerPlacement) => ({ id: item.id, xM: item.centre.xIn * M_PER_IN, yM: item.centre.yIn * M_PER_IN, outerDiameterM: item.odIn * M_PER_IN });
+  const asConduit = (item: SpacerPlacement) => ({ id: item.id, xM: item.center.xIn * M_PER_IN, yM: item.center.yIn * M_PER_IN, outerDiameterM: item.odIn * M_PER_IN });
   const out: Issue[] = [];
   for (const item of placed) {
     const spacer = setup.columns[item.column]!;
@@ -251,12 +251,12 @@ export function spacerIssues(root: unknown, bank: Raw): Issue[] {
 }
 
 /** Positions that no longer match the spacer. Applied after every edit, so a spacer bank stays on pitch. */
-export function spacerWrites(root: unknown, write: (metres: number) => string): { path: string; value: string }[] {
+export function spacerWrites(root: unknown, write: (meters: number) => string): { path: string; value: string }[] {
   const units = unitsOf(root);
   return rawBanks(root).flatMap(({ bank, path }) =>
     spacerPlacements(root, bank).flatMap((item) => {
       const conduit = rawList(bank.conduits)[item.index]!;
-      return ([["x", item.centre.xIn], ["y", item.centre.yIn]] as const).flatMap(([key, inches]) => {
+      return ([["x", item.center.xIn], ["y", item.center.yIn]] as const).flatMap(([key, inches]) => {
         const at = readLength(conduit[key], units);
         const value = write(inches * M_PER_IN);
         return at != null && Math.abs(at - readLength(value, units)!) < 1e-9 ? [] : [{ path: `${path}.conduits[${item.index}].${key}`, value }];

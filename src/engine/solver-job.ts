@@ -46,8 +46,8 @@ export interface SolveJobDone {
   reinforcedResult?: BankSolveReport;
 }
 
-export interface SolveJobCancelled {
-  type: "cancelled";
+export interface SolveJobCanceled {
+  type: "canceled";
   id: number;
   bankId: string;
   revisionId: number;
@@ -61,17 +61,17 @@ export interface SolveJobFailed {
   message: string;
 }
 
-export type SolveJobReply = SolveJobProgress | SolveJobDone | SolveJobCancelled | SolveJobFailed;
+export type SolveJobReply = SolveJobProgress | SolveJobDone | SolveJobCanceled | SolveJobFailed;
 
 export type WorkerSolveOutcome =
   | { status: "done"; result: BankSolveReport; reinforcedResult?: BankSolveReport }
-  | { status: "cancelled" }
+  | { status: "canceled" }
   | { status: "error"; message: string };
 
 /** Maps a worker reply to the outcome the UI should show. */
 export function outcomeFromReply(reply: SolveJobReply): WorkerSolveOutcome | null {
   if (reply.type === "progress") return null;
-  if (reply.type === "cancelled") return { status: "cancelled" };
+  if (reply.type === "canceled") return { status: "canceled" };
   if (reply.type === "error") return { status: "error", message: reply.message };
   return { status: "done", result: reply.result, reinforcedResult: reply.reinforcedResult };
 }
@@ -96,8 +96,8 @@ export function runSolveJob(
   };
   const result = solveBank(request.bank, options);
   const reinforcedResult = request.reinforced && !shouldCancel() ? solveBank(request.reinforced, options) : undefined;
-  if (shouldCancel() || [result, reinforcedResult].some((report) => report?.errors.some((issue) => issue.code === "CANCELLED"))) {
-    post({ type: "cancelled", id: request.id, bankId: request.bankId, revisionId: request.revisionId });
+  if (shouldCancel() || [result, reinforcedResult].some((report) => report?.errors.some((issue) => issue.code === "CANCELED"))) {
+    post({ type: "canceled", id: request.id, bankId: request.bankId, revisionId: request.revisionId });
   } else {
     post({ type: "done", id: request.id, bankId: request.bankId, revisionId: request.revisionId, result, reinforcedResult });
   }

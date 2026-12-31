@@ -225,7 +225,7 @@ describe("document.set paths", () => {
   });
 });
 
-describe("a circuit that its neighbours already heat past its limit", () => {
+describe("a circuit that its neighbors already heat past its limit", () => {
   /** Nine circuits, with the middle one held to a lower temperature. */
   const bank = (middle: Raw | null, more: Raw = {}): Raw => ({
     earthRho: "150 Ccm/W", concreteRho: "85 Ccm/W",

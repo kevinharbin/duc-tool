@@ -25,7 +25,7 @@ export interface SpacerRow {
   pitchIn: number;
   catalogPitchH: number | null;
   catalogPitchV: number | null;
-  /** Trench bottom to the centre of the bottom duct, inches. */
+  /** Trench bottom to the center of the bottom duct, inches. */
   baseToCentreIn: number | null;
   source: string;
   notes: string[];

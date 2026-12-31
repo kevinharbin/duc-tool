@@ -3,7 +3,7 @@
  * In-memory project document. Core spec sections 3 and 8.
  * The document is the source of truth. `.dbank.json` loads and saves it
  * without dropping fields, except the authored revision log, which keeps
- * the last REVISION_LOG_LIMIT entries. The solver's normalised bank is derived by the
+ * the last REVISION_LOG_LIMIT entries. The solver's normalized bank is derived by the
  * existing parser; this module does not change the engine.
  *
  * Provenance tags: library, user, import, default, or [N#].
@@ -473,7 +473,7 @@ export function setInput(doc: ProjectDocument, path: string, value: unknown, tag
   return { ok: true, oldValue };
 }
 
-/** Normalised banks derived from the document. Same parser, same results. */
+/** Normalized banks derived from the document. Same parser, same results. */
 export function normalizedBanks(doc: ProjectDocument): NormalizedBank[] {
   return parseProject(doc.raw).banks;
 }

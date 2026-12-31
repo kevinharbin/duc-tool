@@ -92,7 +92,7 @@ export interface DerivedReinforced {
   shiftYM: number;
   edgeM: number;
   bars: LayoutBar[];
-  /** Bar-centre rectangle, reinforced coordinates. */
+  /** Bar-center rectangle, reinforced coordinates. */
   cage: { x0M: number; y0M: number; x1M: number; y1M: number };
   conduits: ConduitPlace[];
 }
@@ -317,7 +317,7 @@ export function reinforcedIssues(input: {
       });
     }
     for (const conduit of derived.conduits) {
-      const gap = centreGap(bar, conduit) - radius - conduit.outerDiameterM / 2;
+      const gap = centerGap(bar, conduit) - radius - conduit.outerDiameterM / 2;
       if (gap < -TOLERANCE_M) {
         errors.push({
           code: "REBAR_OVERLAP",
@@ -436,6 +436,6 @@ function circleInside(xM: number, yM: number, r: number, envelope: EnvelopeBox):
   return xM - r >= -TOLERANCE_M && yM - r >= -TOLERANCE_M && xM + r <= envelope.widthM + TOLERANCE_M && yM + r <= envelope.heightM + TOLERANCE_M;
 }
 
-function centreGap(a: { xM: number; yM: number }, b: { xM: number; yM: number }): number {
+function centerGap(a: { xM: number; yM: number }, b: { xM: number; yM: number }): number {
   return Math.hypot(a.xM - b.xM, a.yM - b.yM);
 }

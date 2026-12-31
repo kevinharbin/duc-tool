@@ -115,7 +115,7 @@
   }
 
   function holder(item: (typeof placed)[number]): string {
-    const drop = `${Math.abs(item.saddleDropIn).toFixed(3)} in ${item.saddleDropIn >= 0 ? "below" : "above"} the spacer centre`;
+    const drop = `${Math.abs(item.saddleDropIn).toFixed(3)} in ${item.saddleDropIn >= 0 ? "below" : "above"} the spacer center`;
     if (item.holder === "reducer") return `Reducer ${item.part}, ${drop}`;
     if (item.holder === "saddle") return `Rests in the saddle, ${drop}`;
     return item.holder === "oversize" ? "Larger than its spacer" : "Same size as its spacer";
@@ -168,7 +168,7 @@
           </select>
         </label>
         {#if custom}
-          <label data-tip="pitchH"><span class="tip">Horizontal, centre to centre ({unit})</span> <input bind:value={form.pitchH} inputmode="decimal" /></label>
+          <label data-tip="pitchH"><span class="tip">Horizontal, center to center ({unit})</span> <input bind:value={form.pitchH} inputmode="decimal" /></label>
           <label data-tip="pitchV"><span class="tip">Vertical ({unit})</span> <input bind:value={form.pitchV} inputmode="decimal" placeholder="same as horizontal" /></label>
           <label data-tip="rowCounts"><span class="tip">Conduits per row</span> <input bind:value={form.rowCounts} inputmode="decimal" placeholder="such as 1, 2" /></label>
           <label class="check" data-tip="stagger"><input type="checkbox" bind:checked={form.stagger} /> <span class="tip">Move every second row half a space</span></label>

@@ -53,7 +53,7 @@
   import ResultDetails from "./ui/ResultDetails.svelte";
   import AllBanks from "./ui/AllBanks.svelte";
   import ResultsStep from "./ui/ResultsStep.svelte";
-  import { ductLabel, ductText, heatColour, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
+  import { ductLabel, ductText, heatColor, heatScale, methodCaption, OVER_MARK, summarize } from "./results/summary.ts";
   import RunPanel from "./ui/RunPanel.svelte";
   import SoilPanel from "./ui/SoilPanel.svelte";
   import { runEstimate } from "./ui/estimate.ts";
@@ -219,7 +219,7 @@
     const ducts = Object.fromEntries(variant.normal.conduits.map((duct) => [duct.conduitId, {
       label: ductLabel(duct, variant.heatMap),
       text: ductText(duct),
-      fill: scale && duct.temperatureC != null ? heatColour(duct.temperatureC, scale) : null,
+      fill: scale && duct.temperatureC != null ? heatColor(duct.temperatureC, scale) : null,
       over: duct.overLimit,
     }]));
     return { heat: variant.heatMap, scale, ducts };
@@ -357,7 +357,7 @@
       return;
     }
     const got = await openFile(host);
-    if ("cancelled" in got) return;
+    if ("canceled" in got) return;
     if ("message" in got) loadError = got.message;
     else if (openText(got.name, got.text, got.handle)) await remember(got.name, got.handle);
   }
@@ -380,7 +380,7 @@
     const at = JSON.stringify(raw);
     const suggested = fileName || (project.name && project.name !== "Untitled" ? project.name : DEFAULT_FILE_NAME);
     const outcome: SaveOutcome = asNew ? await saveFileAs(host, suggested, text) : await saveFile(host, handle, suggested, text);
-    if (outcome.status === "cancelled") return;
+    if (outcome.status === "canceled") return;
     if (outcome.status === "failed") {
       status = outcome.message;
       return;
@@ -442,7 +442,7 @@
   function refreshBank() {
     stopAll();
     if (!banks.some((item) => item.id === selectedBankId)) {
-      // A rename changes the id in place, and a deleted bank hands over to its neighbour.
+      // A rename changes the id in place, and a deleted bank hands over to its neighbor.
       selectedBankId = banks[Math.min(selectedAt, banks.length - 1)]?.id ?? "";
       picked = null;
     }
@@ -590,7 +590,7 @@
     if (list.every((item) => !item.problem)) void printReports();
   }
 
-  /** Shows what is being done, and gives the page time to paint it. False once the user has cancelled. */
+  /** Shows what is being done, and gives the page time to paint it. False once the user has canceled. */
   async function reportStep(job: { live: boolean }, busy: string): Promise<boolean> {
     if (!job.live || !reports) return false;
     reports = { ...reports, busy };
@@ -601,7 +601,7 @@
   /** The job that the Cancel button of the dialog ends. */
   let reportJob = { live: false };
 
-  /** Solves one bank for a job. Null when the job was cancelled meanwhile. */
+  /** Solves one bank for a job. Null when the job was canceled meanwhile. */
   async function solveFor(job: { live: boolean }, bankId: string, name: string): Promise<boolean> {
     const ready = executeCommand(session, { command: "calc.run", bankId, dryRun: true });
     if (!ready.ok || !ready.bank) return true;
@@ -792,10 +792,10 @@
       const outcome = await handle.promise;
       if (!activeTicket || activeTicket.runId !== ticket.runId || activeTicket.bankId !== ticket.bankId || selectedBankId !== ticket.bankId) return;
       if (session.revisionId !== ticket.revisionId) return;
-      if (outcome.status === "cancelled") {
+      if (outcome.status === "canceled") {
         const held = heldByBank[ticket.bankId] ?? null;
         if (held) heldByBank = { ...heldByBank, [ticket.bankId]: { ...held, stale: true } };
-        status = held?.response.result ? "The run was cancelled. The last good results stay on screen, marked stale." : "The run was cancelled.";
+        status = held?.response.result ? "The run was canceled. The last good results stay on screen, marked stale." : "The run was canceled.";
         return;
       }
       if (outcome.status === "error") {
@@ -1100,7 +1100,7 @@
     </div>
     <dl>
       <div><dt>Spec</dt><dd>{ABOUT.specVersion}</dd></div>
-      <div><dt>Licence</dt><dd>{ABOUT.licence}</dd></div>
+      <div><dt>License</dt><dd>{ABOUT.license}</dd></div>
       <div><dt>File</dt><dd>{fileName || (project ? "Not saved yet" : "No file open")}{#if unsaved}<span class="unsaved">Unsaved changes</span>{/if}{#if readOnly}<span class="unsaved">Read-only</span>{/if}</dd></div>
     </dl>
     <input class="file-input" type="file" accept=".json,application/json" aria-label="Open .dbank.json" tabindex="-1" bind:this={fileInput} onchange={onFile} />
@@ -1184,12 +1184,12 @@
             <p><strong>{overlayVariant?.variant === "reinforced" ? "Reinforced · " : ""}{summary.caption}</strong>{#if shownRun.stale}<span class="flag">STALE</span>{/if}{#if summary.exampleData}<span class="flag">EXAMPLE DATA</span>{/if}.
               {overlayVariant?.heatMap ? "Hottest conductor in each conduit, normal rating" : "Ampacity in each conduit, per conductor, normal rating"}.</p>
             {#if overlay.heat && overlay.scale}
-              <p class="ramp"><span>{overlay.scale.lowC.toFixed(0)} °C ambient</span><span class="bar" style:background={`linear-gradient(to right, ${[0, 1 / 3, 2 / 3, 1].map((part) => heatColour(overlay!.scale!.lowC + part * (overlay!.scale!.highC - overlay!.scale!.lowC), overlay!.scale!)).join(", ")})`}></span><span>{overlay.scale.highC.toFixed(0)} °C, highest limit</span></p>
+              <p class="ramp"><span>{overlay.scale.lowC.toFixed(0)} °C ambient</span><span class="bar" style:background={`linear-gradient(to right, ${[0, 1 / 3, 2 / 3, 1].map((part) => heatColor(overlay!.scale!.lowC + part * (overlay!.scale!.highC - overlay!.scale!.lowC), overlay!.scale!)).join(", ")})`}></span><span>{overlay.scale.highC.toFixed(0)} °C, highest limit</span></p>
             {/if}
             {#if Object.values(overlay.ducts).some((duct) => duct.over)}<p>{overlay.heat ? `${OVER_MARK} and a red ring: ` : "Red ring: "}over the limit of its hottest conductor.</p>{/if}
           </div>
         {/if}
-        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
+        <p class="note">To scale, in {units === "us" ? "inches" : "millimeters"}. Conduit dimensions are between center lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other center lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each groupMessages(spacerNotes.map((issue) => issue.message)) as message (message)}<p class="hint" role="status">{message}</p>{/each}

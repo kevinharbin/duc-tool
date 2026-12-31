@@ -27,7 +27,7 @@ export interface ArrayEntry {
   pitchV?: unknown;
   /** Positions with no conduit, "row,column" from 1. */
   blank?: unknown;
-  /** Custom only: conduits in each row, centred. */
+  /** Custom only: conduits in each row, centered. */
   rowCounts?: unknown;
   /** Custom only: every second row moves half a pitch. */
   stagger?: unknown;
@@ -48,7 +48,7 @@ export interface ArrayHost {
   /** Next free conduit id among those given. */
   newId: (taken: Raw[]) => string;
   length: (value: unknown, name: string) => string;
-  written: (metres: number) => string;
+  written: (meters: number) => string;
   refuse: (code: string, message: string) => never;
 }
 
@@ -166,8 +166,8 @@ export function arrayBank(given: ArrayHost, asked: ArrayEntry, topDepth: unknown
     const v = readLength(pitchV, units)! * IN_PER_M;
     places = conduits.map((conduit) => {
       const cell = cellOf(conduit)!;
-      const centred = rowCounts ? (columns - rowCounts[cell.row]!) / 2 : 0;
-      return { x: (cell.column + centred + (stagger && cell.row % 2 === 1 ? 0.5 : 0)) * h, y: cell.row * v, r: od(conduit) / 2 };
+      const centered = rowCounts ? (columns - rowCounts[cell.row]!) / 2 : 0;
+      return { x: (cell.column + centered + (stagger && cell.row % 2 === 1 ? 0.5 : 0)) * h, y: cell.row * v, r: od(conduit) / 2 };
     });
   } else {
     const setup = spacerSetup(host.root, next)!;

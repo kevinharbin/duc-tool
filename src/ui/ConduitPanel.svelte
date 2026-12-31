@@ -161,7 +161,7 @@
       </tbody>
     </table>
   </div>
-  <p class="note">x is from the left face and y is down from the top face, both to the conduit centre. Click a heading to sort the list.{fixed ? " The vendor spacer sets both, except for conduits beside the concrete. Rows and columns are in the Geometry step." : ""}</p>
+  <p class="note">x is from the left face and y is down from the top face, both to the conduit center. Click a heading to sort the list.{fixed ? " The vendor spacer sets both, except for conduits beside the concrete. Rows and columns are in the Geometry step." : ""}</p>
 {/if}
 
 {#if !fixed}

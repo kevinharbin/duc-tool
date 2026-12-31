@@ -125,7 +125,7 @@ export interface ConduitReport {
   id: string;
   depthM: number;
   directBuried: boolean;
-  /** Outside diameter used for the earth path, metres. Duct OD, or the direct-buried effective diameter. */
+  /** Outside diameter used for the earth path, meters. Duct OD, or the direct-buried effective diameter. */
   effectiveDiameterM: number;
   gapMeanC: number;
   /**

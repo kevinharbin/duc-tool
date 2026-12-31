@@ -76,7 +76,7 @@ export function shieldMutualReactance(input: {
       note: "The conduit is too small for a cradle at this spacing, so the cables close into a triangle. The equilateral expression was used.",
     };
   }
-  // Geometric mean of the three centre distances S, S and 2 S √under, times 2 / DSM.
+  // Geometric mean of the three center distances S, S and 2 S √under, times 2 / DSM.
   // 2.52 is the rounded 2 · 2^(1/3).
   const arg = (2.52 * s / dsm) * under ** (1 / 6);
   if (!(arg > 0)) {

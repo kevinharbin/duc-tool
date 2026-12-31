@@ -21,7 +21,7 @@ function start(array: CommandRequest["array"], units: "us" | "si" = "us"): Sessi
   expect(done.changes, JSON.stringify(done.errors)).toBeTruthy();
   return session;
 }
-/** Conduit centres in inches, by id. */
+/** Conduit centers in inches, by id. */
 const at = (session: Session) => Object.fromEntries(bankLayout(session.document!.raw, "B")!.conduits.map((c) => [c.id, [c.xM / M_PER_IN, c.yM / M_PER_IN] as const]));
 const codes = (session: Session) => {
   // Enough of a bank for validate to reach the spacer checks.
@@ -37,7 +37,7 @@ describe("where a conduit rests, against the Core spec worked values", () => {
   const carlon = (size: string) => ({ odIn: od(size), series: "Snap-Loc" });
   it.each([
     ["2", "4", 0.094], ["1", "4", 0.644], ["1", "3", 0.144], ["2", "3", -0.406], ["1", "2", -0.419],
-  ] as const)("%s in conduit in a %s in Carlon spacer: reducer, %f in below centre", (conduit, spacer, drop) => {
+  ] as const)("%s in conduit in a %s in Carlon spacer: reducer, %f in below center", (conduit, spacer, drop) => {
     const seat = seatOf(od(conduit), carlon(spacer));
     expect(seat).toMatchObject({ holder: "reducer", fits: true });
     expect(Math.abs(seat.dropIn - drop)).toBeLessThan(0.00051);
@@ -100,7 +100,7 @@ describe("vendor spacer", () => {
     send(session, { command: "conduit.update", id: "D2", conduit: { typeId: "sch40-pvc-6" } });
     let found = codes(session);
     expect(found.warnings).toContain("SPACER_OVERSIZE");
-    // 6.5 centre to centre, less (4.5 + 6.625) / 2.
+    // 6.5 center to center, less (4.5 + 6.625) / 2.
     expect(found.text).toContain("0.938 in");
     expect(found.errors).not.toContain("CONDUIT_OVERLAP");
     expect(bankOf(session).spacer).toMatchObject({ columnSizes: ["4", "4"] });
@@ -143,7 +143,7 @@ describe("vendor spacer", () => {
 });
 
 describe("custom spacing and changes to the array", () => {
-  it("centres per-row counts and staggers every second row", () => {
+  it("centers per-row counts and staggers every second row", () => {
     const counts = at(start({ rowCounts: [1, 2], ...PVC("4"), spacer: "custom", pitchH: 8, pitchV: 7 }));
     expect(counts.D1![0]).toBeCloseTo((counts.D2![0] + counts.D3![0]) / 2, 6);
     expect(counts.D2![1] - counts.D1![1]).toBeCloseTo(7, 6);
@@ -228,7 +228,7 @@ describe("arranging hand-placed conduits on spacers", () => {
     expect((bankOf(session).array as Raw).blank).toEqual(["1,3", "2,1", "2,2"]);
   });
 
-  it("straightens staggered and centred rows without adding columns", () => {
+  it("straightens staggered and centered rows without adding columns", () => {
     const stagger = free([[5, 5], [12, 5], [19, 5], [8.5, 12], [15.5, 12], [22.5, 12]]);
     arrange(stagger);
     expect(bankOf(stagger).array).toMatchObject({ rows: 2, columns: 3 });
@@ -248,8 +248,8 @@ describe("arranging hand-placed conduits on spacers", () => {
   });
 });
 
-describe("centring in concrete sized by hand", () => {
-  it("centres a bank on vendor spacers left to right, and stands it on the bottom", () => {
+describe("centering in concrete sized by hand", () => {
+  it("centers a bank on vendor spacers left to right, and stands it on the bottom", () => {
     const session = start({ rows: 2, columns: 3, ...PVC("4"), spacer: CARLON });
     const old = at(session);
     const height = parseFloat(String(bankOf(session).envelope.height));

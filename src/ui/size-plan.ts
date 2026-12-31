@@ -7,7 +7,7 @@ import { isRaw, type LayoutConduit, type Raw } from "../schema/layout.ts";
 /** Conduits of one type with the same cables. */
 export interface SizePlan {
   conduits: LayoutConduit[];
-  /** Diameters of the cables in each conduit, metres. Null when one is not known. */
+  /** Diameters of the cables in each conduit, meters. Null when one is not known. */
   diametersM: number[] | null;
   /** The same with each nominal cable as wide as the widest it stands for. */
   widestM: number[] | null;

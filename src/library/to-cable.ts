@@ -102,8 +102,8 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
   if (!blank(jacketRho)) cable.jacketRho = jacketRho;
   if (at("ks") != null) cable.ks = at("ks");
   if (at("kp") != null) cable.kp = at("kp");
-  const armoured = !["", "none"].includes(text("armor_type"));
-  if (armoured) notes.push("The armor on this cable is counted as part of the jacket. Its loss is left out.");
+  const armored = !["", "none"].includes(text("armor_type"));
+  if (armored) notes.push("The armor on this cable is counted as part of the jacket. Its loss is left out.");
   if (three) {
     const outside = at("jacket_thk_in")! + (at("armor_thk_in") ?? 0);
     if (outside > 0) cable.jacketThickness = inch(outside);
@@ -150,7 +150,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
   ] as const).filter(([key]) => typeof row[key] !== "number").map(([, label]) => label);
   if (missing.length > 0) return { ok: false, message: `${row.id} cannot be calculated. Its sheet does not give: ${missing.join(", ")}.` };
   const metal = row.cond_material === "Al" ? "Al" : row.cond_material?.startsWith("Cu") ? "Cu" : null;
-  if (!metal) return { ok: false, message: `${row.id} has no copper or aluminium conductor.` };
+  if (!metal) return { ok: false, message: `${row.id} has no copper or aluminum conductor.` };
   if (blank(entry.insulationRho)) return { ok: false, message: "Enter the insulation thermal resistivity. The data sheets do not give it." };
 
   const notes: string[] = [];
@@ -198,7 +198,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
       cable.shield = { form: "tape", thickness: inch(t), meanDiameter: inch(over + t), rdc20: entry.shieldRdc20 };
     }
   } else if (row.cores === 3 && row.shield_type && row.shield_type !== "none") {
-    notes.push("The overall shield on this cable is not modelled. Its loss is left out.");
+    notes.push("The overall shield on this cable is not modeled. Its loss is left out.");
   }
   if (row.cores === 3) cable.coreAssembly = coreAssemblyForRow(row);
   return {
@@ -227,7 +227,7 @@ export function groundDiameter(rows: readonly CableRow[], size: string, material
 }
 
 /**
- * Centre distance of touching phase conductors, metres, from the same cable
+ * Center distance of touching phase conductors, meters, from the same cable
  * the run uses: the outside of a 1/C cable, or of one core of a 3/C cable,
  * whose jacket is around all three. Null when the row cannot be calculated.
  */

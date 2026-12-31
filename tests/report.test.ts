@@ -150,7 +150,7 @@ describe("report content", () => {
       expect(html.includes("heat map</text>"), mode).toBe(mode !== "B");
       expect(html).not.toContain("Shielded circuits");
       // Only the front page drawing has dimensions.
-      expect(html.match(/conduits to centre lines/g)).toHaveLength(1);
+      expect(html.match(/conduits to center lines/g)).toHaveLength(1);
     }
     const session = start();
     set(session, "circuits[0].cable.shield", { form: "tape", meanDiameter: "1.1 in", thickness: "0.005 in", rdc20: "50 uOhm/ft" });
@@ -207,7 +207,7 @@ describe("report content", () => {
     expect([count(report(session).html), count(report(session, { allPositions: true }).html)]).toEqual([1, 2]);
   });
 
-  it("uses millimetres and K·m/W in an SI project", () => {
+  it("uses millimeters and K·m/W in an SI project", () => {
     const session = start();
     must(session, { command: "project.update", project: { units: "si" } });
     const words = plain(report(session).html);
@@ -271,7 +271,7 @@ describe("Reinforced appendix", () => {
     strengthen(session);
     const words = plain(split(report(session).html)[1]);
     for (const part of [
-      "5.125 in from the outermost conduit OD: 1.5 clear + 0.625 bar + 3 cover", "#5 (0.625 in) at 12 in on centre at most", "6 ft past each end",
+      "5.125 in from the outermost conduit OD: 1.5 clear + 0.625 bar + 3 cover", "#5 (0.625 in) at 12 in on center at most", "6 ft past each end",
       "Rebar drawn only, not in the calculation: conservative.", "Conduit to bar, clear 1.5 in 1.5 in OK", "Bar to concrete face, cover 3 in 3 in OK", "Grade to top of concrete 36 in 36 in OK",
     ]) expect(words).toContain(part);
     // Sch 40 PVC 4 in has a 4.5 in OD: 36 + 5.125 + 2.25 in, against 36 + 7 in in Basic.

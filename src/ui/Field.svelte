@@ -11,7 +11,7 @@
     /** Returns the reason when the entry is refused, or null when it is accepted. */
     oncommit: (text: string) => string | null;
     hint?: string;
-    /** Grey text in an empty box. It is not a value. */
+    /** Gray text in an empty box. It is not a value. */
     placeholder?: string;
     /** Where the value came from. */
     origin?: string;

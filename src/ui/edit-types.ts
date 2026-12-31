@@ -7,8 +7,8 @@ import { IN_PER_M } from "../engine/units.ts";
 export type Edit = (request: CommandRequest) => string | null;
 
 /** A length for an entry box, in the unit a bare number is read in. */
-export function entryLength(metres: number, units: "us" | "si"): string {
-  return units === "us" ? String(Number((metres * IN_PER_M).toFixed(4))) : String(Number((metres * 1000).toFixed(3)));
+export function entryLength(meters: number, units: "us" | "si"): string {
+  return units === "us" ? String(Number((meters * IN_PER_M).toFixed(4))) : String(Number((meters * 1000).toFixed(3)));
 }
 
 /** A stored value as the user typed it. */

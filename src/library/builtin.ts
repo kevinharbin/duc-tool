@@ -3,7 +3,7 @@
  * Versioned built-in cable module. Rows are the vendor JSON under data/cables.
  * A row is checked when data/cables/checks/verified.json records that its values
  * match its cited sheet and they have not changed since (vite.cable-plugin.ts).
- * Other rows are labelled EXAMPLE DATA by the picker.
+ * Other rows are labeled EXAMPLE DATA by the picker.
  */
 
 import library from "virtual:duc-cables";

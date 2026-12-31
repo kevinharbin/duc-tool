@@ -9,7 +9,7 @@
  * A bare number is read in project units and stored with its unit written out.
  */
 
-import { CENTRED_M, centreShift, conduitExtent, COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
+import { CENTERED_M, centerShift, conduitExtent, COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
 import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
@@ -611,7 +611,7 @@ function setArray(ctx: Context, entry: ArrayEntry, topDepth: unknown): Write[] {
     fields: (given) => conduitFields(ctx, given),
     newId: (taken) => newId(taken, undefined, "D", "Conduit"),
     length: (value, name) => length(value, name, ctx.units, name === "top depth" ? "zero-up" : "positive"),
-    written: (metres) => written(metres, ctx.units),
+    written: (meters) => written(meters, ctx.units),
     refuse: (code, message) => {
       throw new Refusal(code, message);
     },
@@ -689,27 +689,27 @@ function shifted(ctx: Context, conduits: LayoutConduit[], dx: number, dy: number
 /**
  * Moves the conduits together to the middle of the envelope, which keeps its
  * size. On vendor spacers the height comes from the spacer base, so they are
- * centred left to right and stand on the bottom. Conduits beside the concrete stay.
+ * centered left to right and stand on the bottom. Conduits beside the concrete stay.
  */
 function centerConduits(ctx: Context): Write[] {
   const layout = bankLayout(ctx.root, ctx.bankId);
   if (!layout?.envelope) throw new Refusal("ENVELOPE", "Enter the envelope width, height and top depth first.");
   const placed = layout.conduits.filter((conduit) => !conduit.beside);
-  if (placed.length === 0) throw new Refusal("CONDUITS", "Add a conduit in the concrete before centring.");
-  if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before they can be centred.");
+  if (placed.length === 0) throw new Refusal("CONDUITS", "Add a conduit in the concrete before centering.");
+  if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before they can be centered.");
   if (spacerSetup(ctx.root, ctx.bank)) {
     const writes = setArray(ctx, {}, undefined);
     const next = rawList(writes.find((write) => write.path === `${ctx.path}.conduits`)?.value);
     const off = placed.some((conduit) => {
       const to = next.find((item) => item.id === conduit.id);
-      return to != null && Math.hypot(readLength(to.x, ctx.units)! - conduit.xM, readLength(to.y, ctx.units)! - conduit.yM) > CENTRED_M;
+      return to != null && Math.hypot(readLength(to.x, ctx.units)! - conduit.xM, readLength(to.y, ctx.units)! - conduit.yM) > CENTERED_M;
     });
     if (off) return writes;
   } else {
-    const { dxM, dyM } = centreShift(layout.envelope, placed);
-    if (Math.hypot(dxM, dyM) > CENTRED_M) return shifted(ctx, placed, dxM, dyM);
+    const { dxM, dyM } = centerShift(layout.envelope, placed);
+    if (Math.hypot(dxM, dyM) > CENTERED_M) return shifted(ctx, placed, dxM, dyM);
   }
-  throw new Refusal("NO_CHANGE", "The conduits are already centred.");
+  throw new Refusal("NO_CHANGE", "The conduits are already centered.");
 }
 
 // ---- conduits
@@ -764,7 +764,7 @@ function conduitAdd(ctx: Context, request: EditorRequest): Write[] {
   if (given.beside !== true && spacerSetup(ctx.root, ctx.bank)) throw new Refusal("SPACER_POSITION", "A vendor spacer sets the positions. Add a row or column to the array, change to custom spacing, or place the conduit beside the concrete.");
   const fields = conduitFields(ctx, given);
   const id = newId(ctx.conduits, fields.id, "D", "Conduit");
-  if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit centre: x from the left face and y down from the top face.");
+  if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit center: x from the left face and y down from the top face.");
   const conduit: Raw = { ...fields, id };
   if (conduit.beside === true) checkBeside(ctx, conduit);
   if (conduit.directBuried !== true && !conduitSize(conduit, ctx.units)) throw new Refusal("CONDUIT_SIZE", "Choose a conduit type and size, or enter an inside and outside diameter.");
@@ -876,9 +876,9 @@ function libraryFields(kind: LibraryKind, given: Raw): Raw {
     } else if (rule.text.includes(key)) out[key] = String(value ?? "").trim();
     else if (blank(value)) out[key] = undefined;
     else {
-      const metres = readLength(typeof value === "number" ? `${value} in` : value, "us");
-      if (metres == null || !(metres > 0)) throw new Refusal("ROW", `${key} must be a number above zero, in inches.`);
-      out[key] = Number((metres * IN_PER_M).toFixed(4));
+      const meters = readLength(typeof value === "number" ? `${value} in` : value, "us");
+      if (meters == null || !(meters > 0)) throw new Refusal("ROW", `${key} must be a number above zero, in inches.`);
+      out[key] = Number((meters * IN_PER_M).toFixed(4));
     }
   }
   return out;
@@ -1453,10 +1453,10 @@ function atLeastZero(value: unknown, name: string): number {
 }
 
 function length(value: unknown, name: string, units: "us" | "si", rule: "positive" | "zero-up" | "any", kind: "section" | "run" = "section"): string {
-  const metres = blank(value) ? null : readLength(value, units, kind);
-  if (metres == null) throw new Refusal("LENGTH", `Enter ${name} as a number, or with a unit such as '36 in' or '914 mm'.`);
-  if (rule === "positive" && !(metres > 0)) throw new Refusal("LENGTH", `${name} must be more than zero.`);
-  if (rule === "zero-up" && metres < 0) throw new Refusal("LENGTH", `${name} cannot be negative.`);
+  const meters = blank(value) ? null : readLength(value, units, kind);
+  if (meters == null) throw new Refusal("LENGTH", `Enter ${name} as a number, or with a unit such as '36 in' or '914 mm'.`);
+  if (rule === "positive" && !(meters > 0)) throw new Refusal("LENGTH", `${name} must be more than zero.`);
+  if (rule === "zero-up" && meters < 0) throw new Refusal("LENGTH", `${name} cannot be negative.`);
   return withUnit(value, units === "us" ? (kind === "run" ? "ft" : "in") : kind === "run" ? "m" : "mm");
 }
 
@@ -1479,6 +1479,6 @@ function withUnit(value: unknown, unit: string): string {
 }
 
 /** A computed length, to well inside the 0.001 in geometry tolerance. */
-export function written(metres: number, units: "us" | "si"): string {
-  return units === "us" ? `${Number((metres * IN_PER_M).toFixed(4))} in` : `${Number((metres * 1000).toFixed(3))} mm`;
+export function written(meters: number, units: "us" | "si"): string {
+  return units === "us" ? `${Number((meters * IN_PER_M).toFixed(4))} in` : `${Number((meters * 1000).toFixed(3))} mm`;
 }

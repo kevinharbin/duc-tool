@@ -8,9 +8,9 @@
 import { concreteCover } from "../engine/geometry.ts";
 import { IN_PER_M } from "../engine/units.ts";
 import { ABOUT } from "../library/help.ts";
-import { ductLabel, heatColour, heatScale, OVER_MARK, type ResultsSummary } from "../results/summary.ts";
+import { ductLabel, heatColor, heatScale, OVER_MARK, type ResultsSummary } from "../results/summary.ts";
 import type { BankLayout } from "../schema/layout.ts";
-import { cableTextSize, centreLines, showLength } from "./bank-svg.ts";
+import { cableTextSize, centerLines, showLength } from "./bank-svg.ts";
 import { cableCircles } from "./cable-circles.ts";
 import { blockName, DxfBlock, dxfFile, type DxfFormat, type DxfLayer } from "./dxf.ts";
 import { nameTags, resultTags } from "./result-tags.ts";
@@ -20,18 +20,18 @@ export const DXF_OPTIONS = ["comments", "results", "heat-map"] as const;
 export type DxfOption = (typeof DXF_OPTIONS)[number];
 
 export const DXF_LAYERS: readonly DxfLayer[] = [
-  { name: "ENVELOPE", colour: 7 },
-  { name: "GRADE", colour: 34 },
-  { name: "CONDUITS", colour: 5 },
-  { name: "CABLES", colour: 1 },
-  { name: "TEXT", colour: 7 },
-  { name: "DIMENSIONS", colour: 8 },
-  { name: "REBAR", colour: 32 },
-  { name: "BARE-GROUND", colour: 3 },
-  { name: "WARNING-TAPE", colour: 30 },
-  { name: "COMMENTS", colour: 6 },
-  { name: "RESULTS", colour: 4 },
-  { name: "HEAT-MAP", colour: 1 },
+  { name: "ENVELOPE", color: 7 },
+  { name: "GRADE", color: 34 },
+  { name: "CONDUITS", color: 5 },
+  { name: "CABLES", color: 1 },
+  { name: "TEXT", color: 7 },
+  { name: "DIMENSIONS", color: 8 },
+  { name: "REBAR", color: 32 },
+  { name: "BARE-GROUND", color: 3 },
+  { name: "WARNING-TAPE", color: 30 },
+  { name: "COMMENTS", color: 6 },
+  { name: "RESULTS", color: 4 },
+  { name: "HEAT-MAP", color: 1 },
 ];
 
 export interface BankDxfInput {
@@ -79,9 +79,9 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   const us = input.units === "us";
   const unit = us ? "in" : "mm";
   const scale = us ? IN_PER_M : 1000;
-  const show = (metres: number) => showLength(metres * IN_PER_M, input.units);
-  const across = (metres: number) => metres * scale;
-  const up = (metres: number) => -metres * scale;
+  const show = (meters: number) => showLength(meters * IN_PER_M, input.units);
+  const across = (meters: number) => meters * scale;
+  const up = (meters: number) => -meters * scale;
 
   const left = Math.min(0, ...conduits.map((item) => across(item.xM - item.outerDiameterM / 2)));
   const right = Math.max(envelope ? across(envelope.widthM) : 0, ...conduits.map((item) => across(item.xM + item.outerDiameterM / 2)));
@@ -113,7 +113,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   const ductOf = (id: string) => rating?.conduits.find((item) => item.conduitId === id);
   if (heat) for (const conduit of conduits) {
     const temperature = ductOf(conduit.id)?.temperatureC;
-    if (temperature != null) out.disc("HEAT-MAP", [across(conduit.xM), up(conduit.yM)], across(conduit.innerDiameterM / 2), rgb(heatColour(temperature, heat)));
+    if (temperature != null) out.disc("HEAT-MAP", [across(conduit.xM), up(conduit.yM)], across(conduit.innerDiameterM / 2), rgb(heatColor(temperature, heat)));
   }
 
   // ---- conduits and what is in them
@@ -129,8 +129,8 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
     const label = names.lines[conduit.id]!;
     label.forEach((line, i) => out.text("TEXT", [x, y + across(conduit.outerDiameterM / 2) + nameSize * (0.3 + 1.2 * (label.length - 1 - i))], nameSize, line, "middle"));
     for (const cable of conduit.cables) {
-      if (!cable.centre) continue;
-      const at = [x + across(cable.centre.xM), y + up(cable.centre.yM)] as const;
+      if (!cable.center) continue;
+      const at = [x + across(cable.center.xM), y + up(cable.center.yM)] as const;
       const radius = across(cable.diameterM / 2);
       out.circle("CABLES", at, radius);
       if (cable.section) for (const part of cableCircles(cable.section)) out.circle("CABLES", [at[0] + across(part.xM), at[1] + up(part.yM)], across(part.radiusM));
@@ -169,7 +169,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
 
   // ---- dimensions
   const dim = (...given: Parameters<DxfBlock["dimension"]> extends [string, ...infer Rest] ? Rest : never) => out.dimension("DIMENSIONS", ...given);
-  const inUnit = (metres: number[]) => centreLines(metres).map((inches) => (inches / IN_PER_M) * scale);
+  const inUnit = (meters: number[]) => centerLines(meters).map((inches) => (inches / IN_PER_M) * scale);
   const columns = inUnit(conduits.map((item) => item.xM));
   const rows = inUnit(conduits.map((item) => item.yM)).map((y) => -y);
   // From the edge of the drawing, so that no line crosses the conduits and their labels.
@@ -207,10 +207,10 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   const next = (step = 1.6) => (y -= t * step);
   say("TEXT", y, `${layout.name}${reinforced ? " Reinforced" : ""} cross-section${input.projectName.trim() ? `, ${input.projectName.trim()}` : ""}`, t * 1.3);
   next();
-  say("TEXT", y, `Method: ${input.method}. Drawn 1:1 in ${us ? "inches" : "millimetres"}.`);
+  say("TEXT", y, `Method: ${input.method}. Drawn 1:1 in ${us ? "inches" : "millimeters"}.`);
   if (envelope) say("TEXT", next(), `${layout.noConcrete ? "Laid in the earth, no concrete. Top of the outline" : "Top of concrete"} ${show(envelope.topDepthM)} ${unit} below grade, ${layout.noConcrete ? "outline" : "concrete"} ${show(envelope.widthM)} x ${show(envelope.heightM)} ${unit}`);
   if (reinforced && layout.edgeM != null) {
-    say("TEXT", next(), `Reinforced edge ${show(layout.edgeM)} ${unit} from the outermost conduit.${layout.reinforced ? ` Rebar ${layout.reinforced.barSize} at ${show(layout.reinforced.spacingM)} ${unit} on centre at most.` : ""} Rebar is drawn only.`);
+    say("TEXT", next(), `Reinforced edge ${show(layout.edgeM)} ${unit} from the outermost conduit.${layout.reinforced ? ` Rebar ${layout.reinforced.barSize} at ${show(layout.reinforced.spacingM)} ${unit} on center at most.` : ""} Rebar is drawn only.`);
   }
   const lines = (layer: string, content: string) => wrap(content).forEach((line) => say(layer, next(), line));
   if (layout.drawingNotes) lines("TEXT", layout.drawingNotes);
@@ -232,7 +232,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
 }
 
 /** "rgb(214 96 30)" as one number. */
-const rgb = (colour: string) => (colour.match(/\d+/g) ?? []).reduce((all, part) => all * 256 + Number(part), 0);
+const rgb = (color: string) => (color.match(/\d+/g) ?? []).reduce((all, part) => all * 256 + Number(part), 0);
 
 /** Lines of at most about 80 characters, so that they stay clear of the next drawing. */
 function wrap(text: string): string[] {

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { POSITION_HELP } from "../src/library/help.ts";
-import { ductLabel, heatColour, heatScale, positionColumns } from "../src/results/summary.ts";
+import { ductLabel, heatColor, heatScale, positionColumns } from "../src/results/summary.ts";
 import { circuitRows } from "../src/ui/model.ts";
 
 function must(session: Session, request: CommandRequest) {
@@ -129,11 +129,11 @@ describe("heat map", () => {
     const scale = heatScale(results(session).variants[0]!.normal!, 20);
     expect(scale).toEqual({ lowC: 20, highC: 90 });
     const light = [20, 35, 50, 65, 80, 90].map((t) => {
-      const [r, g, b] = heatColour(t, scale).match(/\d+/g)!.map(Number);
+      const [r, g, b] = heatColor(t, scale).match(/\d+/g)!.map(Number);
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     });
     expect(light).toEqual([...light].sort((a, b) => b - a));
-    expect(heatColour(140, scale)).toBe(heatColour(90, scale));
+    expect(heatColor(140, scale)).toBe(heatColor(90, scale));
   });
 
   it("shows a split circuit in each of its conduits, and nothing for an empty one", () => {

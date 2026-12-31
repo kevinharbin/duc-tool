@@ -263,7 +263,7 @@ export function heatScale(rating: RatingSummary, ambientC: number): HeatScale {
   return { lowC: ambientC, highC: Math.max(...(limits.length > 0 ? limits : temperatures), ambientC + 1) };
 }
 
-export function heatColour(temperatureC: number, scale: HeatScale): string {
+export function heatColor(temperatureC: number, scale: HeatScale): string {
   const at = Math.min(1, Math.max(0, (temperatureC - scale.lowC) / (scale.highC - scale.lowC))) * (RAMP.length - 1);
   const from = Math.min(Math.floor(at), RAMP.length - 2);
   const mixed = RAMP[from]!.map((value, i) => Math.round(value + (RAMP[from + 1]![i]! - value) * (at - from)));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Normalised bank, already converted to SI. The schema parser produces this;
+ * Normalized bank, already converted to SI. The schema parser produces this;
  * the solver consumes it. No UI types.
  */
 
@@ -43,7 +43,7 @@ export interface NormalizedConductor {
   circuitId: string;
   conduitId: string;
   kind: ConductorKind;
-  /** Phase sequence label: A, B, C, or N. Null for an unlabelled ground. */
+  /** Phase sequence label: A, B, C, or N. Null for an unlabeled ground. */
   phase: string | null;
   /** Parallel set of a split circuit. Spacing is then taken within the set. */
   set?: number;
@@ -110,7 +110,7 @@ export interface NormalizedCircuit {
   dielectricMissing?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];
-  /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
+  /** Center-to-center phase spacing. Null means cables touching (use cable OD). */
   phaseSpacingM: number | null;
   construction: Construction;
   /** Overall diameter of a 3/C cable. Null for 1/C. */
@@ -122,11 +122,11 @@ export interface NormalizedCircuit {
 
 export interface NormalizedConduit {
   id: string;
-  /** Metres from the left face of the envelope (or from an arbitrary origin when there is no envelope). */
+  /** Meters from the left face of the envelope (or from an arbitrary origin when there is no envelope). */
   xM: number;
-  /** Metres down from the top face of the envelope. For a direct-buried conduit this is 0 and depthM is set. */
+  /** Meters down from the top face of the envelope. For a direct-buried conduit this is 0 and depthM is set. */
   yM: number;
-  /** Absolute depth of the conduit centre, metres. When null, topDepth + y is used. */
+  /** Absolute depth of the conduit center, meters. When null, topDepth + y is used. */
   depthM: number | null;
   innerDiameterM: number;
   outerDiameterM: number;
@@ -143,9 +143,9 @@ export interface NormalizedConduit {
 /** A steam line, or anything else in the earth that gives heat. Exactly one of the last two is set. */
 export interface HeatSource {
   id: string;
-  /** Metres from the left face of the concrete, as for a conduit. */
+  /** Meters from the left face of the concrete, as for a conduit. */
   xM: number;
-  /** Centre below grade, metres. */
+  /** Center below grade, meters. */
   depthM: number;
   diameterM: number;
   wattsPerM: number | null;

@@ -15,7 +15,7 @@
     <div><dt>App version</dt><dd>{ABOUT.versionText}</dd></div>
     <div><dt>Spec</dt><dd>{ABOUT.specVersion}</dd></div>
     <div><dt>File schema</dt><dd>{SCHEMA_VERSION}</dd></div>
-    <div><dt>Licence</dt><dd>{ABOUT.licence}</dd></div>
+    <div><dt>License</dt><dd>{ABOUT.license}</dd></div>
   </dl>
   <p>{ABOUT.offline}</p>
   <p>{ABOUT.notices}</p>

@@ -11,7 +11,7 @@
  *      three 1/C, triangular   Yp = (0.89 S − 0.115 DP) / Rdc
  *      three 1/C, cradled      Yp = (0.34 S + 0.175 DP) / Rdc
  *      one 3/C                 Yp = (1.54 s − 0.115 DP) / Rdc
- *    s is from the centre of a conductor to the centre of the 3/C cable,
+ *    s is from the center of a conductor to the center of the 3/C cable,
  *    S / √3 for round cores in contact. That makes the 3/C row equal the
  *    triangular one.
  *    Inches and µΩ/ft at 60 Hz. The two 1/C rows equal the metric coefficients
@@ -62,7 +62,7 @@ export function steelConduitLayout(construction: Construction, arrangement: Arra
 /** Yp, the conduit wall loss as a fraction of conductor I²Rdc. Never negative. The IEC-style name is λ2. */
 export function steelConduitLossFactor(input: {
   layout: SteelConduitLayout;
-  /** Between conductor centres, for every layout. */
+  /** Between conductor centers, for every layout. */
   spacingIn: number;
   conduitInsideDiameterIn: number;
   conductorRdcMicroOhmPerFt: number;

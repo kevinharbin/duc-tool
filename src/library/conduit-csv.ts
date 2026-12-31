@@ -85,8 +85,8 @@ export function readConduitCsv(input: string): ConduitCsvRead {
       const { name, value } = at(column);
       if (!value) refuse(name, "This value is required.");
       else {
-        const metres = /^[-+]?[\d.]+(e[-+]?\d+)?$/i.test(value) ? readLength(`${value} ${name.endsWith("_mm") ? "mm" : "in"}`, "us") : null;
-        if (metres != null && metres > 0) return Number((metres * IN_PER_M).toFixed(4));
+        const meters = /^[-+]?[\d.]+(e[-+]?\d+)?$/i.test(value) ? readLength(`${value} ${name.endsWith("_mm") ? "mm" : "in"}`, "us") : null;
+        if (meters != null && meters > 0) return Number((meters * IN_PER_M).toFixed(4));
         refuse(name, `'${value}' is not a number above zero.`);
       }
       return NaN;

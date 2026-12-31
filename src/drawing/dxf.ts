@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * A small DXF writer: the AutoCAD 2007 text format, which is UTF-8 and has true
- * colours. It knows nothing of duct banks. Lengths are drawing units, y up.
+ * colors. It knows nothing of duct banks. Lengths are drawing units, y up.
  */
 
 export interface DxfLayer {
   name: string;
-  /** AutoCAD colour index. */
-  colour: number;
+  /** AutoCAD color index. */
+  color: number;
 }
 
 export interface DxfFormat {
-  /** 1 for inches, 4 for millimetres, as in $INSUNITS. */
+  /** 1 for inches, 4 for millimeters, as in $INSUNITS. */
   insUnits: 1 | 4;
   /** Decimals of a dimension. */
   decimals: number;
@@ -50,7 +50,7 @@ export const textWidth = (text: string, height: number) => text.length * height 
 interface Entity {
   type: string;
   layer: string;
-  colour?: number | undefined;
+  color?: number | undefined;
   data: Pair[];
 }
 interface Dimension {
@@ -100,10 +100,10 @@ export class DxfBlock {
     this.items.push({ type: "LWPOLYLINE", layer, data: [[100, "AcDbPolyline"], [90, 4], [70, 1], [43, "0.0"], ...corners.flatMap(([x, y]): Pair[] => [[10, real(x)], [20, real(y)]])] });
   }
 
-  /** A filled circle. `colour` is 0xRRGGBB. */
-  disc(layer: string, [x, y]: Point, radius: number, colour: number) {
+  /** A filled circle. `color` is 0xRRGGBB. */
+  disc(layer: string, [x, y]: Point, radius: number, color: number) {
     this.reach([x - radius, y - radius], [x + radius, y + radius]);
-    this.items.push({ type: "HATCH", layer, colour, data: [
+    this.items.push({ type: "HATCH", layer, color, data: [
       [100, "AcDbHatch"], ...point(10, [0, 0]), ...[[210, "0.0"], [220, "0.0"], [230, "1.0"]] as Pair[], [2, "SOLID"], [70, 1], [71, 0],
       [91, 1], [92, 1], [93, 1], [72, 2], [10, real(x)], [20, real(y)], [40, real(radius)], [50, "0.0"], [51, "360.0"], [73, 1], [97, 0],
       [75, 0], [76, 1], [98, 1], [10, real(x)], [20, real(y)],
@@ -134,11 +134,11 @@ export class DxfBlock {
     const measured = `${Number((high - low).toFixed(decimals))}`;
     const wide = textWidth(measured + suffix, h);
     const fits = wide + h * 0.4 <= high - low;
-    const centre = fits ? (low + high) / 2 : past === "high" ? high + h * 0.6 + wide / 2 : low - h * 0.6 - wide / 2;
+    const center = fits ? (low + high) / 2 : past === "high" ? high + h * 0.6 + wide / 2 : low - h * 0.6 - wide / 2;
     // Above the line, which is to its left on one that runs up.
     const across = vertical ? at - h * 0.8 : at + h * 0.8;
-    const from = fits || past === "high" ? low : centre - wide / 2;
-    const to = fits || past === "low" ? high : centre + wide / 2;
+    const from = fits || past === "high" ? low : center - wide / 2;
+    const to = fits || past === "low" ? high : center + wide / 2;
     const drawn: Entity[] = [lineOf(layer, place(from, at), place(to, at))];
     for (const p of [a, b]) {
       const side = Math.sign(at - p[1 - along]!);
@@ -147,10 +147,10 @@ export class DxfBlock {
       const [x, y] = place(p[along], at);
       drawn.push(lineOf(layer, [x - tick, y - tick], [x + tick, y + tick]));
     }
-    drawn.push(textOf(layer, place(centre, across), h, measured + dxfText(suffix), "centre", vertical ? 90 : 0));
-    this.reach(place(from, at), place(to, at), place(centre, across + (vertical ? -h : h)), a, b);
+    drawn.push(textOf(layer, place(center, across), h, measured + dxfText(suffix), "center", vertical ? 90 : 0));
+    this.reach(place(from, at), place(to, at), place(center, across + (vertical ? -h : h)), a, b);
     this.items.push({ layer, drawn, height: h, data: (block, style) => [
-      [100, "AcDbDimension"], [2, block], ...point(10, place(b[along], at)), ...point(11, place(centre, across)), [70, 32 + (fits ? 0 : 128)], [71, 5], [42, real(high - low)],
+      [100, "AcDbDimension"], [2, block], ...point(10, place(b[along], at)), ...point(11, place(center, across)), [70, 32 + (fits ? 0 : 128)], [71, 5], [42, real(high - low)],
       [1, suffix ? `<>${dxfText(suffix)}` : ""], [3, style], [100, "AcDbAlignedDimension"], ...point(13, a), ...point(14, b), [50, vertical ? "90.0" : "0.0"], [100, "AcDbRotatedDimension"],
     ] });
   }
@@ -160,11 +160,11 @@ function lineOf(layer: string, a: Point, b: Point): Entity {
   return { type: "LINE", layer, data: [[100, "AcDbLine"], ...point(10, a), ...point(11, b)] };
 }
 
-function textOf(layer: string, at: Point, height: number, text: string, align: Align | "centre", rotation: number): Entity {
-  const across = { left: 0, middle: 1, centre: 1, right: 2 }[align];
+function textOf(layer: string, at: Point, height: number, text: string, align: Align | "center", rotation: number): Entity {
+  const across = { left: 0, middle: 1, center: 1, right: 2 }[align];
   return { type: "TEXT", layer, data: [
     [100, "AcDbText"], ...point(10, at), [40, real(height)], [1, text], [50, real(rotation)], [7, "STANDARD"], [72, across],
-    ...(align === "left" ? [] : point(11, at)), [100, "AcDbText"], [73, align === "centre" ? 2 : 0],
+    ...(align === "left" ? [] : point(11, at)), [100, "AcDbText"], [73, align === "center" ? 2 : 0],
   ] };
 }
 
@@ -208,7 +208,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
   const styleOf = (height: number) => (heights.indexOf(height) === 0 ? "DUC" : `DUC-${heights.indexOf(height) + 1}`);
   const entity = (owner: string, item: Entity | Dimension): Pair[] => [
     [0, "drawn" in item ? "DIMENSION" : item.type], [5, handle()], [330, owner], [100, "AcDbEntity"], [8, item.layer],
-    ...("colour" in item && item.colour != null ? [[420, item.colour] as const] : []), ...("drawn" in item ? item.data(names.get(item)!, styleOf(item.height)) : item.data),
+    ...("color" in item && item.color != null ? [[420, item.color] as const] : []), ...("drawn" in item ? item.data(names.get(item)!, styleOf(item.height)) : item.data),
   ];
 
   const tables: Pair[] = [];
@@ -227,7 +227,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
     [16, "0.0"], [26, "0.0"], [36, "1.0"], [17, "0.0"], [27, "0.0"], [37, "0.0"], [40, real(height)], [41, "1.6"], [42, "50.0"], [43, "0.0"], [44, "0.0"], [50, "0.0"], [51, "0.0"],
   ])]);
   table("LTYPE", ["ByBlock", "ByLayer", "Continuous"].map((name) => record("LTYPE", "AcDbLinetypeTableRecord", name, [[3, ""], [72, 65], [73, 0], [40, "0.0"]])));
-  table("LAYER", [{ name: "0", colour: 7 }, ...layers].map(({ name, colour }) => record("LAYER", "AcDbLayerTableRecord", name, [[62, colour], [6, "Continuous"], [370, -3], [390, "0"]])));
+  table("LAYER", [{ name: "0", color: 7 }, ...layers].map(({ name, color }) => record("LAYER", "AcDbLayerTableRecord", name, [[62, color], [6, "Continuous"], [370, -3], [390, "0"]])));
   const style = handle();
   table("STYLE", [record("STYLE", "AcDbTextStyleTableRecord", "STANDARD", [[40, "0.0"], [41, "1.0"], [50, "0.0"], [71, 0], [42, real(h)], [3, "arial.ttf"], [4, ""]], style)]);
   table("VIEW", []);
@@ -259,7 +259,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
     set("$TEXTSTYLE", [7, "STANDARD"]);
     set("$CLAYER", [8, "0"]);
     set("$DIMSCALE", [40, "1.0"]);
-    // Without this LibreCAD takes an inch drawing for millimetres and divides every dimension by 25.4.
+    // Without this LibreCAD takes an inch drawing for millimeters and divides every dimension by 25.4.
     set("$DIMLFAC", [40, "1.0"]);
     set("$DIMASZ", [40, real(h * 0.5)]);
     set("$DIMEXO", [40, real(h * 0.4)]);

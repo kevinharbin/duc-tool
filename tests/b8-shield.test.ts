@@ -54,7 +54,7 @@ describe("B.8 hand calculation", () => {
     expect(b8Factor(0.04, ysc, "both-ends")).toBeCloseTo(Math.sqrt(1.04 / (1.04 + hand)), 6);
   });
 
-  it("cradled geometry matches the cable centres", () => {
+  it("cradled geometry matches the cable centers", () => {
     const xm = shieldMutualReactance({
       geometry: "cradled",
       spacingIn: 1.2,

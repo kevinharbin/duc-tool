@@ -182,7 +182,7 @@ function mustBe(errors: Issue[], value: number | null | undefined, rule: "positi
 }
 
 /**
- * Conduit centre below the top of the envelope, metres, or below grade when there is no envelope.
+ * Conduit center below the top of the envelope, meters, or below grade when there is no envelope.
  * A depth stands in for a missing y, so the drawing and the calculation use one position.
  */
 export function conduitY(yM: number | null, depthM: number | null, topDepthM: number | null): number {
@@ -224,7 +224,7 @@ function parseBank(
   let installation: Installation = "duct-bank";
   if (raw.installation == null) installation = "duct-bank";
   else if (raw.installation === "duct-bank" || raw.installation === "direct-buried-conduit" || raw.installation === "direct-buried-cable") installation = raw.installation;
-  else errors.push({ code: "INSTALLATION", message: "installation is not recognised.", path: `${path}.installation` });
+  else errors.push({ code: "INSTALLATION", message: "installation is not recognized.", path: `${path}.installation` });
 
   const earthRho = requiredQuantity(raw.earthRho ?? raw.earthRhoKmPerW, `${path}.earthRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.earthRho`));
   const concreteGiven = raw.concreteRho ?? raw.concreteRhoKmPerW;
@@ -275,7 +275,7 @@ function parseBank(
       errors.push({ code: "HEAT_SOURCE", message: `Give heat source ${id} either its heat per length or its surface temperature, not both.`, path: at });
       return [];
     }
-    const wattsPerM = item.heat == null ? null : parseWattsPerMetre(item.heat, `${at}.heat`, errors);
+    const wattsPerM = item.heat == null ? null : parseWattsPerMeter(item.heat, `${at}.heat`, errors);
     mustBe(errors, wattsPerM, "zero-up", "heat of the source", `${at}.heat`);
     const surfaceC = item.surfaceC == null ? null : requiredQuantity(item.surfaceC, `${at}.surfaceC`, errors, (value, unit) => parseTemperature(value, unit, errors, `${at}.surfaceC`));
     if (surfaceC != null && ambient != null && surfaceC <= ambient) errors.push({ code: "HEAT_SOURCE", message: `The surface of heat source ${id} must be hotter than the ambient earth.`, path: `${at}.surfaceC` });
@@ -618,7 +618,7 @@ function parseCircuit(
   const enteredLoss = raw.dielectricLoss ?? cable.dielectricLoss ?? cable.wd;
   const listed = [["permittivity", "permittivity"], ["insulationLossFactor", "loss factor"]].flatMap(([key, name]) => (cable[`${key}Source`] === "listed" ? [name!] : []));
   const insulated = enteredLoss == null && shield != null ? dielectricOf(cable, frequencyHz, units, path, errors) : null;
-  const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMetre(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
+  const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMeter(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
   let neutralFraction = 0;
   if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true) {
@@ -812,7 +812,7 @@ function directBuriedConduitId(conduits: NormalizedConduit[], circuitId: string,
   return id;
 }
 
-function parseWattsPerMetre(value: unknown, path: string, errors: Issue[]): number | null {
+function parseWattsPerMeter(value: unknown, path: string, errors: Issue[]): number | null {
   if (value == null) return 0;
   const parsed = splitUnit(value);
   if (!parsed) {
@@ -955,7 +955,7 @@ function fail(errors: Issue[], warnings: Issue[], assumptions: string[], extra: 
   return { ok: false, errors: [...errors, ...extra], warnings, assumptions, banks: [], project: null };
 }
 
-/** One length as the project file writes it: a number in project units, or text with a unit. Metres, or null when it cannot be read. */
+/** One length as the project file writes it: a number in project units, or text with a unit. Meters, or null when it cannot be read. */
 export function readLength(value: unknown, units: "us" | "si", kind: "section" | "run" = "section"): number | null {
   return value == null ? null : requiredLength(value, "", units, kind, []);
 }

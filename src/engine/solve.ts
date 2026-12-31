@@ -88,7 +88,7 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
       : "Mutual heating uses the concrete thermal resistivity in the image term (Core equation 3), with the same Gb correction for the concrete envelope as the self external path. Without an envelope it uses the earth thermal resistivity.",
     "For a loss factor below 1, mutual heating keeps peak loss on the part of the image path inside the fictitious diameter and applies μ only beyond it.",
     "Gap mean temperature is the average of the cable-surface temperature and the inner duct-wall temperature, updated each iteration.",
-    "Conductors that share a conduit are one external heat source at the conduit centre. Offsets inside the conduit are not given their own images.",
+    "Conductors that share a conduit are one external heat source at the conduit center. Offsets inside the conduit are not given their own images.",
   ];
 
   if (bank.method === "iec-style") {
@@ -326,7 +326,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       residualC: 0,
       residualA: 0,
       converged: false,
-      cancelled: false,
+      canceled: false,
       snap: new Map(),
       fields: new Map(),
       mutuals: new Map(),
@@ -366,7 +366,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       }
       if (work.currentUnknown && work.currentA <= AMP_TOL_A && work.limitC != null) {
         // Held at the setpoint only if current stayed positive. A zero current
-        // means neighbours already heat it to the setpoint.
+        // means neighbors already heat it to the setpoint.
         const snapT = work.tempC;
         if (role === "fixed-temperature" && snapT >= (prep.circuits.get(work.src.circuitId)!.src.temperatureC ?? snapT) - 0.05 && work.currentA <= AMP_TOL_A) {
           fixedTemp.push(id);
@@ -751,10 +751,10 @@ function finish(
       });
     }
   }
-  if (relaxed.cancelled && !prep.errors.some((issue) => issue.code === "CANCELLED")) {
+  if (relaxed.canceled && !prep.errors.some((issue) => issue.code === "CANCELED")) {
     prep.errors.push({
-      code: "CANCELLED",
-      message: "The run was cancelled. The last good results stay on screen, marked stale.",
+      code: "CANCELED",
+      message: "The run was canceled. The last good results stay on screen, marked stale.",
     });
   } else if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
     const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";

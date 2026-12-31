@@ -17,7 +17,7 @@
  * comes back in the others, not in the earth. D_ref then cancels for any layout.
  * Cables turn about one another along a run, so how the cables of one duct lie
  * against those of the next is not known. The mean of log d over every turn is
- * the log of the distance between the duct centres, so d_ik is that distance for
+ * the log of the distance between the duct centers, so d_ik is that distance for
  * cables in different ducts. Within a duct it is the distance between the cables.
  * A single-phase circuit has two opposite currents. A separate neutral has no
  * shield, so it is a bare return current that only adds to the right-hand side.
@@ -29,7 +29,7 @@
 import { asMicroOhmPerFt, type MicroOhmPerFt } from "./units.ts";
 import { XM_MICRO_OHM_PER_FT_PER_DECADE_60HZ } from "./shield.ts";
 
-/** Where a cable is, and the centre of the duct that holds it. */
+/** Where a cable is, and the center of the duct that holds it. */
 export interface CablePlace {
   xIn: number;
   yIn: number;

@@ -2,7 +2,7 @@
 /**
  * Geometry checks on one bank. Core spec section 9.
  * Overlapping conduits, and a conduit crossing the concrete face, block a run.
- * Thin cover and small gaps warn and never block. Lengths are metres.
+ * Thin cover and small gaps warn and never block. Lengths are meters.
  */
 
 import type { Issue } from "./types.ts";
@@ -45,8 +45,8 @@ function placeOf(envelope: { widthM: number; heightM: number }, conduit: Geometr
   if (inside) return "inside";
   const nearestX = Math.min(Math.max(x, 0), envelope.widthM);
   const nearestY = Math.min(Math.max(y, 0), envelope.heightM);
-  const centreInside = nearestX === x && nearestY === y;
-  if (!centreInside && Math.hypot(x - nearestX, y - nearestY) >= r - TOLERANCE_M) return "outside";
+  const centerInside = nearestX === x && nearestY === y;
+  if (!centerInside && Math.hypot(x - nearestX, y - nearestY) >= r - TOLERANCE_M) return "outside";
   return "crossing";
 }
 
@@ -111,11 +111,11 @@ export function geometryIssues(input: GeometryInput): { errors: Issue[]; warning
   return { errors, warnings };
 }
 
-export function inches(metres: number): string {
-  return `${(metres * IN_PER_M).toFixed(3)} in`;
+export function inches(meters: number): string {
+  return `${(meters * IN_PER_M).toFixed(3)} in`;
 }
 
-/** Edges of a group of conduits, metres. */
+/** Edges of a group of conduits, meters. */
 export function conduitExtent(conduits: readonly GeometryConduit[]): { left: number; right: number; top: number; bottom: number } {
   return {
     left: Math.min(...conduits.map((c) => c.xM - c.outerDiameterM / 2)),
@@ -125,11 +125,11 @@ export function conduitExtent(conduits: readonly GeometryConduit[]): { left: num
   };
 }
 
-/** Positions are written to 0.0001 in, so a group this close to the middle is centred. */
-export const CENTRED_M = 0.001 * M_PER_IN;
+/** Positions are written to 0.0001 in, so a group this close to the middle is centered. */
+export const CENTERED_M = 0.001 * M_PER_IN;
 
 /** How far a group of conduits has to move to stand in the middle of the envelope. */
-export function centreShift(envelope: { widthM: number; heightM: number }, conduits: readonly GeometryConduit[]): { dxM: number; dyM: number } {
+export function centerShift(envelope: { widthM: number; heightM: number }, conduits: readonly GeometryConduit[]): { dxM: number; dyM: number } {
   const { left, right, top, bottom } = conduitExtent(conduits);
   return { dxM: (envelope.widthM - left - right) / 2, dyM: (envelope.heightM - top - bottom) / 2 };
 }

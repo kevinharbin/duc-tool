@@ -125,7 +125,7 @@ export function applyWrites(
 
 /** A vendor spacer holds its conduits, so their positions follow every change. */
 function holdBySpacers(doc: ProjectDocument, changes: FieldChange[]): WriteFailure | null {
-  for (const write of spacerWrites(doc.raw, (metres) => written(metres, unitsOf(doc.raw)))) {
+  for (const write of spacerWrites(doc.raw, (meters) => written(meters, unitsOf(doc.raw)))) {
     const applied = applyOne(doc, { command: "document.set", ...write, provenance: "library" });
     if (!applied.ok) return applied;
     if (applied.change) changes.push(applied.change);

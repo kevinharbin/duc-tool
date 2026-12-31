@@ -47,7 +47,7 @@ const TYPES = [{ description: "DUC Tool project", accept: { "application/json": 
 export type SaveOutcome =
   | { status: "saved"; name: string; handle: FileHandle }
   | { status: "downloaded"; name: string }
-  | { status: "cancelled" }
+  | { status: "canceled" }
   | { status: "failed"; message: string };
 
 export function canSaveInPlace(host: FileHost): boolean {
@@ -78,13 +78,13 @@ export async function saveFileAs(host: FileHost, name: string, text: string): Pr
   }
 }
 
-export async function openFile(host: FileHost): Promise<{ handle: FileHandle; name: string; text: string } | { cancelled: true } | { message: string }> {
+export async function openFile(host: FileHost): Promise<{ handle: FileHandle; name: string; text: string } | { canceled: true } | { message: string }> {
   try {
     const [handle] = await host.showOpenFilePicker!({ multiple: false, types: TYPES });
-    return handle ? await readHandle(handle) : { cancelled: true };
+    return handle ? await readHandle(handle) : { canceled: true };
   } catch (err) {
     const outcome = failure(err);
-    return outcome.status === "failed" ? { message: outcome.message } : { cancelled: true };
+    return outcome.status === "failed" ? { message: outcome.message } : { canceled: true };
   }
 }
 
@@ -183,8 +183,8 @@ export async function writeFolder(folder: FolderHandle, files: readonly { name: 
 }
 
 /** Closing a file dialog is not an error. */
-function failure(err: unknown): { status: "cancelled" } | { status: "failed"; message: string } {
-  if ((err as { name?: string } | null)?.name === "AbortError") return { status: "cancelled" };
+function failure(err: unknown): { status: "canceled" } | { status: "failed"; message: string } {
+  if ((err as { name?: string } | null)?.name === "AbortError") return { status: "canceled" };
   return { status: "failed", message: `The file was not saved or opened. ${err instanceof Error ? err.message : String(err)}` };
 }
 

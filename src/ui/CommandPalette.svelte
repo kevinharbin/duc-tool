@@ -71,7 +71,7 @@
       {/each}
     </ul>
     {#if found.length === 0}<p role="status">No command matches.</p>{/if}
-    <p class="keys">↑ ↓ to move, Enter to choose, Esc to close. Greyed commands are not available now. On the drawing and in the tables, the arrow keys move between conduits or cells, and Enter selects or edits.</p>
+    <p class="keys">↑ ↓ to move, Enter to choose, Esc to close. Grayed commands are not available now. On the drawing and in the tables, the arrow keys move between conduits or cells, and Enter selects or edits.</p>
   </div>
 </dialog>
 

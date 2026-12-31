@@ -4,7 +4,7 @@
  * The drawing and the shield calculation both use these positions, so the
  * cables are calculated where they are drawn.
  *
- * Coordinates are relative to the duct centre, x right and y down, in the
+ * Coordinates are relative to the duct center, x right and y down, in the
  * unit of the diameters given. This is a resting layout, not a pull or a
  * fill check.
  */
@@ -63,7 +63,7 @@ export function restingArrangement(bore: number, diameter: number): "cradled" | 
  * Three equal cables, or the three phase cables where a ground or neutral lies
  * with them, follow the arrangement, or restingArrangement when none is given.
  * Anything else is placed one at a time, largest first, each at the lowest
- * free spot touching the wall or its neighbours.
+ * free spot touching the wall or its neighbors.
  */
 export function packDuct(bore: number, cables: readonly PackItem[], arrangement?: "equilateral" | "cradled" | "flat" | null): PackResult {
   const phases = cables.filter((item) => item.phase);

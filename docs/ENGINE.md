@@ -51,7 +51,7 @@ If a size is given and `rdc20` is not, at 20 °C:
 Rdc(20 °C) = ρ20 · lay / (kcmil · 1000)     Ω/ft
 ```
 
-`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminium (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminium unless the cable overrides it.
+`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminum (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminum unless the cable overrides it.
 
 Skin argument, `Rdc` in Ω/m:
 
@@ -64,9 +64,9 @@ Ycs = F(x) with k = ks
 
 The two ranges do not quite meet: F steps up by 0.0010 at `x = 2.8`. A cable whose steady temperature falls on that step has no solution, so the step is spread out: `s = 0.0010 · (1 − (x − 2.8)/0.1)` up to `x = 2.9`, and 0 above it. AC resistance changes by less than 0.1%.
 
-`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminium (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
+`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminum (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
 
-Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the centre spacing:
+Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the center spacing:
 
 ```
 Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
@@ -127,11 +127,11 @@ Shorter envelope side `x`, longer side `y`, inches:
 
 ```
 rb = (x / 2) · (1 + (y / x)²) ^ (0.5 · (x/y) · (4/π − x/y))
-u  = Lcentre / rb
+u  = Lcenter / rb
 Gb = log10( u + sqrt(u² − 1) )
 ```
 
-`Lcentre` is the depth of the envelope centre. This Gb is 0.857 for the AmpCalc Ex1a envelope (19 in by 26.5 in, top at 30 in).
+`Lcenter` is the depth of the envelope center. This Gb is 0.857 for the AmpCalc Ex1a envelope (19 in by 26.5 in, top at 30 in).
 
 Fictitious diameter, inches, `α` in in²/h:
 
@@ -141,7 +141,7 @@ Dx = 1.02 · sqrt(α · 24)
 
 `α = 104 / ρe^0.8` when the bank asks for diffusivity from earth resistivity (Linenbrink 2014). The default is the constant 5×10⁻⁷ m²/s, which is 2.79 in²/h. The result labels that default "standard value when site data is unavailable". Set `alphaIn2PerHour` to use a site value instead.
 
-External resistance per total watt, `De` the duct outside diameter, `L` the conduit-centre depth, `μ` the loss factor:
+External resistance per total watt, `De` the duct outside diameter, `L` the conduit-center depth, `μ` the loss factor:
 
 ```
 Rearth = 0.012 · [ ρc · log10(Dx / De)
@@ -161,7 +161,7 @@ which is the external part of AmpCalc Ex1a's Rcap on each row. With no concrete 
 
 ## 5. Mutual heating (Core §5 equation 3)
 
-Between conduit centres in one concrete envelope, per total watt of the source conduit, `d` the centre spacing and `d′` the distance to that conduit's image above the ground surface:
+Between conduit centers in one concrete envelope, per total watt of the source conduit, `d` the center spacing and `d′` the distance to that conduit's image above the ground surface:
 
 ```
 Rmutual = 0.012 · [ ρc · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
@@ -190,7 +190,7 @@ equilateral / triplex    Xm = 52.92 · (f/60) · log10(2 S / DSM)
 cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM) · (1 − (S / (DP − S))²)^(1/6) )
 ```
 
-`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. The cradled expression is `2 · GMD / DSM` for three cables lying on the conduit wall: centres on a circle of diameter `DP − S`, neighbours `S` apart, and the outer pair `2 S · sqrt(1 − (S / (DP − S))²)` apart. 2.52 is the rounded `2 · 2^(1/3)`. When `S / (DP − S)` is above `√3 / 2` the outer pair would overlap; the cables are then a triangle, the equilateral expression is used and the result says so. Corrected with Kevin Harbin's approval, 2026-12-22; the earlier sixth power gave about six times the reactance.
+`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. The cradled expression is `2 · GMD / DSM` for three cables lying on the conduit wall: centers on a circle of diameter `DP − S`, neighbors `S` apart, and the outer pair `2 S · sqrt(1 − (S / (DP − S))²)` apart. 2.52 is the rounded `2 · 2^(1/3)`. When `S / (DP − S)` is above `√3 / 2` the outer pair would overlap; the cables are then a triangle, the equilateral expression is used and the result says so. Corrected with Kevin Harbin's approval, 2026-12-22; the earlier sixth power gave about six times the reactance.
 
 ```
 Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²)
@@ -199,7 +199,7 @@ I2 / I1 = sqrt( (1 + Yc) / (1 + Yc + Ysc) )
 
 `Ysc` is included for both-ends bonding. Single-point bonding uses `Ysc = 0` and factor 1. Cross-bonded uses `Ysc = imbalance · Ysc,solid` in the full method, and factor 1 in the B.8 check. If `imbalance` is omitted it is taken as 0 and a warning is set; that omits circulating loss and is not conservative.
 
-When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is + j X Ic = V`, with the same end voltage `V` on every shield of the group, and they add to zero: current that goes out in one shield comes back in the others, not in the earth. Here `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` cancels for any layout. For cables in different ducts `dik` is the distance between the duct centres. Cables turn about one another along a run, so how those in one duct lie against those in the next is not known, and the mean of `log d` over every turn is the log of the distance between the centres. Three balanced phases in one duct therefore have no effect on the shields in another. For three cables in a flat row this gives the usual closed form, in which the three shields carry different currents. A shield with no other shield in its group carries no circulating current. Cradled cables enter the matrix at the cradle positions above, in the order they are listed, with the second at the bottom. In a duct that holds more than one circuit or parallel set, each cable enters the matrix at the position it is drawn at (section 12). A single-phase circuit has two opposite currents: two lines are at 0° and 180°, and a separate neutral is a current at 180° with no shield, so it adds only to the right-hand side. For a line and its neutral the positions are the drawn ones. Where the return is in the line's own concentric neutral, only `1 − neutral fraction` of the line current acts on the shields. Any other single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
+When two or more cables are bonded at both ends, the heat-equation `Ysc` is not this one-circuit formula. Conductor currents are phasors from the phase labels (A at 0°, B at −120°, C at +120°, N at 180°). Every both-ends shield in the bank is one bond group. Sheath currents satisfy `(Rs + jX) Is + j X Ic = V`, with the same end voltage `V` on every shield of the group, and they add to zero: current that goes out in one shield comes back in the others, not in the earth. Here `Xii = K·log10(Dref / (DSM/2))` and `Xik = K·log10(Dref / dik)` (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, *Rating of Electric Power Cables*, sheath-loss chapter). `Dref` cancels for any layout. For cables in different ducts `dik` is the distance between the duct centers. Cables turn about one another along a run, so how those in one duct lie against those in the next is not known, and the mean of `log d` over every turn is the log of the distance between the centers. Three balanced phases in one duct therefore have no effect on the shields in another. For three cables in a flat row this gives the usual closed form, in which the three shields carry different currents. A shield with no other shield in its group carries no circulating current. Cradled cables enter the matrix at the cradle positions above, in the order they are listed, with the second at the bottom. In a duct that holds more than one circuit or parallel set, each cable enters the matrix at the position it is drawn at (section 12). A single-phase circuit has two opposite currents: two lines are at 0° and 180°, and a separate neutral is a current at 180° with no shield, so it adds only to the right-hand side. For a line and its neutral the positions are the drawn ones. Where the return is in the line's own concentric neutral, only `1 − neutral fraction` of the line current acts on the shields. Any other single both-ends cable keeps the closed-form geometry formula, because a one-cable earth-return matrix is not that formula. The B.8 block still reports the closed-form `Xm` and `Ysc`. Cross-bonded cables stay out of the solid-bond matrix; a circuit with two or more of them uses the same matrix times the entered imbalance.
 
 Ducts that are collinear and equally spaced, in any direction, use the flat formula with `S` equal to that pitch. A vertical column is flat. Spacing that is not equal within 5%, or a set that is not within 5% of a straight line, keeps the geometric-mean spacing in the equilateral expression and is flagged approximate.
 
@@ -224,7 +224,7 @@ three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
 one 3/C                  Yp = (1.54 s − 0.115 DP) / Rdc
 ```
 
-In the 3/C row `s` is from the centre of a conductor to the centre of the cable, `S / √3` for round cores in contact, which gives the triangular row again. Until 2026-12-24 the engine used `S` there, and the wall loss of a 3/C cable came out 2.5 to 3 times too high.
+In the 3/C row `s` is from the center of a conductor to the center of the cable, `S / √3` for round cores in contact, which gives the triangular row again. Until 2026-12-24 the engine used `S` there, and the wall loss of a 3/C cable came out 2.5 to 3 times too high.
 
 These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit uses the cradled row. A 1/C set with no arrangement entered uses the row of the drawn arrangement (section 12). Where it shares the conduit or is split, it uses the cradled row with a `STEEL_ARRANGEMENT` warning, because the rest of the calculation assumes a triangle. `pipeLossFactor` replaces `Yp` only.
 
@@ -263,7 +263,7 @@ The second line is for a source with a held surface temperature. A source that c
 
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
-μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per phase conductor, or a `W/ft` string. Where it is not given, shielded library cable gets
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per meter per phase conductor, or a `W/ft` string. Where it is not given, shielded library cable gets
 
 ```
 Wd = 2πf · C · U0² · tan δ,   C = 2π·ε0·ε / ln(D/d)
@@ -286,7 +286,7 @@ G = log10(Dins / Dcond)
 Ri = 0.012 · ρi · G
 ```
 
-One duct is modelled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
+One duct is modeled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
 The 3/C model is not confirmed. It assumes a filler value that no cable sheet gives, and it may read high for the largest conductors with several loaded ducts. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
 
@@ -335,7 +335,7 @@ The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at mos
 
 A fixed-current circuit needs an entered current, and a blank one blocks the run. 0 A is an idle circuit. With both-ends bonding its shields still carry a little induced current; the solve uses 1 µA in the conductor there, because shield loss is held as a multiple of I², and reports 0 A.
 
-A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbours alone heat a solve-for circuit past its limit (its ampacity is then 0 A). The currents are solved together, so a circuit that would need less than 0 A is held at 0 A and the others are solved again without its heat. A solve that did not converge shows no numbers in the table.
+A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbors alone heat a solve-for circuit past its limit (its ampacity is then 0 A). The currents are solved together, so a circuit that would need less than 0 A is held at 0 A and the others are solved again without its heat. A solve that did not converge shows no numbers in the table.
 
 A fixed-current circuit that is already over its limit at scale 0 is a blocking error and no uniform ampacity is reported. A fixed-current circuit that reaches its limit first is named, with the warning required by Core.
 

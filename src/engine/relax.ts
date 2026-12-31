@@ -24,7 +24,7 @@ export interface RelaxResult {
   residualC: number;
   residualA: number;
   converged: boolean;
-  cancelled: boolean;
+  canceled: boolean;
   /** The temperatures ran away: no steady state at these currents. */
   runaway?: boolean;
   snap: Map<string, Snapshot>;
@@ -213,11 +213,11 @@ function relax(prep: Prepared, control: RelaxControl): RelaxResult {
   let residualC = Infinity;
   let residualA = Infinity;
   let converged = false;
-  let cancelled = false;
+  let canceled = false;
   let runaway = false;
   while (iterations < maxIterations && Date.now() < control.deadlineMs && !runaway) {
     if (control.shouldCancel?.()) {
-      cancelled = true;
+      canceled = true;
       break;
     }
     iterations += 1;
@@ -306,12 +306,12 @@ function relax(prep: Prepared, control: RelaxControl): RelaxResult {
   snap = evaluate(prep, false);
   fields = fieldOf(prep, snap);
   mutuals = mutualRise(prep, fields);
-  // At 0 A a circuit can be hotter than its setpoint, because its neighbours heat it past that.
+  // At 0 A a circuit can be hotter than its setpoint, because its neighbors heat it past that.
   for (const item of unknowns) {
     const work = prep.conductors.get(prep.holders.get(item.circuitId)!)!;
     if (work.currentA <= AMP_TOL_A) work.tempC = Math.max(work.tempC, reachedC(prep, work.src.id, snap, fields, mutuals));
   }
-  return { iterations, residualC, residualA, converged, cancelled, runaway, snap, fields, mutuals };
+  return { iterations, residualC, residualA, converged, canceled, runaway, snap, fields, mutuals };
 }
 
 export function safeRelax(prep: Prepared, control: RelaxControl | number): RelaxResult {
@@ -330,7 +330,7 @@ export function safeRelax(prep: Prepared, control: RelaxControl | number): Relax
       residualC: Number.POSITIVE_INFINITY,
       residualA: Number.POSITIVE_INFINITY,
       converged: false,
-      cancelled: false,
+      canceled: false,
       snap: new Map(),
       fields: new Map(),
       mutuals: new Map(),
