@@ -302,7 +302,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const example = (row != null && (own ? !own.approved : label === "EXAMPLE DATA")) || (id !== "" && !row);
     return [
       esc(circuit.id), esc(cableText(circuit)), phase ? `${[phase.conductorDiameterM, phase.insulationOuterDiameterM, phase.jacketOuterDiameterM].map((item) => showLength(item * IN_PER_M, units)).join(" / ")} ${lengthUnit}` : DASH,
-      `${row ? esc(sourceTag(row, "vendor")) : id ? `library row ${esc(id)}` : esc(`entered dimensions (${sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))})`)}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
+      `${row ? `${cable.nominal === true ? "Nominal, based on " : ""}${esc(sourceTag(row, "vendor"))}` : id ? `library row ${esc(id)}` : esc(`entered dimensions (${sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))})`)}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
       esc(text(cable.libraryId)) || DASH,
     ];
   });
