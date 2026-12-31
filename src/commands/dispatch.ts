@@ -35,7 +35,7 @@ import { cableRhoWarnings, soilWarnings } from "../schema/soil.ts";
 import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
-import { nominalWarnings, type NominalState } from "../library/nominal.ts";
+import { nominalAssumptions, type NominalState } from "../library/nominal.ts";
 import type { DxfBlock } from "../drawing/dxf.ts";
 import { drawingFileNames, projectPart } from "../export/file-names.ts";
 import { bankBlocks, blocksDxf, DXF_OPTIONS, type BankDxfInput, type DxfOption } from "../drawing/bank-dxf.ts";
@@ -345,7 +345,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
     if (inFile) geometry.warnings.push(...spacerIssues(session.document?.raw, inFile.bank));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout, valuesFor(session.document?.raw)) : [];
-    geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank), ...cableRhoWarnings(bank), ...nominalWarnings(rawList(rawBank?.bank.circuits)));
+    geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank), ...cableRhoWarnings(bank));
     if (rawBank) {
       const size = rawBankSize(rawBank.bank);
       if (largeModel(size)) geometry.warnings.push({ code: "LARGE_MODEL", message: largeModelMessage(size) });
@@ -667,6 +667,7 @@ export function packCalcRun(
 ): CommandResponse {
   if (bankId) keepResult(session, bankId, result, reinforcedResult);
   session.revisionId += 1;
+  const inputs = bankId ? rawBanks(session.document?.raw).find((item) => item.id === bankId) : undefined;
   const response: CommandResponse = {
     ok: result.ok && (reinforcedResult?.ok ?? true),
     command: "calc.run",
@@ -675,14 +676,13 @@ export function packCalcRun(
     units: "si",
     warnings: [...(session.parsed?.warnings ?? []), ...geometryWarnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
     errors: [...(session.parsed?.errors ?? []), ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
-    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions],
+    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions, ...nominalAssumptions(rawList(inputs?.bank.circuits))],
     result,
     reinforcedResult,
     method: result.method,
     verified: result.verified,
     conduitChecks,
   };
-  const inputs = bankId ? rawBanks(session.document?.raw).find((item) => item.id === bankId) : undefined;
   if (inputs) session.runs.set(inputs.id, { inputHash: inputHash(session.document?.raw, inputs.bank), response });
   return response;
 }

@@ -115,17 +115,22 @@ describe("nominal cables", () => {
     const cable = () => (bankIn(session).bank.circuits as Raw[])[0]!.cable as Raw;
     expect(cable()).toMatchObject({ nominal: true, libraryId: chosen.resolvedId });
     send(session, { command: "soil.set", bankId, soil: { earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", ambientEarthC: 20 } });
-    const codes = () => send(session, { command: "validate", bankId }).warnings.map((issue) => issue.code);
-    expect(codes()).toContain("NOMINAL_CABLE");
+    const run = () => send(session, { command: "calc.run", bankId });
+    const says = "Circuit C1 uses a nominal cable";
+    // The nominal cable is the lowest of its kind, so it is an assumption and not a warning.
+    expect(run().warnings.map((issue) => issue.message).join(" ")).not.toContain("nominal");
+    expect(run().assumptions!.join(" ")).toContain(says);
     const basis = () => rowsFor("cables", { conduits: [], circuits: bankIn(session).bank.circuits as Raw[], layout: null, units: "us", unvalidatedPaths: [] })[0]!.values.basis;
     expect(basis()).toBe("Nominal");
-    send(session, { command: "calc.run", bankId });
-    expect(send(session, { command: "report.export", bankId }).report!.html).toContain("Nominal, based on Southwire");
+    const { html } = send(session, { command: "report.export", bankId }).report!;
+    expect(html).toContain("Nominal, based on Southwire");
+    expect(html.slice(html.indexOf("Assumptions and limitations"))).toContain(says);
+    expect(html.split(says)).toHaveLength(2);
     // Another size typed in the tables, or an exact cable, is no longer the nominal one.
     send(session, { command: "circuit.update", bankId, id: "C1", cableRow: { ...cableRow, nominal: false } });
     expect(cable().nominal).toBeUndefined();
     expect(basis()).toBe("");
-    expect(codes()).not.toContain("NOMINAL_CABLE");
+    expect(run().assumptions!.join(" ")).not.toContain("nominal");
   });
 
   it("cannot be claimed for another row", () => {

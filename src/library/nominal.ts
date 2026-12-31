@@ -7,7 +7,6 @@
  */
 
 import { isRaw, type Raw } from "../schema/layout.ts";
-import type { Issue } from "../engine/types.ts";
 import { offeredValues } from "./offered-values.ts";
 import { rowLabel, sizeRank } from "./picker.ts";
 import { isShieldedRow, rowProblem } from "./to-cable.ts";
@@ -141,10 +140,10 @@ export function widestIn(cables: readonly NominalCable[]): Map<string, number> {
   return new Map(cables.map((item) => [item.row.id, Math.max(...item.rows.map((row) => row.overall_od_in!))]));
 }
 
-/** Asks for the real cable before the design is final. */
-export function nominalWarnings(circuits: readonly Raw[]): Issue[] {
+/** Says which circuits stand on a nominal cable, and why that is on the safe side. An assumption of the result, not a warning. */
+export function nominalAssumptions(circuits: readonly Raw[]): string[] {
   const ids = circuits.filter((circuit) => isRaw(circuit.cable) && circuit.cable.nominal === true).map((circuit) => String(circuit.id));
   if (ids.length === 0) return [];
   const one = ids.length === 1;
-  return [{ code: "NOMINAL_CABLE", message: `${one ? "Circuit" : "Circuits"} ${ids.join(", ")} ${one ? "uses" : "use"} a nominal cable, which stands for several like it. For the final design, choose the exact cable and run again.` }];
+  return [`${one ? "Circuit" : "Circuits"} ${ids.join(", ")} ${one ? "uses" : "use"} a nominal cable: of the built-in cables of its kind, the one with the lowest ampacity in a reference bank. It is a conservative stand-in until the exact cable is chosen.`];
 }
