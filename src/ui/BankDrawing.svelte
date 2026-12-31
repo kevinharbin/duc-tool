@@ -30,13 +30,15 @@
     overlay?: { heat: boolean; ducts: Record<string, { label: string[]; text: string; fill: string | null; over: boolean }> } | null;
     locked: boolean;
     onselect: (id: string, extend?: boolean) => void;
+    /** A click beside the conduits. */
+    onclear: () => void;
     onmove: (id: string, xM: number, yM: number) => void;
     onplace: (xM: number, yM: number) => void;
     /** Why one cable may not go to a conduit, or null when it may. */
     cableProblem: (cable: LayoutCable, conduitId: string) => string | null;
     onmovecable: (cable: LayoutCable, conduitId: string) => void;
   }
-  let { layout, units, selected, blocked, warned, changed, placingM, overlay = null, locked, onselect, onmove, onplace, cableProblem, onmovecable }: Props = $props();
+  let { layout, units, selected, blocked, warned, changed, placingM, overlay = null, locked, onselect, onclear, onmove, onplace, cableProblem, onmovecable }: Props = $props();
 
   let svg = $state<SVGSVGElement | null>(null);
   let drag = $state<{ id: string; dx: number; dy: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null);
@@ -168,6 +170,19 @@
     ghost = null;
   }
 
+  /** Whether the press began beside the conduits. A drag also ends in a click on the drawing, and that one keeps the selection. */
+  let beganBeside = false;
+
+  function noteStart(event: PointerEvent) {
+    beganBeside = placingM == null && event.button === 0 && !(event.target as Element).closest("[data-conduit]");
+  }
+
+  /** At the click, not the press, so that a value still being typed in the side panel is entered first. */
+  function clearBeside() {
+    if (beganBeside) onclear();
+    beganBeside = false;
+  }
+
   /** The one conduit that Tab reaches. The arrow keys go on from there. */
   let reached = $state("");
   let stop = $derived([reached, selected[0], layout.conduits[0]?.id].find((id) => layout.conduits.some((item) => item.id === id)));
@@ -206,7 +221,7 @@
   {/each}
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <svg
   bind:this={svg}
   viewBox={`${-pad - out.left} ${viewTop} ${width + pad + viewRight + out.left + out.right} ${under + text * (1 + 1.1 * notes.length) - viewTop}`}
@@ -215,7 +230,9 @@
   onpointermove={move}
   onpointerup={release}
   onpointercancel={() => (drag = carry = null)}
+  onpointerdowncapture={noteStart}
   onpointerdown={place}
+  onclick={clearBeside}
   onpointerleave={() => (ghost = null)}
 >
   {#if layout.envelope}
