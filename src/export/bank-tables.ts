@@ -7,6 +7,7 @@
 
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
+import type { ConduitType } from "../library/conduits.ts";
 import { ABOUT, BONDING } from "../library/help.ts";
 import { methodCaption, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import { rawList, type BankLayout, type Raw } from "../schema/layout.ts";
@@ -43,6 +44,7 @@ export interface BankTablesInput {
   noResults: string | null;
   unvalidatedPaths: string[];
   ownCables: OwnCable[];
+  conduitTypes: readonly ConduitType[];
   /** ISO time of the export. */
   at: string;
 }
@@ -118,10 +120,10 @@ function about(input: BankTablesInput): ExportTable {
 }
 
 function entryTable(kind: TableKind, label: string, input: BankTablesInput): ExportTable {
-  const { raw, layout, project, unvalidatedPaths, ownCables } = input;
+  const { raw, layout, project, unvalidatedPaths, ownCables, conduitTypes } = input;
   const conduits = rawList(raw.conduits);
   const columns = columnsFor(kind, project.units);
-  const rows = rowsFor(kind, { conduits, circuits: rawList(raw.circuits), layout, units: project.units, unvalidatedPaths, ownCables });
+  const rows = rowsFor(kind, { conduits, circuits: rawList(raw.circuits), layout, units: project.units, unvalidatedPaths, ownCables, conduitTypes });
   // The page flags the duct wall in the drawing step. A file has to say it beside the value.
   const wall = (index: number) => ["wallRho", "wallThermalResistivity"].some((name) => unvalidatedPaths.includes(`${input.path}.conduits[${index}].${name}`));
   const text = (id: string, value: string) => (id === "role" ? ROLE[value] : id === "bonding" ? BONDING[value] : undefined) ?? (value || null);

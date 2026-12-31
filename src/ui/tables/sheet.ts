@@ -5,6 +5,7 @@
  * action, and a valid action is one undo step.
  */
 
+import type { ConduitType } from "../../library/conduits.ts";
 import { carryValues } from "../../library/offered-values.ts";
 import { isShieldedRow } from "../../library/to-cable.ts";
 import type { CableRow } from "../../library/types.ts";
@@ -22,8 +23,6 @@ import {
   conduitTypeParts,
   ENTERED_SIZE,
   materialChoices,
-  normalizeMaterial,
-  normalizeSize,
   resolveConduitType,
   sizeChoices,
   type Choice,
@@ -56,6 +55,8 @@ export interface SheetContext {
   conduitIds: string[];
   /** The project's own cable rows. */
   ownCables?: { row: CableRow }[];
+  /** Built-in conduit types and the project's own. */
+  conduitTypes?: readonly ConduitType[];
   /** Units of the project. */
   units: "us" | "si";
 }
@@ -108,10 +109,10 @@ export function sheetRowsFromDrawing(kind: TableKind, selection: Selection | nul
 }
 
 export function choicesFor(column: SheetColumn, row: SheetRow, ctx: SheetContext): Choice[] {
-  if (column.select === "material") return materialChoices(row.values.size ?? null);
+  if (column.select === "material") return materialChoices(row.values.size ?? null, ctx.conduitTypes);
   if (column.select === "size") {
     const material = row.values.material === ENTERED_SIZE ? null : row.values.material ?? null;
-    return withCurrent(sizeChoices(material), row.values.size);
+    return withCurrent(sizeChoices(material, ctx.conduitTypes), row.values.size);
   }
   if (column.select === "conduit") return withCurrent(ctx.conduitIds.map((id) => ({ value: id, label: id })), row.values.conduit);
   if (column.select === "role") {
@@ -331,13 +332,11 @@ function conduitCommands(
   if (writes.comment != null) fields.comment = writes.comment;
   if (writes.id != null) fields.id = writes.id;
   if (kind === "conduits" && (writes.size != null || writes.material != null)) {
-    const parts = conduitTypeParts(shown(conduit.typeId) || null);
-    const size = writes.size ?? (parts ? `${parts.size} in` : shown(conduit.outerDiameter));
+    const parts = conduitTypeParts(shown(conduit.typeId) || null, ctx.conduitTypes);
+    const size = writes.size ?? parts?.sizeLabel ?? shown(conduit.outerDiameter);
     const material = writes.material ?? parts?.materialLabel ?? ENTERED_SIZE;
-    if (material === ENTERED_SIZE || !normalizeSize(size) || !normalizeMaterial(material)) {
-      return { ok: false, message: "Choose a built-in size and material.", columnId: writes.material != null ? "material" : "size" };
-    }
-    const resolved = resolveConduitType(size, material);
+    if (material === ENTERED_SIZE) return { ok: false, message: "Choose a size and a material from the lists.", columnId: writes.material != null ? "material" : "size" };
+    const resolved = resolveConduitType(size, material, ctx.conduitTypes);
     if (!resolved.ok) return { ok: false, message: resolved.message, columnId: writes.size != null ? "size" : "material" };
     fields.typeId = resolved.typeId;
   }
@@ -445,5 +444,3 @@ export function bondingValue(text: string): string {
   if (trimmed === "single-point" || trimmed === "both-ends" || trimmed === "cross-bonded") return trimmed;
   return text.trim();
 }
-
-export { normalizeMaterial, normalizeSize };

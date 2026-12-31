@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Cascading choices for spreadsheet dropdown cells.
- * A size or material list holds only combinations that exist in the built-in
- * conduit types. Cable levels reuse the section 9 picker.
+ * A size or material list holds the built-in conduit types and the project's
+ * own. Cable levels reuse the section 9 picker.
  */
 
-import { CONDUIT_MATERIALS, CONDUIT_TYPES, findConduitType, type ConduitMaterial } from "../../library/conduits.ts";
+import { CONDUIT_MATERIALS, CONDUIT_TYPES, type ConduitType } from "../../library/conduits.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { rowProblem } from "../../library/to-cable.ts";
 import { levelValue, pickRows, SPEC_LEVELS, type PickerLevel } from "../../library/picker.ts";
@@ -20,36 +20,93 @@ export interface Choice {
   label: string;
 }
 
-export function materialChoices(tradeSize: string | null): Choice[] {
-  const size = normalizeSize(tradeSize);
-  return CONDUIT_MATERIALS.filter((material) => !size || CONDUIT_TYPES.some((type) => type.material === material.id && type.tradeSize === size)).map(
-    (material) => ({ value: material.id, label: material.label }),
-  );
+interface ConduitEntry {
+  typeId: string;
+  size: string;
+  sizeLabel: string;
+  material: string;
+  materialLabel: string;
+  own: boolean;
 }
 
-export function sizeChoices(material: string | null): Choice[] {
-  const id = normalizeMaterial(material);
-  const sizes = [...new Set(CONDUIT_TYPES.filter((type) => !id || type.material === id).map((type) => type.tradeSize))];
-  return sizes.map((size) => ({ value: size, label: `${size} in` }));
+const entryCache = new WeakMap<readonly ConduitType[], ConduitEntry[]>();
+
+/**
+ * The size and material that pick each type. A project type is listed under its
+ * own material, marked when a built-in one has the same name. Types that share
+ * both show their id, so every pair picks one type.
+ */
+function conduitEntries(types: readonly ConduitType[]): ConduitEntry[] {
+  const held = entryCache.get(types);
+  if (held) return held;
+  const pair = (type: ConduitType) => `${type.material}|${clean(type.materialLabel)}|${clean(type.tradeSize)}`;
+  const counts = new Map<string, number>();
+  for (const type of types) counts.set(pair(type), (counts.get(pair(type)) ?? 0) + 1);
+  const entries = types.map((type) => {
+    const own = type.material === "project";
+    const twice = counts.get(pair(type))! > 1;
+    const size = !type.tradeSize ? type.id : twice ? `${type.tradeSize} (${type.id})` : type.tradeSize;
+    const taken = own && CONDUIT_MATERIALS.some((item) => clean(item.label) === clean(type.materialLabel) || clean(item.id) === clean(type.materialLabel));
+    const materialLabel = taken ? `${type.materialLabel} (project)` : type.materialLabel;
+    return {
+      typeId: type.id,
+      size,
+      sizeLabel: !type.tradeSize ? type.id : twice ? `${type.tradeSize} in (${type.id})` : `${type.tradeSize} in`,
+      material: own ? `project:${clean(materialLabel)}` : type.material,
+      materialLabel,
+      own,
+    };
+  });
+  entryCache.set(types, entries);
+  return entries;
 }
 
-export function resolveConduitType(sizeText: string, materialText: string): { ok: true; typeId: string } | { ok: false; message: string } {
-  const size = normalizeSize(sizeText);
-  const material = normalizeMaterial(materialText);
+function uniqueChoices(choices: Choice[]): Choice[] {
+  return [...new Map(choices.map((choice) => [choice.value, choice] as const).reverse()).values()].reverse();
+}
+
+/** Built-in materials that have this size, then the project's own. A size no built-in type has limits nothing. */
+export function materialChoices(tradeSize: string | null, types: readonly ConduitType[] = CONDUIT_TYPES): Choice[] {
+  const entries = conduitEntries(types);
+  const size = normalizeSize(tradeSize, types);
+  const limited = entries.some((entry) => !entry.own && entry.size === size);
+  return uniqueChoices(entries.filter((entry) => entry.own || !limited || entry.size === size).map((entry) => ({ value: entry.material, label: entry.materialLabel })));
+}
+
+export function sizeChoices(material: string | null, types: readonly ConduitType[] = CONDUIT_TYPES): Choice[] {
+  const id = normalizeMaterial(material, types);
+  return uniqueChoices(conduitEntries(types).filter((entry) => (id ? entry.material === id : !entry.own)).map((entry) => ({ value: entry.size, label: entry.sizeLabel })));
+}
+
+export function resolveConduitType(sizeText: string, materialText: string, types: readonly ConduitType[] = CONDUIT_TYPES): { ok: true; typeId: string } | { ok: false; message: string } {
+  const size = normalizeSize(sizeText, types);
+  const material = normalizeMaterial(materialText, types);
   if (!size) return { ok: false, message: `There is no conduit trade size '${sizeText.trim()}'.` };
   if (!material) return { ok: false, message: `There is no conduit material '${materialText.trim()}'.` };
-  const type = CONDUIT_TYPES.find((item) => item.tradeSize === size && item.material === material);
-  if (!type) {
-    const materialLabel = CONDUIT_MATERIALS.find((item) => item.id === material)?.label ?? materialText.trim();
-    return { ok: false, message: `There is no ${size} in ${materialLabel} conduit.` };
+  const entries = conduitEntries(types);
+  const entry = entries.find((item) => item.size === size && item.material === material);
+  if (!entry) {
+    const materialLabel = entries.find((item) => item.material === material)!.materialLabel;
+    return { ok: false, message: `There is no ${entries.find((item) => item.size === size)!.sizeLabel} ${materialLabel} conduit.` };
   }
-  return { ok: true, typeId: type.id };
+  return { ok: true, typeId: entry.typeId };
 }
 
-export function conduitTypeParts(typeId: string | null): { size: string; material: string; materialLabel: string } | null {
-  const type = typeId ? findConduitType(typeId) : undefined;
-  if (!type) return null;
-  return { size: type.tradeSize, material: type.material, materialLabel: type.materialLabel };
+/**
+ * Size and material after one dropdown choice. A material without the size
+ * shown takes its only size, or leaves the size to be chosen.
+ */
+export function conduitDraft(values: { size: string; material: string }, columnId: "size" | "material", value: string, types: readonly ConduitType[] = CONDUIT_TYPES): { size: string; material: string } {
+  const next = { ...values, [columnId]: value };
+  if (columnId === "material" && normalizeSize(next.size, types) && !resolveConduitType(next.size, value, types).ok) {
+    const sizes = sizeChoices(value, types);
+    next.size = sizes.length === 1 ? sizes[0]!.value : "";
+  }
+  return next;
+}
+
+export function conduitTypeParts(typeId: string | null, types: readonly ConduitType[] = CONDUIT_TYPES): { sizeLabel: string; materialLabel: string } | null {
+  return (typeId && conduitEntries(types).find((entry) => entry.typeId === typeId)) || null;
 }
 
 /** Rows the engine can calculate. A row whose sheet leaves out a needed dimension is not offered. */
@@ -114,21 +171,23 @@ export function cableSelectionOf(row: CableRow | undefined): CableSelection {
   return selection;
 }
 
-export function normalizeSize(text: string | null | undefined): string | null {
-  if (text == null) return null;
-  const trimmed = text.trim().replace(/\s*in(?:ch(?:es)?)?$/i, "").replace(/\s+/g, "");
-  if (!trimmed) return null;
-  const known = [...new Set(CONDUIT_TYPES.map((type) => type.tradeSize))];
-  return known.find((size) => size === trimmed || size.replace("/", "_") === trimmed) ?? null;
+/** Text as it is compared: no spaces, case, dashes, or a unit at the end. */
+function clean(text: string): string {
+  return text.trim().toLowerCase().replace(/[\s_-]+/g, "");
 }
 
-export function normalizeMaterial(text: string | null | undefined): ConduitMaterial | null {
-  if (text == null) return null;
-  const trimmed = text.trim().toLowerCase().replace(/[_-]+/g, " ");
-  if (!trimmed) return null;
-  const found = CONDUIT_MATERIALS.find((material) => {
-    const label = material.label.toLowerCase();
-    return material.id === text.trim() || label === trimmed || label.replace(/\s+/g, "") === trimmed.replace(/\s+/g, "") || material.id.replace(/-/g, " ") === trimmed;
-  });
-  return found?.id ?? null;
+function cleanSize(text: string): string {
+  return text.trim().toLowerCase().replace(/\s*in(?:ch(?:es)?)?$/, "").replace(/\s+/g, "").replace("_", "/");
+}
+
+function normalizeSize(text: string | null | undefined, types: readonly ConduitType[]): string | null {
+  const size = cleanSize(text ?? "");
+  if (!size) return null;
+  return conduitEntries(types).find((entry) => cleanSize(entry.size) === size || cleanSize(entry.sizeLabel) === size)?.size ?? null;
+}
+
+function normalizeMaterial(text: string | null | undefined, types: readonly ConduitType[]): string | null {
+  const material = clean(text ?? "");
+  if (!material) return null;
+  return conduitEntries(types).find((entry) => clean(entry.material) === material || clean(entry.materialLabel) === material)?.material ?? null;
 }
