@@ -24,7 +24,7 @@ export const NEC: Record<string, NecRef> = {
   N4: {
     id: "N4",
     article: "Annex B, B.2",
-    item: "Table-basis earth resistivity, load factor and ambient earth temperature",
+    item: "Table-basis earth and concrete resistivity, load factor and ambient earth temperature",
   },
   N11: {
     id: "N11",

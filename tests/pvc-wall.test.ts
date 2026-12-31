@@ -46,7 +46,7 @@ describe("PVC wall thermal resistivity", () => {
     const entered = bank("sch40-pvc-4", "600 Ccm/W");
     amps(entered);
     expect(html(entered)).not.toContain("IEC 60287-2-1");
-    expect(unvalidatedThermalPaths(session.document!.provenance, 0).filter((path) => path.includes("wallRho"))).toEqual([]);
+    expect(unvalidatedThermalPaths(session.document!.provenance, 0, null).filter((path) => path.includes("wallRho"))).toEqual([]);
   });
 
   it("does not reach steel or a size entered by hand", () => {

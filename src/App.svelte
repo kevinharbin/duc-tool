@@ -206,6 +206,7 @@
       method: shownRun.response?.method ?? bank?.method ?? null,
       provenance,
       bankIndex,
+      raw: found?.bank ?? null,
     }),
   );
   let summary = $derived(shownRun.response?.result ? summarize(shownRun.response.result, shownRun.response.reinforcedResult, view.unvalidatedPaths.length > 0) : null);
