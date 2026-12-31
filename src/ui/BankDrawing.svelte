@@ -8,7 +8,7 @@
   import { nameTags, resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
   import { cableCircles } from "../drawing/cable-circles.ts";
-  import { cableTextSize, centerLines as lines, CIRCUIT_COLORS as COLORS, GROUND_COLOR, NEUTRAL_COLOR, showLength } from "../drawing/bank-svg.ts";
+  import { cableTextSize, centerLines as lines, CIRCUIT_COLORS as COLORS, GROUND_COLOR, NEUTRAL_COLOR, showLength, textWidth } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import type { LayoutCable } from "../schema/layout.ts";
@@ -63,13 +63,18 @@
   let under = $derived(height + out.low + pad * 0.62);
   let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
   let viewTop = $derived(Math.min(-pad * 0.7 - out.top, (tapeY ?? 0) - text * 1.8));
-  let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 || out.right > 0) ? 1.8 : 1));
   let circuits = $derived([...new Set(layout.conduits.flatMap((conduit) => conduit.circuitIds))]);
   let tags = $derived(resultTags(conduits, Object.fromEntries(Object.entries(overlay?.ducts ?? {}).map(([id, duct]) => [id, duct.label])), text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let names = $derived(nameTags(conduits, text, (conduit) => `${conduit.id}${isChanged(conduit) ? " · AI" : ""}`));
   let covers = $derived(concreteCover({ envelope: layout.noConcrete ? null : layout.envelope, conduits }));
   let columns = $derived(lines(conduits.map((conduit) => conduit.xM)));
   let rows = $derived(lines(conduits.map((conduit) => conduit.yM)));
+  /** The line of the row spacings, right of the concrete and clear of the cover written there. */
+  let beside = $derived(Math.max(width + out.right + pad * 0.5, width + text * 0.8 + textWidth(covers.filter((cover) => cover.face === "right").map((cover) => show(cover.coverM * IN_PER_M)), text)));
+  let viewRight = $derived(Math.max(
+    pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 || out.right > 0) ? 1.8 : 1),
+    beside - width - out.right + text * 0.8 + textWidth(rows.slice(1).map((y, i) => show(y - rows[i]!)), text),
+  ));
 
   function isChanged(conduit: { id: string; circuitIds: string[] }): boolean {
     return changed.conduits.includes(conduit.id) || conduit.circuitIds.some((id) => changed.circuits.includes(id));
@@ -235,10 +240,10 @@
     {/if}
   {/each}
   {#each rows as y, i (y)}
-    <line x1={width * 0.98} x2={width + out.right + pad * 0.62} y1={y} y2={y} class="extension" />
+    <line x1={width * 0.98} x2={beside + pad * 0.12} y1={y} y2={y} class="extension" />
     {#if i > 0}
-      <line x1={width + out.right + pad * 0.5} x2={width + out.right + pad * 0.5} y1={rows[i - 1]} y2={y} class="dimension" />
-      <text x={width + out.right + pad * 0.5 + text * 0.3} y={(rows[i - 1]! + y) / 2 + text * 0.35} font-size={text}>{show(y - rows[i - 1]!)}</text>
+      <line x1={beside} x2={beside} y1={rows[i - 1]} y2={y} class="dimension" />
+      <text x={beside + text * 0.3} y={(rows[i - 1]! + y) / 2 + text * 0.35} font-size={text}>{show(y - rows[i - 1]!)}</text>
     {/if}
   {/each}
 
