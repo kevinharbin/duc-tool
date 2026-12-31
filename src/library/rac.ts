@@ -27,7 +27,7 @@ export interface RacComputation {
   flags: string[];
 }
 
-/** `spacingM` is the center spacing of the phase conductors, metres. */
+/** `spacingM` is the center spacing of the phase conductors, meters. */
 export function computeRac(row: CableRow, spacingM: number | null = null): RacComputation {
   const flags: string[] = [];
   const metal = metalOf(row.cond_material);

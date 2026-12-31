@@ -43,7 +43,7 @@ export const DIFFUSIVITY_CONSTANT_IN2_PER_H = 5e-7 * 1550 * 3600;
 
 /**
  * Stands in for 0 A in a circuit whose shields are bonded at both ends. The
- * neighbours still induce shield current there, and the engine carries shield
+ * neighbors still induce shield current there, and the engine carries shield
  * loss as a multiple of I², so I cannot be exactly zero. Reported as 0.
  */
 export const IDLE_CURRENT_A = 1e-6;

@@ -5,7 +5,7 @@ const html = readFileSync("dist/duc-tool.html", "utf8");
 // XML namespace names, used as text by the drawing code and never requested. Only these exact quoted strings are exempt.
 // The two Support / Donate addresses in the About panel are plain links that open only when they are followed.
 const known = html.replace(/(["'`])(?:http:\/\/www\.w3\.org\/(?:1999\/xhtml|1999\/xlink|2000\/svg)|https:\/\/x\.com\/kevinharbn|https:\/\/buymeacoffee\.com\/DUCTool)\1/g, "");
-// SheetJS writes XLSX files, and carries the XML namespace names of the spreadsheet formats it knows, one address as text in a template, and its licence text.
+// SheetJS writes XLSX files, and carries the XML namespace names of the spreadsheet formats it knows, one address as text in a template, and its license text.
 const checked = known.replace(/http:\/\/(?:schemas\.openxmlformats\.org\/|schemas\.microsoft\.com\/office\/|purl\.org\/dc\/|purl\.oclc\.org\/ooxml\/|docs\.oasis-open\.org\/ns\/office\/|openoffice\.org\/20\d\d\/|www\.w3\.org\/|sheetjs\.com|www\.apache\.org\/licenses\/|macVmlSchemaUri)|(["'`])https:\/\/sheetjs\.com\/\1/g, "");
 // Nothing may be loaded from an address, not even from a known one.
 const loads = /(?:\bsrc|\baction|\bsrcset|@import|\burl\()\s*[=(]?\s*\\?["'`]?\s*https?:|<link[^>]+https?:/i;

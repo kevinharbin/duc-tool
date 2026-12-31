@@ -63,7 +63,7 @@ export function restingArrangement(bore: number, diameter: number): "cradled" | 
  * Three equal cables, or the three phase cables where a ground or neutral lies
  * with them, follow the arrangement, or restingArrangement when none is given.
  * Anything else is placed one at a time, largest first, each at the lowest
- * free spot touching the wall or its neighbours.
+ * free spot touching the wall or its neighbors.
  */
 export function packDuct(bore: number, cables: readonly PackItem[], arrangement?: "equilateral" | "cradled" | "flat" | null): PackResult {
   const phases = cables.filter((item) => item.phase);

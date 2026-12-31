@@ -17,7 +17,7 @@ import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits
 import type { CableRow } from "../library/types.ts";
 import { groupMessages } from "../results/group-messages.ts";
 import { groupFlags } from "../results/example-data.ts";
-import { ductLabel, heatColour, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
+import { ductLabel, heatColor, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
 import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
@@ -110,7 +110,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const us = units === "us";
   const iec = bank.method === "iec-style";
   const lengthUnit = us ? "in" : "mm";
-  const length = (metres: number) => `${showLength(metres * IN_PER_M, units)} ${lengthUnit}`;
+  const length = (meters: number) => `${showLength(meters * IN_PER_M, units)} ${lengthUnit}`;
   const rho = (value: number) => (us ? `${neat(value * 100)} °C·cm/W` : `${neat(value)} K·m/W`);
   const caption = iec ? `${IEC_LABEL} · no calculation is run` : `Basic · ${shown!.caption}`;
   const example = shown ? shown.exampleData : input.unvalidatedPaths.length > 0;
@@ -327,7 +327,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const set = extra?.layout.reinforced;
   const box = extra?.layout.envelope;
   const extraNotes: string[] = [];
-  const signedLength = (metres: number) => (Math.abs(metres) < 1e-6 ? length(0) : `${metres > 0 ? "+" : "−"}${length(Math.abs(metres))}`);
+  const signedLength = (meters: number) => (Math.abs(meters) < 1e-6 ? length(0) : `${meters > 0 ? "+" : "−"}${length(Math.abs(meters))}`);
   if (extra && set && box) {
     const put = (title: string, ...given: string[]) => add(appendix, "A", title, given);
     const pairs = (rows: string[][]) => `<table class="head wide"><tbody>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>`;
@@ -383,7 +383,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ["Standards data", `${STANDARDS_MODULE} ${STANDARDS_MODULE_VERSION}${input.override ? `, replaced in part by ${input.override.name} (${input.override.source}): ${overrideLines(input.override).join("; ") || "values equal the built-in ones"}` : ""}`],
     ...(run ? [["Input hash", run.inputHash]] : []),
     ["File schema", String(SCHEMA_VERSION)],
-    ["Licence", ABOUT.licence],
+    ["License", ABOUT.license],
   ].map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table><p>${esc(ABOUT.disclaimer)}</p>`);
 
   // ---- front page
@@ -459,7 +459,7 @@ function hotAtLoad(report: BankSolveReport | null): string[] {
 function heatFigure(layout: BankLayout, rating: RatingSummary, ambientC: number, units: "us" | "si", caption: string, id: string): string {
   const scale = heatScale(rating, ambientC);
   const over = rating.conduits.some((duct) => duct.overLimit);
-  const ducts = Object.fromEntries(rating.conduits.map((duct) => [duct.conduitId, { label: ductLabel(duct, true), fill: duct.temperatureC == null ? null : heatColour(duct.temperatureC, scale), over: duct.overLimit }]));
+  const ducts = Object.fromEntries(rating.conduits.map((duct) => [duct.conduitId, { label: ductLabel(duct, true), fill: duct.temperatureC == null ? null : heatColor(duct.temperatureC, scale), over: duct.overLimit }]));
   const map = bankSvg(layout, units, "", null, { ducts, title: "heat map", note: "Hottest conductor in each conduit, °C. Normal rating." });
   return map ? `<div class="figure"><p>${caption} · hottest conductor in each conduit, normal rating</p>${map.svg}<div class="legend">${legend(scale, id)}</div>${over ? `<p class="foot">${OVER_MARK} and a heavy ring: over the limit of its hottest conductor.</p>` : ""}</div>` : "";
 }
@@ -567,7 +567,7 @@ function positionTables(rating: RatingSummary, units: "us" | "si", all: boolean,
 }
 
 function legend(scale: { lowC: number; highC: number }, id: string): string {
-  const stops = [0, 1 / 3, 2 / 3, 1].map((at) => `<stop offset="${at}" stop-color="${heatColour(scale.lowC + at * (scale.highC - scale.lowC), scale)}"/>`).join("");
+  const stops = [0, 1 / 3, 2 / 3, 1].map((at) => `<stop offset="${at}" stop-color="${heatColor(scale.lowC + at * (scale.highC - scale.lowC), scale)}"/>`).join("");
   return `<svg viewBox="0 0 460 34" font-family="Arial, Helvetica, sans-serif" font-size="11"><defs><linearGradient id="${id}">${stops}</linearGradient></defs><rect x="0.5" y="2" width="459" height="12" fill="url(#${id})" stroke="#1c1915"/><text x="0" y="28">${scale.lowC.toFixed(0)} °C ambient</text><text x="460" y="28" text-anchor="end">${scale.highC.toFixed(0)} °C, highest limit</text></svg>`;
 }
 

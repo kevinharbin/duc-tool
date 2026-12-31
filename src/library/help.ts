@@ -32,11 +32,11 @@ export const HELP = {
   arrayColumns: "How many conduits lie side by side.",
   arrayConduit: "The conduit put in each new position. Conduits that are already there keep their own type.",
   arraySpacer: "A maker's duct spacer, which then sets every spacing, or spacings you enter yourself.",
-  pitchH: "Distance between the centers of neighbouring conduits in the same row.",
+  pitchH: "Distance between the centers of neighboring conduits in the same row.",
   pitchV: "Distance between the centers of one row and the next. Leave it blank to use the horizontal distance.",
   rowCounts: "Number of conduits in each row from the top, for rows that are not all the same, such as 1, 2 for a triangle.",
   stagger: "Shifts every second row sideways by half a space, so its conduits sit between the ones above.",
-  separation: "Clear distance the spacer keeps between two neighbouring conduits of its own size.",
+  separation: "Clear distance the spacer keeps between two neighboring conduits of its own size.",
   blankPositions: "Places in the array with no conduit. Give row and column, counted from the top left.",
   fitConcrete: "Sets the width and height of the concrete from the array and its cover.",
 
@@ -54,7 +54,7 @@ export const HELP = {
   barSize: "Reinforcing bar size. A larger number is a thicker bar.",
   barClear: "Gap between the outside of the outer conduits and the nearest bar.",
   barCover: "Concrete between the outside of the bars and the face of the bank.",
-  barSpacing: "Largest distance between the centers of neighbouring bars. The tool may place them closer to come out even.",
+  barSpacing: "Largest distance between the centers of neighboring bars. The tool may place them closer to come out even.",
   reinforcedTopDepth: "Distance from finished grade down to the top of the reinforced concrete.",
   minClear: "The tool warns when the gap between a conduit and a bar is smaller than this.",
   minCover: "The tool warns when a bar has less concrete over it than this.",
@@ -152,7 +152,7 @@ export const HELP = {
   // Cables
   family: "The kind of cable, such as low-voltage single conductor or medium-voltage shielded.",
   voltageLevel: "Voltage class and thickness class of the insulation.",
-  material: "Conductor metal, copper or aluminium.",
+  material: "Conductor metal, copper or aluminum.",
   configuration: "Single-conductor cable, or three conductors in one cable.",
   size: "Conductor size in AWG or kcmil. A larger kcmil number is a larger conductor.",
   vendor: "Maker of the cable whose published sheet gives these dimensions.",
@@ -222,9 +222,9 @@ export const HELP = {
   dxfIndividual: "A file for each bank, the same as its own export. Browsers that can write to a folder ask for one. The others download one .zip.",
   dxfComments: "Adds the comments of the conduits and circuits, on a layer of their own named COMMENTS.",
   dxfResults: "Adds the current and temperature under each conduit, on a layer named RESULTS. The bank needs a finished run of its present inputs.",
-  dxfHeatMap: "Fills each conduit with the colour of its hottest conductor, on a layer named HEAT-MAP. The bank needs a finished run of its present inputs.",
+  dxfHeatMap: "Fills each conduit with the color of its hottest conductor, on a layer named HEAT-MAP. The bank needs a finished run of its present inputs.",
   reportPositions: "Prints the intermediate values for every conduit a circuit is in. Without this the report gives only each circuit's hottest position.",
-  heatMap: "Colours each conduit by its hottest conductor, from the soil temperature up to the highest limit in the bank.",
+  heatMap: "Colors each conduit by its hottest conductor, from the soil temperature up to the highest limit in the bank.",
   emergencyLimitCheck: "The cable's emergency temperature limit, and whether the temperature at the entered load is within it.",
   ratingPicker: "Normal is for all the time. Emergency is for short periods, at the cable's higher limit.",
   enteredLoad: "The load entered for the circuit, per conductor.",
@@ -315,7 +315,7 @@ export const ABOUT = {
   /** What to print: two builds of one version can calculate differently. */
   versionText: `${APP_VERSION}${typeof __BUILD__ === "string" && __BUILD__ ? `, build ${__BUILD__}` : ""} (alpha)`,
   specVersion: "Core Specification v1.0.1",
-  licence: "GPL-3.0-only",
+  license: "GPL-3.0-only",
   offline: "This page works fully offline. It has no accounts and no telemetry, and it sends nothing over the network. Your projects stay on this computer.",
   /** On the page, on every page of a report and in the table files, until the tool is released. */
   alpha: "Alpha build",
@@ -323,7 +323,7 @@ export const ABOUT = {
   /** For a drawing, where there is less room. */
   alphaShort: "Alpha build. Not for design without an independent check.",
   disclaimer: "The results support a qualified engineer and do not replace one. The engineer of record is responsible for the inputs, the soil values and the use of the results, and must check them against the codes that apply.",
-  /** Third-party code built into the page whose licence asks for a notice. */
+  /** Third-party code built into the page whose license asks for a notice. */
   notices: "Excel files are written with SheetJS Community Edition, © SheetJS LLC, under the Apache License 2.0.",
   /** Opened only when the user follows the link. scripts/check-offline.mjs allows exactly these two addresses. */
   support: [

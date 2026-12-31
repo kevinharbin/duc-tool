@@ -49,7 +49,7 @@ const solve = (session: Session) => {
   const run = send(session, { command: "calc.run" });
   return JSON.stringify([run.result, run.reinforcedResult]);
 };
-/** Everything that is drawn, in metres, with the Reinforced variant. */
+/** Everything that is drawn, in meters, with the Reinforced variant. */
 const drawn = (session: Session) => JSON.stringify(rawBanks(session.document!.raw).map((bank) => bankLayout(session.document!.raw, bank.id, "reinforced")));
 
 describe("unit switch", () => {
@@ -100,9 +100,9 @@ describe("unit switch", () => {
     const session = open(bareProject("us"));
     switchTo(session, "si");
     const width = () => session.parsed!.banks[0]!.envelope!.widthM;
-    for (const [text, metres] of [["914", 0.914], ["36 in", 0.9144], ["0.9 m", 0.9]] as const) {
+    for (const [text, meters] of [["914", 0.914], ["36 in", 0.9144], ["0.9 m", 0.9]] as const) {
       send(session, { command: "geometry.set", envelope: { width: text } });
-      expect(width()).toBeCloseTo(metres, 12);
+      expect(width()).toBeCloseTo(meters, 12);
     }
     send(session, { command: "circuit.update", id: "C1", circuit: { currentA: "210 A", role: "fixed-current" } });
     expect(session.parsed!.banks[0]!.circuits[0]!.currentA).toBe(210);
@@ -125,7 +125,7 @@ describe("project fields and library reset", () => {
     const session = open(bareProject("us"));
     send(session, { command: "project.update", project: { name: " Site 4 ", number: "77", engineer: "E. One" } });
     expect(session.parsed!.project).toMatchObject({ name: "Site 4", number: "77", engineer: "E. One" });
-    for (const project of [{ name: " " }, { units: "cgs" }, { colour: "red" }, {}]) expect(send(session, { command: "project.update", project }).ok).toBe(false);
+    for (const project of [{ name: " " }, { units: "cgs" }, { color: "red" }, {}]) expect(send(session, { command: "project.update", project }).ok).toBe(false);
   });
 
   it("types over a library value and takes it back", () => {

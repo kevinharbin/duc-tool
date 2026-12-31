@@ -611,7 +611,7 @@ function setArray(ctx: Context, entry: ArrayEntry, topDepth: unknown): Write[] {
     fields: (given) => conduitFields(ctx, given),
     newId: (taken) => newId(taken, undefined, "D", "Conduit"),
     length: (value, name) => length(value, name, ctx.units, name === "top depth" ? "zero-up" : "positive"),
-    written: (metres) => written(metres, ctx.units),
+    written: (meters) => written(meters, ctx.units),
     refuse: (code, message) => {
       throw new Refusal(code, message);
     },
@@ -876,9 +876,9 @@ function libraryFields(kind: LibraryKind, given: Raw): Raw {
     } else if (rule.text.includes(key)) out[key] = String(value ?? "").trim();
     else if (blank(value)) out[key] = undefined;
     else {
-      const metres = readLength(typeof value === "number" ? `${value} in` : value, "us");
-      if (metres == null || !(metres > 0)) throw new Refusal("ROW", `${key} must be a number above zero, in inches.`);
-      out[key] = Number((metres * IN_PER_M).toFixed(4));
+      const meters = readLength(typeof value === "number" ? `${value} in` : value, "us");
+      if (meters == null || !(meters > 0)) throw new Refusal("ROW", `${key} must be a number above zero, in inches.`);
+      out[key] = Number((meters * IN_PER_M).toFixed(4));
     }
   }
   return out;
@@ -1453,10 +1453,10 @@ function atLeastZero(value: unknown, name: string): number {
 }
 
 function length(value: unknown, name: string, units: "us" | "si", rule: "positive" | "zero-up" | "any", kind: "section" | "run" = "section"): string {
-  const metres = blank(value) ? null : readLength(value, units, kind);
-  if (metres == null) throw new Refusal("LENGTH", `Enter ${name} as a number, or with a unit such as '36 in' or '914 mm'.`);
-  if (rule === "positive" && !(metres > 0)) throw new Refusal("LENGTH", `${name} must be more than zero.`);
-  if (rule === "zero-up" && metres < 0) throw new Refusal("LENGTH", `${name} cannot be negative.`);
+  const meters = blank(value) ? null : readLength(value, units, kind);
+  if (meters == null) throw new Refusal("LENGTH", `Enter ${name} as a number, or with a unit such as '36 in' or '914 mm'.`);
+  if (rule === "positive" && !(meters > 0)) throw new Refusal("LENGTH", `${name} must be more than zero.`);
+  if (rule === "zero-up" && meters < 0) throw new Refusal("LENGTH", `${name} cannot be negative.`);
   return withUnit(value, units === "us" ? (kind === "run" ? "ft" : "in") : kind === "run" ? "m" : "mm");
 }
 
@@ -1479,6 +1479,6 @@ function withUnit(value: unknown, unit: string): string {
 }
 
 /** A computed length, to well inside the 0.001 in geometry tolerance. */
-export function written(metres: number, units: "us" | "si"): string {
-  return units === "us" ? `${Number((metres * IN_PER_M).toFixed(4))} in` : `${Number((metres * 1000).toFixed(3))} mm`;
+export function written(meters: number, units: "us" | "si"): string {
+  return units === "us" ? `${Number((meters * IN_PER_M).toFixed(4))} in` : `${Number((meters * 1000).toFixed(3))} mm`;
 }

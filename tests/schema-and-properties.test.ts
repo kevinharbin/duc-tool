@@ -129,7 +129,7 @@ describe("solver properties", () => {
     expect(iHigh).toBeLessThan(iLow);
   });
 
-  it("removing the neighbour never lowers the remaining circuit", () => {
+  it("removing the neighbor never lowers the remaining circuit", () => {
     const alone = parseProject(tinyBank());
     const paired = tinyBank();
     const bank = paired.banks[0] as {

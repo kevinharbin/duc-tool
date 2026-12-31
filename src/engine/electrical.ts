@@ -2,10 +2,10 @@
 /**
  * DC resistance, temperature scaling, skin effect and proximity effect.
  *
- * Copper 10.371 Ω·cmil/ft at 20 °C is 100% IACS. The aluminium companion
+ * Copper 10.371 Ω·cmil/ft at 20 °C is 100% IACS. The aluminum companion
  * 17.002 Ω·cmil/ft is the figure printed with it in the public AmpCalc Ex1a
  * library data (CalcWare, report Ex1a). Temperature coefficients are the
- * usual 20 °C values for annealed copper and aluminium.
+ * usual 20 °C values for annealed copper and aluminum.
  *
  * The skin argument is the Bessel argument
  *   x = sqrt(8 π f k 1e-7 / Rdc)

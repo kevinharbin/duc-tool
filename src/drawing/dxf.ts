@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * A small DXF writer: the AutoCAD 2007 text format, which is UTF-8 and has true
- * colours. It knows nothing of duct banks. Lengths are drawing units, y up.
+ * colors. It knows nothing of duct banks. Lengths are drawing units, y up.
  */
 
 export interface DxfLayer {
   name: string;
-  /** AutoCAD colour index. */
-  colour: number;
+  /** AutoCAD color index. */
+  color: number;
 }
 
 export interface DxfFormat {
-  /** 1 for inches, 4 for millimetres, as in $INSUNITS. */
+  /** 1 for inches, 4 for millimeters, as in $INSUNITS. */
   insUnits: 1 | 4;
   /** Decimals of a dimension. */
   decimals: number;
@@ -50,7 +50,7 @@ export const textWidth = (text: string, height: number) => text.length * height 
 interface Entity {
   type: string;
   layer: string;
-  colour?: number | undefined;
+  color?: number | undefined;
   data: Pair[];
 }
 interface Dimension {
@@ -100,10 +100,10 @@ export class DxfBlock {
     this.items.push({ type: "LWPOLYLINE", layer, data: [[100, "AcDbPolyline"], [90, 4], [70, 1], [43, "0.0"], ...corners.flatMap(([x, y]): Pair[] => [[10, real(x)], [20, real(y)]])] });
   }
 
-  /** A filled circle. `colour` is 0xRRGGBB. */
-  disc(layer: string, [x, y]: Point, radius: number, colour: number) {
+  /** A filled circle. `color` is 0xRRGGBB. */
+  disc(layer: string, [x, y]: Point, radius: number, color: number) {
     this.reach([x - radius, y - radius], [x + radius, y + radius]);
-    this.items.push({ type: "HATCH", layer, colour, data: [
+    this.items.push({ type: "HATCH", layer, color, data: [
       [100, "AcDbHatch"], ...point(10, [0, 0]), ...[[210, "0.0"], [220, "0.0"], [230, "1.0"]] as Pair[], [2, "SOLID"], [70, 1], [71, 0],
       [91, 1], [92, 1], [93, 1], [72, 2], [10, real(x)], [20, real(y)], [40, real(radius)], [50, "0.0"], [51, "360.0"], [73, 1], [97, 0],
       [75, 0], [76, 1], [98, 1], [10, real(x)], [20, real(y)],
@@ -208,7 +208,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
   const styleOf = (height: number) => (heights.indexOf(height) === 0 ? "DUC" : `DUC-${heights.indexOf(height) + 1}`);
   const entity = (owner: string, item: Entity | Dimension): Pair[] => [
     [0, "drawn" in item ? "DIMENSION" : item.type], [5, handle()], [330, owner], [100, "AcDbEntity"], [8, item.layer],
-    ...("colour" in item && item.colour != null ? [[420, item.colour] as const] : []), ...("drawn" in item ? item.data(names.get(item)!, styleOf(item.height)) : item.data),
+    ...("color" in item && item.color != null ? [[420, item.color] as const] : []), ...("drawn" in item ? item.data(names.get(item)!, styleOf(item.height)) : item.data),
   ];
 
   const tables: Pair[] = [];
@@ -227,7 +227,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
     [16, "0.0"], [26, "0.0"], [36, "1.0"], [17, "0.0"], [27, "0.0"], [37, "0.0"], [40, real(height)], [41, "1.6"], [42, "50.0"], [43, "0.0"], [44, "0.0"], [50, "0.0"], [51, "0.0"],
   ])]);
   table("LTYPE", ["ByBlock", "ByLayer", "Continuous"].map((name) => record("LTYPE", "AcDbLinetypeTableRecord", name, [[3, ""], [72, 65], [73, 0], [40, "0.0"]])));
-  table("LAYER", [{ name: "0", colour: 7 }, ...layers].map(({ name, colour }) => record("LAYER", "AcDbLayerTableRecord", name, [[62, colour], [6, "Continuous"], [370, -3], [390, "0"]])));
+  table("LAYER", [{ name: "0", color: 7 }, ...layers].map(({ name, color }) => record("LAYER", "AcDbLayerTableRecord", name, [[62, color], [6, "Continuous"], [370, -3], [390, "0"]])));
   const style = handle();
   table("STYLE", [record("STYLE", "AcDbTextStyleTableRecord", "STANDARD", [[40, "0.0"], [41, "1.0"], [50, "0.0"], [71, 0], [42, real(h)], [3, "arial.ttf"], [4, ""]], style)]);
   table("VIEW", []);
@@ -259,7 +259,7 @@ export function dxfFile(blocks: readonly { block: DxfBlock; at: Point }[], layer
     set("$TEXTSTYLE", [7, "STANDARD"]);
     set("$CLAYER", [8, "0"]);
     set("$DIMSCALE", [40, "1.0"]);
-    // Without this LibreCAD takes an inch drawing for millimetres and divides every dimension by 25.4.
+    // Without this LibreCAD takes an inch drawing for millimeters and divides every dimension by 25.4.
     set("$DIMLFAC", [40, "1.0"]);
     set("$DIMASZ", [40, real(h * 0.5)]);
     set("$DIMEXO", [40, real(h * 0.4)]);

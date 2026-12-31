@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  /** Soil and thermal values. Offered defaults stay grey, and are not used, until they are accepted. */
+  /** Soil and thermal values. Offered defaults stay gray, and are not used, until they are accepted. */
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";

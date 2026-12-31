@@ -90,7 +90,7 @@ describe("project document round trip", () => {
     expect(fixtures.some((path) => path.endsWith("docs/examples/example-bank.dbank.json"))).toBe(true);
   });
 
-  it.each(fixtures)("round-trips %s after key-order normalisation", (path) => {
+  it.each(fixtures)("round-trips %s after key-order normalization", (path) => {
     const original = JSON.parse(stripJsonComments(readFileSync(path, "utf8"))) as unknown;
     const doc = loadDocument(original);
     expect(normalizeKeyOrder(saveDocument(doc))).toEqual(normalizeKeyOrder(original));
@@ -149,7 +149,7 @@ describe("project document round trip", () => {
     expect(omitted.provenance.filter((entry) => entry.path === "banks[0].conduits[0].metallic").every((entry) => entry.fromFile === false)).toBe(true);
   });
 
-  it("honours an explicit import or library tag and keeps the revision log", () => {
+  it("honors an explicit import or library tag and keeps the revision log", () => {
     const doc = loadDocument({
       schemaVersion: 1,
       project: {

@@ -2,7 +2,7 @@
 /**
  * Which document fields carry a unit. Core spec section 3: a bare number is
  * read in project units, so a unit switch first writes the old unit onto every
- * bare number. The solver then reads the same metres, K·m/W and Ω/m as before.
+ * bare number. The solver then reads the same meters, K·m/W and Ω/m as before.
  */
 
 import { IN_PER_M } from "../engine/units.ts";

@@ -2,7 +2,7 @@
 /**
  * Geometry checks on one bank. Core spec section 9.
  * Overlapping conduits, and a conduit crossing the concrete face, block a run.
- * Thin cover and small gaps warn and never block. Lengths are metres.
+ * Thin cover and small gaps warn and never block. Lengths are meters.
  */
 
 import type { Issue } from "./types.ts";
@@ -111,11 +111,11 @@ export function geometryIssues(input: GeometryInput): { errors: Issue[]; warning
   return { errors, warnings };
 }
 
-export function inches(metres: number): string {
-  return `${(metres * IN_PER_M).toFixed(3)} in`;
+export function inches(meters: number): string {
+  return `${(meters * IN_PER_M).toFixed(3)} in`;
 }
 
-/** Edges of a group of conduits, metres. */
+/** Edges of a group of conduits, meters. */
 export function conduitExtent(conduits: readonly GeometryConduit[]): { left: number; right: number; top: number; bottom: number } {
   return {
     left: Math.min(...conduits.map((c) => c.xM - c.outerDiameterM / 2)),

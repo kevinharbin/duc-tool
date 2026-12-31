@@ -2,7 +2,7 @@
 /**
  * What a bank looks like, read straight from the project document. A bank that
  * is still being entered (no soil values, no circuits yet) cannot be solved,
- * but it can be drawn and its geometry can be checked. Lengths are metres.
+ * but it can be drawn and its geometry can be checked. Lengths are meters.
  */
 
 import { packDuct, type PackItem } from "../engine/pack.ts";
@@ -352,6 +352,6 @@ function groundCables(value: unknown, circuitId: string | null, units: "us" | "s
   });
 }
 
-function toIn(metres: number): string {
-  return (metres / M_PER_IN).toFixed(3);
+function toIn(meters: number): string {
+  return (meters / M_PER_IN).toFixed(3);
 }

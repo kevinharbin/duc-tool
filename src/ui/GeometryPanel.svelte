@@ -40,7 +40,7 @@
 </script>
 
 <h2>Geometry</h2>
-<p class="note">A plain number is taken as {unit === "in" ? "inches" : "millimetres"}. A unit can be typed, such as 36 in or 914 mm.</p>
+<p class="note">A plain number is taken as {unit === "in" ? "inches" : "millimeters"}. A unit can be typed, such as 36 in or 914 mm.</p>
 <label class="installation" data-tip="installation"><span class="tip">Installation</span>
   <select value={layout.noConcrete ? "direct-buried-conduit" : "duct-bank"} disabled={locked} onchange={setInstallation}>
     <option value="duct-bank">In concrete</option>

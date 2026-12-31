@@ -5,7 +5,7 @@
  * The brochure's agreed intermediate and final digits are not in the public
  * ELECTRA summary or any source this build could read without the paid TB.
  * The test is skipped rather than filled with invented expected values.
- * Passing a later run against the TB would still leave the method labelled
+ * Passing a later run against the TB would still leave the method labeled
  * "IEC-style, unverified" until that method is checked against the standard.
  */
 import { describe, it } from "vitest";

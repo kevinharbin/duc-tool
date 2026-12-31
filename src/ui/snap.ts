@@ -2,7 +2,7 @@
 /**
  * Snapping while a conduit is placed or dragged. Core spec section 9: to the
  * grid (½ in or 10 mm), to another conduit's center line, or to a set edge gap.
- * Lengths are metres.
+ * Lengths are meters.
  */
 
 import { M_PER_IN } from "../engine/units.ts";
@@ -45,13 +45,13 @@ export function snapConduit(at: { xM: number; yM: number }, outerDiameterM: numb
   let yM = lineY ?? grid(at.yM);
   let by: Snapped["by"] = lineX != null || lineY != null ? "center" : "grid";
 
-  // The nearest neighbour sets the gap, along the line to it or square to it when a center line already holds.
-  const neighbour = others
+  // The nearest neighbor sets the gap, along the line to it or square to it when a center line already holds.
+  const neighbor = others
     .map((item) => ({ item, centers: gapM + (item.outerDiameterM + outerDiameterM) / 2 }))
     .map((entry) => ({ ...entry, off: Math.abs(Math.hypot(at.xM - entry.item.xM, at.yM - entry.item.yM) - entry.centers) }))
     .sort((a, b) => a.off - b.off)[0];
-  if (neighbour && neighbour.off <= reachM) {
-    const { item, centers } = neighbour;
+  if (neighbor && neighbor.off <= reachM) {
+    const { item, centers } = neighbor;
     if (lineY === item.yM && lineX == null) {
       xM = item.xM + Math.sign(at.xM - item.xM || 1) * centers;
       by = "gap";

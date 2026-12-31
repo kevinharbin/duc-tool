@@ -10,7 +10,7 @@ import { cableFromRow } from "../src/library/to-cable.ts";
 import { cableSection } from "../src/schema/cable-section.ts";
 import { bankLayout } from "../src/schema/layout.ts";
 
-const inches = (metres: number) => metres / M_PER_IN;
+const inches = (meters: number) => meters / M_PER_IN;
 const usable = builtinCables.filter((row) => row.cores === 3).flatMap((row) => {
   const made = cableFromRow(row, { insulationRho: "350", shieldRdc20: "300" });
   return made.ok ? [{ row, circuit: { construction: "3/C", cable: made.value.cable }, overallM: row.overall_od_in! * M_PER_IN }] : [];

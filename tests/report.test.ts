@@ -207,7 +207,7 @@ describe("report content", () => {
     expect([count(report(session).html), count(report(session, { allPositions: true }).html)]).toEqual([1, 2]);
   });
 
-  it("uses millimetres and K·m/W in an SI project", () => {
+  it("uses millimeters and K·m/W in an SI project", () => {
     const session = start();
     must(session, { command: "project.update", project: { units: "si" } });
     const words = plain(report(session).html);

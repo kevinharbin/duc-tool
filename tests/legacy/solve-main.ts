@@ -181,7 +181,7 @@ export interface ConduitReport {
   id: string;
   depthM: number;
   directBuried: boolean;
-  /** Outside diameter used for the earth path, metres. Duct OD, or the direct-buried effective diameter. */
+  /** Outside diameter used for the earth path, meters. Duct OD, or the direct-buried effective diameter. */
   effectiveDiameterM: number;
   gapMeanC: number;
   totalLossWPerFt: number;
@@ -1642,7 +1642,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       }
       if (work.currentUnknown && work.currentA <= AMP_TOL_A && work.limitC != null) {
         // Held at the setpoint only if current stayed positive. A zero current
-        // means neighbours already heat it to the setpoint.
+        // means neighbors already heat it to the setpoint.
         const snapT = work.tempC;
         if (role === "fixed-temperature" && snapT >= (prep.circuits.get(work.src.circuitId)!.src.temperatureC ?? snapT) - 0.05 && work.currentA <= AMP_TOL_A) {
           fixedTemp.push(id);

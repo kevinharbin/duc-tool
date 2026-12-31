@@ -1,13 +1,13 @@
 # Third-party notices
 
 DUC Tool is licensed GPL-3.0-only. The libraries below are bundled into the
-offline HTML file. Their licences stay with those libraries.
+offline HTML file. Their licenses stay with those libraries.
 
 ## TanStack Table
 
 - Package: `@tanstack/table-core` 8.21.3
 - Use: headless sorting, filtering and row models for the spreadsheet tables
-- Licence: MIT
+- License: MIT
 - Copyright: Copyright (c) 2016 Tanner Linsley
 
 ```
@@ -38,7 +38,7 @@ SOFTWARE.
 
 - Package: `xlsx` 0.20.3, unchanged, kept in `vendor/`
 - Use: writes the XLSX export of the tables
-- Licence: Apache-2.0
+- License: Apache-2.0
 - Copyright: Copyright (C) 2012-present SheetJS LLC
 
 ```

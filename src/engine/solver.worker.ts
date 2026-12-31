@@ -6,22 +6,22 @@
 import { runSolveJob, type SolveJobMessage } from "./solver-job.ts";
 
 let activeId = 0;
-let cancelledId = 0;
+let canceledId = 0;
 
 addEventListener("message", (event: MessageEvent<SolveJobMessage>) => {
   const message = event.data;
   if (message.type === "cancel") {
-    cancelledId = message.id;
+    canceledId = message.id;
     return;
   }
   if (message.type !== "solve") return;
   activeId = message.id;
-  cancelledId = 0;
+  canceledId = 0;
   try {
     runSolveJob(
       message,
       (reply) => postMessage(reply),
-      () => cancelledId === activeId,
+      () => canceledId === activeId,
     );
   } catch (err) {
     postMessage({

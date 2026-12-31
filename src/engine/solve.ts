@@ -326,7 +326,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       residualC: 0,
       residualA: 0,
       converged: false,
-      cancelled: false,
+      canceled: false,
       snap: new Map(),
       fields: new Map(),
       mutuals: new Map(),
@@ -366,7 +366,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
       }
       if (work.currentUnknown && work.currentA <= AMP_TOL_A && work.limitC != null) {
         // Held at the setpoint only if current stayed positive. A zero current
-        // means neighbours already heat it to the setpoint.
+        // means neighbors already heat it to the setpoint.
         const snapT = work.tempC;
         if (role === "fixed-temperature" && snapT >= (prep.circuits.get(work.src.circuitId)!.src.temperatureC ?? snapT) - 0.05 && work.currentA <= AMP_TOL_A) {
           fixedTemp.push(id);
@@ -751,10 +751,10 @@ function finish(
       });
     }
   }
-  if (relaxed.cancelled && !prep.errors.some((issue) => issue.code === "CANCELLED")) {
+  if (relaxed.canceled && !prep.errors.some((issue) => issue.code === "CANCELED")) {
     prep.errors.push({
-      code: "CANCELLED",
-      message: "The run was cancelled. The last good results stay on screen, marked stale.",
+      code: "CANCELED",
+      message: "The run was canceled. The last good results stay on screen, marked stale.",
     });
   } else if (!relaxed.converged && !prep.errors.some((issue) => issue.code === "NON_CONVERGENCE")) {
     const residualC = Number.isFinite(relaxed.residualC) ? relaxed.residualC.toFixed(4) : "not finite";

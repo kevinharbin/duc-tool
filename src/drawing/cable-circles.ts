@@ -18,10 +18,10 @@ const FILLER = "#d9d1c3";
 const INSULATION = "#fffdf7";
 const GROUND = "#4d8b57";
 
-/** `plain` leaves the colours out, for a drawing whose colours show temperature. */
+/** `plain` leaves the colors out, for a drawing whose colors show temperature. */
 export function cableCircles(section: CableSection, plain = false): CableCircle[] {
-  const paint = (colour: string) => (plain ? "#ffffff" : colour);
-  const line = (colour: string) => (plain ? null : colour);
+  const paint = (color: string) => (plain ? "#ffffff" : color);
+  const line = (color: string) => (plain ? null : color);
   const out: CableCircle[] = [];
   const add = (part: CableCircle["part"], spot: { xM: number; yM: number }, diameterM: number, fill: string, stroke: string | null = null) =>
     out.push({ part, xM: spot.xM, yM: spot.yM, radiusM: diameterM / 2, fill: paint(fill), stroke });

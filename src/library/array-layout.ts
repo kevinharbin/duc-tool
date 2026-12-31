@@ -251,7 +251,7 @@ export function spacerIssues(root: unknown, bank: Raw): Issue[] {
 }
 
 /** Positions that no longer match the spacer. Applied after every edit, so a spacer bank stays on pitch. */
-export function spacerWrites(root: unknown, write: (metres: number) => string): { path: string; value: string }[] {
+export function spacerWrites(root: unknown, write: (meters: number) => string): { path: string; value: string }[] {
   const units = unitsOf(root);
   return rawBanks(root).flatMap(({ bank, path }) =>
     spacerPlacements(root, bank).flatMap((item) => {

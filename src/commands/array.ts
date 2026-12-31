@@ -48,7 +48,7 @@ export interface ArrayHost {
   /** Next free conduit id among those given. */
   newId: (taken: Raw[]) => string;
   length: (value: unknown, name: string) => string;
-  written: (metres: number) => string;
+  written: (meters: number) => string;
   refuse: (code: string, message: string) => never;
 }
 

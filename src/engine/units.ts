@@ -48,7 +48,7 @@ export function fToC(f: number): number {
 }
 
 export interface ThermalQuantity {
-  /** K·m/W. Multiplies watts per metre. */
+  /** K·m/W. Multiplies watts per meter. */
   kelvinMeterPerWatt: number;
   /** Thermal ohm-foot. Multiplies watts per foot. Same physical resistance. */
   thermalOhmFoot: number;

@@ -185,7 +185,7 @@ function laidCenter(prep: Prepared, work: WorkConductor): { xIn: number; yIn: nu
     return { xIn: conduit.xIn + (index - (mates.length - 1) / 2) * spacing, yIn: conduit.depthIn };
   }
   if (circuit.src.arrangement === "cradled" && mates.length === 3) {
-    // Centers on a circle of radius (DP − S)/2, neighbours S apart, middle cable at the bottom.
+    // Centers on a circle of radius (DP − S)/2, neighbors S apart, middle cable at the bottom.
     // A tighter conduit closes the cables into the triangle below, as in shieldMutualReactance.
     const ratio = spacing / (conduit.idIn - spacing);
     if (ratio > 0 && ratio * ratio < 0.75) {

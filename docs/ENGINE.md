@@ -51,7 +51,7 @@ If a size is given and `rdc20` is not, at 20 °C:
 Rdc(20 °C) = ρ20 · lay / (kcmil · 1000)     Ω/ft
 ```
 
-`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminium (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminium unless the cable overrides it.
+`ρ20` is 10.371 Ω·cmil/ft for copper (100% IACS) and 17.002 Ω·cmil/ft for aluminum (the companion figure in the public AmpCalc Ex1a library data). `α` is 0.00393 /°C for copper and 0.00403 /°C for aluminum unless the cable overrides it.
 
 Skin argument, `Rdc` in Ω/m:
 
@@ -64,7 +64,7 @@ Ycs = F(x) with k = ks
 
 The two ranges do not quite meet: F steps up by 0.0010 at `x = 2.8`. A cable whose steady temperature falls on that step has no solution, so the step is spread out: `s = 0.0010 · (1 − (x − 2.8)/0.1)` up to `x = 2.9`, and 0 above it. AC resistance changes by less than 0.1%.
 
-`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminium (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
+`ks` and `kp` are 1 when omitted. That is the value for round solid and stranded conductors, copper and aluminum (Kevin Harbin, 2026-12-02). The copper Ex1a check below uses it. Segmental conductors have no default: enter both from a cited source.
 
 Proximity for two or three phase conductors, `dc` the conductor diameter and `S` the center spacing:
 
@@ -190,7 +190,7 @@ equilateral / triplex    Xm = 52.92 · (f/60) · log10(2 S / DSM)
 cradled                  Xm = 52.92 · (f/60) · log10( (2.52 S / DSM) · (1 − (S / (DP − S))²)^(1/6) )
 ```
 
-`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. The cradled expression is `2 · GMD / DSM` for three cables lying on the conduit wall: centers on a circle of diameter `DP − S`, neighbours `S` apart, and the outer pair `2 S · sqrt(1 − (S / (DP − S))²)` apart. 2.52 is the rounded `2 · 2^(1/3)`. When `S / (DP − S)` is above `√3 / 2` the outer pair would overlap; the cables are then a triangle, the equilateral expression is used and the result says so. Corrected with Kevin Harbin's approval, 2026-12-22; the earlier sixth power gave about six times the reactance.
+`S` and `DSM` and the conduit inside diameter `DP` are in the same unit. The cradled expression is `2 · GMD / DSM` for three cables lying on the conduit wall: centers on a circle of diameter `DP − S`, neighbors `S` apart, and the outer pair `2 S · sqrt(1 − (S / (DP − S))²)` apart. 2.52 is the rounded `2 · 2^(1/3)`. When `S / (DP − S)` is above `√3 / 2` the outer pair would overlap; the cables are then a triangle, the equilateral expression is used and the result says so. Corrected with Kevin Harbin's approval, 2026-12-22; the earlier sixth power gave about six times the reactance.
 
 ```
 Ysc = (Rs / Rdc) · Xm² / (Xm² + Rs²)
@@ -263,7 +263,7 @@ The second line is for a source with a held surface temperature. A source that c
 
 ## 10. Loss factor, neutral fraction, dielectric loss, phase labels
 
-μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per metre per phase conductor, or a `W/ft` string. Where it is not given, shielded library cable gets
+μ defaults to 0.3·LF + 0.7·LF². Set `lossFactor` or `mu` to override that formula; the value is μ itself. `dielectricLoss` is watts per meter per phase conductor, or a `W/ft` string. Where it is not given, shielded library cable gets
 
 ```
 Wd = 2πf · C · U0² · tan δ,   C = 2π·ε0·ε / ln(D/d)
@@ -286,7 +286,7 @@ G = log10(Dins / Dcond)
 Ri = 0.012 · ρi · G
 ```
 
-One duct is modelled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
+One duct is modeled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
 The 3/C model is not confirmed. It assumes a filler value that no cable sheet gives, and it may read high for the largest conductors with several loaded ducts. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
 
@@ -335,7 +335,7 @@ The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at mos
 
 A fixed-current circuit needs an entered current, and a blank one blocks the run. 0 A is an idle circuit. With both-ends bonding its shields still carry a little induced current; the solve uses 1 µA in the conductor there, because shield loss is held as a multiple of I², and reports 0 A.
 
-A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbours alone heat a solve-for circuit past its limit (its ampacity is then 0 A). The currents are solved together, so a circuit that would need less than 0 A is held at 0 A and the others are solved again without its heat. A solve that did not converge shows no numbers in the table.
+A circuit over its limit raises the `OVER_LIMIT` warning, and the results table marks its temperature. This happens in mode C, with a fixed current, and when the neighbors alone heat a solve-for circuit past its limit (its ampacity is then 0 A). The currents are solved together, so a circuit that would need less than 0 A is held at 0 A and the others are solved again without its heat. A solve that did not converge shows no numbers in the table.
 
 A fixed-current circuit that is already over its limit at scale 0 is a blocking error and no uniform ampacity is reported. A fixed-current circuit that reaches its limit first is named, with the warning required by Core.
 

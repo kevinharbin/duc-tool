@@ -179,7 +179,7 @@ describe("undo during a run and worker failures", () => {
   });
 
   it("reports a solver crash as an error, not as a cancel", () => {
-    expect(outcomeFromReply({ type: "cancelled", id: 1, bankId: "B", revisionId: 1 })).toEqual({ status: "cancelled" });
+    expect(outcomeFromReply({ type: "canceled", id: 1, bankId: "B", revisionId: 1 })).toEqual({ status: "canceled" });
     expect(outcomeFromReply({ type: "error", id: 1, bankId: "B", revisionId: 1, message: "boom" })).toEqual({ status: "error", message: "boom" });
   });
 });

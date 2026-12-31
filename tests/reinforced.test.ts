@@ -311,7 +311,7 @@ describe("SI defaults", () => {
     return session;
   }
 
-  it("stores and reads the spec defaults in millimetres", () => {
+  it("stores and reads the spec defaults in millimeters", () => {
     const session = startSi();
     must(session, { command: "bank.update", bank: { reinforced: true } });
     must(session, { command: "bank.update", bank: { warningTape: true } });

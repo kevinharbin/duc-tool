@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/** Labels that carry a result over each conduit. They are longer than the conduit names, so they are fitted between neighbours in a row. */
+/** Labels that carry a result over each conduit. They are longer than the conduit names, so they are fitted between neighbors in a row. */
 
 import { IN_PER_M } from "../engine/units.ts";
 
@@ -49,7 +49,7 @@ interface NamedConduit extends TagConduit {
 
 /**
  * Conduit names with the circuits they hold. The circuits go on a line of their
- * own, and the letters get smaller, where neighbours would overlap.
+ * own, and the letters get smaller, where neighbors would overlap.
  */
 export function nameTags<T extends NamedConduit>(conduits: readonly T[], text: number, nameOf: (conduit: T) => string = (conduit) => conduit.id): ResultTags {
   const tags = resultTags(conduits, Object.fromEntries(conduits.map((conduit) => [conduit.id, conduit.contents.length > 0 ? [conduit.contents.join(", ")] : undefined])), text, nameOf);

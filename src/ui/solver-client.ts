@@ -75,7 +75,7 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
   const host = ensureWorker();
   if (pending) {
     host.postMessage({ type: "cancel", id: pending.id });
-    pending.resolve({ status: "cancelled" });
+    pending.resolve({ status: "canceled" });
     pending = null;
   }
   const id = nextId++;
@@ -99,7 +99,7 @@ export function solveInWorker(bank: NormalizedBank, options: WorkerSolveOptions)
       // The solver loop is synchronous, so a cancel message would wait until
       // the current solve finished. Terminating keeps the UI responsive.
       if (pending?.id === id) {
-        pending.resolve({ status: "cancelled" });
+        pending.resolve({ status: "canceled" });
         pending = null;
       }
       host.terminate();
@@ -123,5 +123,5 @@ export function solveApart(bank: NormalizedBank, reinforced: NormalizedBank | nu
   };
   own.onerror = (event) => finish({ status: "error", message: event.message || "The solver worker stopped with an error." });
   own.postMessage({ type: "solve", id: 1, bankId: "", revisionId: 0, bank, reinforced, options } satisfies SolveJobRequest);
-  return { promise, cancel: () => finish({ status: "cancelled" }) };
+  return { promise, cancel: () => finish({ status: "canceled" }) };
 }

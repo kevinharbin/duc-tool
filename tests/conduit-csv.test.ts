@@ -26,7 +26,7 @@ describe("reading", () => {
     expect(readConduitCsv("EX-3_4\tExample duct\t3/4\t1.1\t0.05\tFALSE\tFALSE\tSheet 1, page 2").rows).toEqual([want]);
   });
 
-  it("reads millimetres", () => {
+  it("reads millimeters", () => {
     const { rows } = readConduitCsv("type_id,od_mm,wall_mm,metallic,source\nM,50.8,2.54,no,S");
     expect(rows[0]).toMatchObject({ odIn: 2, wallIn: 0.1 });
   });
@@ -59,9 +59,9 @@ describe("reading", () => {
   });
 
   it("reads nothing when a needed column is missing or doubled", () => {
-    const { rows, issues } = readConduitCsv("type_id,colour,od_in\nX,red,1");
+    const { rows, issues } = readConduitCsv("type_id,color,od_in\nX,red,1");
     expect(rows).toEqual([]);
-    expect(issues.map((issue) => issue.column)).toEqual(["wall_in", "colour"]);
+    expect(issues.map((issue) => issue.column)).toEqual(["wall_in", "color"]);
     expect(readConduitCsv("type_id,od_in,od_mm,wall_in\nX,1,25,0.1").rows).toEqual([]);
     expect(readConduitCsv("").issues).toHaveLength(1);
   });

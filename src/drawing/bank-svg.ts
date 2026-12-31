@@ -13,9 +13,9 @@ import { cableCircles } from "./cable-circles.ts";
 import { nameTags, resultTags } from "./result-tags.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-export const CIRCUIT_COLOURS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
-export const GROUND_COLOUR = "#4d8b57";
-export const NEUTRAL_COLOUR = "#d8d2c6";
+export const CIRCUIT_COLORS = ["#8a3b12", "#1f5a7a", "#3f6b2a", "#6b3a78", "#8a6a12", "#2a6b66"];
+export const GROUND_COLOR = "#4d8b57";
+export const NEUTRAL_COLOR = "#d8d2c6";
 const INK = "#1c1915";
 
 export interface BankSvg {
@@ -34,9 +34,9 @@ export interface SvgOverlay {
 }
 
 /** Distinct center lines, in inches. */
-export function centerLines(metres: number[]): number[] {
+export function centerLines(meters: number[]): number[] {
   const out: number[] = [];
-  for (const value of [...metres].sort((a, b) => a - b)) {
+  for (const value of [...meters].sort((a, b) => a - b)) {
     if (out.length === 0 || value - out[out.length - 1]! > 0.0005 * M_PER_IN) out.push(value);
   }
   return out.map((value) => value * IN_PER_M);
@@ -84,8 +84,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   const unit = units === "us" ? "in" : "mm";
   const out: string[] = [];
   const dash = ` stroke-dasharray="${n(text * 0.35)} ${n(text * 0.25)}"`;
-  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "", colour = INK) =>
-    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${colour}" stroke-width="${n(line)}"${extra}/>`);
+  const stroke = (x1: number, y1: number, x2: number, y2: number, extra = "", color = INK) =>
+    out.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${color}" stroke-width="${n(line)}"${extra}/>`);
   const say = (x: number, y: number, content: string, extra = "", size = text) =>
     out.push(`<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}" fill="${INK}"${extra}>${xml(content)}</text>`);
   const middle = ' text-anchor="middle"';
@@ -142,9 +142,9 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
       const x = cx + cable.center.xM * IN_PER_M;
       const y = cy + cable.center.yM * IN_PER_M;
       const cr = (cable.diameterM / 2) * IN_PER_M;
-      const fill = duct?.fill ? "#ffffff" : cable.kind === "ground" ? GROUND_COLOUR
-        : cable.kind === "neutral" ? NEUTRAL_COLOUR
-        : cable.circuitId ? CIRCUIT_COLOURS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLOURS.length]! : "#6a635a";
+      const fill = duct?.fill ? "#ffffff" : cable.kind === "ground" ? GROUND_COLOR
+        : cable.kind === "neutral" ? NEUTRAL_COLOR
+        : cable.circuitId ? CIRCUIT_COLORS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLORS.length]! : "#6a635a";
       out.push(`<circle data-cable="${cable.kind}" cx="${n(x)}" cy="${n(y)}" r="${n(cr)}" fill="${fill}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
       if (cable.section) {
         const title = duct ? "" : `<title>${xml(cable.section.note)}</title>`;
@@ -199,7 +199,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     const cx = ground.xM * IN_PER_M;
     const cy = ground.yM * IN_PER_M;
     const r = (ground.diameterM / 2) * IN_PER_M;
-    out.push(`<circle data-bare-ground="${xml(ground.id)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${GROUND_COLOUR}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
+    out.push(`<circle data-bare-ground="${xml(ground.id)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${GROUND_COLOR}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
     const labelY = cy < height * 0.25 ? cy + r + text * 0.9 : cy - r - text * 0.45;
     say(cx, labelY, `${ground.id} 0 A`, middle, text * 0.75);
   }
@@ -214,7 +214,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   stroke(0, barY - text * 0.4, 0, barY + text * 0.4);
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
-  say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to center lines. Results are not shown.`, "", text * 0.8);
+  say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimeters"}, conduits to center lines. Results are not shown.`, "", text * 0.8);
   if (notice) say(0, barY + text * 3.1, notice, "", text * 0.8);
   [...(layout.drawingNotes ? [layout.drawingNotes] : []), ...(layout.heatNotes ?? [])].forEach((note, i) => say(0, barY + text * ((notice ? 4.3 : 3.1) + 1.2 * i), note, "", text * 0.8));
 

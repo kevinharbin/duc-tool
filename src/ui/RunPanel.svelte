@@ -84,7 +84,7 @@
     <p class="progress" role="status">Solving in the background…</p>
   {/if}
   {#if stale}
-    <p class="stale" role="status">Results are stale. They belong to an earlier bank, or the last run was cancelled.</p>
+    <p class="stale" role="status">Results are stale. They belong to an earlier bank, or the last run was canceled.</p>
   {/if}
 </div>
 

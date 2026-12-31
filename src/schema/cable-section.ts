@@ -4,7 +4,7 @@
  * jacket come from the cable of the circuit. The grounds come from
  * the cable too when it is a project cable, and otherwise, like the overall
  * shield, from its library row. Nothing here enters the calculation.
- * Lengths are metres from the cable center, y down.
+ * Lengths are meters from the cable center, y down.
  */
 
 import { readLength, readNumber } from "./parse.ts";

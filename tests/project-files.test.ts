@@ -40,7 +40,7 @@ describe("saving", () => {
 
   it("treats a closed dialog as no action and reports a refused permission", async () => {
     const closed = host(async () => { throw Object.assign(new Error("closed"), { name: "AbortError" }); });
-    expect(await saveFileAs(closed.host, "c", "1")).toEqual({ status: "cancelled" });
+    expect(await saveFileAs(closed.host, "c", "1")).toEqual({ status: "canceled" });
     const denied = fakeHandle("d.json", "denied");
     expect((await saveFile(host(async () => denied.handle).host, denied.handle, "d", "1")).status).toBe("failed");
     expect(denied.written).toEqual([]);

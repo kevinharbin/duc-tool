@@ -2,7 +2,7 @@
 /**
  * Synthetic shielded banks at an entered load, compared bit for bit with the
  * solver frozen from main 7961d14. Mode B is not compared: the frozen solver
- * gave each phase of one circuit its own current. Numbers here are generated, not catalogue data.
+ * gave each phase of one circuit its own current. Numbers here are generated, not catalog data.
  */
 import { describe, expect, it } from "vitest";
 import { solveBank } from "../src/engine/solve.ts";

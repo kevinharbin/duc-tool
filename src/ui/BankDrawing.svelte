@@ -8,7 +8,7 @@
   import { nameTags, resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
   import { cableCircles } from "../drawing/cable-circles.ts";
-  import { cableTextSize, centerLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
+  import { cableTextSize, centerLines as lines, CIRCUIT_COLORS as COLORS, GROUND_COLOR, NEUTRAL_COLOR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import type { LayoutCable } from "../schema/layout.ts";
@@ -26,7 +26,7 @@
     changed: { conduits: string[]; circuits: string[]; bank: boolean };
     /** Outside diameter of the conduit being placed, or null when none is. */
     placingM: number | null;
-    /** Results per conduit: a short label, the full text, and a colour when the heat map is on. */
+    /** Results per conduit: a short label, the full text, and a color when the heat map is on. */
     overlay?: { heat: boolean; ducts: Record<string, { label: string[]; text: string; fill: string | null; over: boolean }> } | null;
     locked: boolean;
     onselect: (id: string, extend?: boolean) => void;
@@ -77,8 +77,8 @@
     return showLength(inches, units);
   }
 
-  function colour(circuitId: string | null): string {
-    return circuitId ? COLOURS[circuits.indexOf(circuitId) % COLOURS.length]! : "#6a635a";
+  function color(circuitId: string | null): string {
+    return circuitId ? COLORS[circuits.indexOf(circuitId) % COLORS.length]! : "#6a635a";
   }
 
   function at(event: PointerEvent): { x: number; y: number } | null {
@@ -270,7 +270,7 @@
           {@const x = cx + cable.center.xM * IN_PER_M}
           {@const y = cy + cable.center.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
-          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={overlay?.heat ? "#fff" : cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
+          <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={overlay?.heat ? "#fff" : cable.kind === "ground" ? GROUND_COLOR : cable.kind === "neutral" ? NEUTRAL_COLOR : color(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
           {#if cable.section}
             <g data-cable-parts={cable.label}>
               {#if !overlay}<title>{cable.section.note}</title>{/if}

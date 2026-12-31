@@ -7,7 +7,7 @@
  * are the harmonics on one core; the other two follow from symmetry. The
  * derivation and the checks are in docs/ENGINE.md section 11.
  *
- * Lengths need only share one unit, except where a name says metres.
+ * Lengths need only share one unit, except where a name says meters.
  * Resistivities are K·m/W. The result is K·m/W per total watt.
  */
 
@@ -103,7 +103,7 @@ export function threeCoreInteriorResistance(section: ThreeCoreSection, coreHarmo
     return at === Infinity ? -1 : (kf * n - at) / (kf * n + at);
   };
 
-  const strength = section.fillerRho / (2 * Math.PI); // one watt per metre from each core
+  const strength = section.fillerRho / (2 * Math.PI); // one watt per meter from each core
   const map = Array.from({ length: M + 1 }, () => new Float64Array(M + 1)); // regular harmonic row from outgoing harmonic col
   const source = new Float64Array(M + 1);
 

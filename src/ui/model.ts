@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Editor shell view model. Core spec section 9.
- * Drawing and results are derived from a normalised bank and calc.run.
+ * Drawing and results are derived from a normalized bank and calc.run.
  * Rebar is drawn on the Reinforced view and is not an input to the result.
  */
 
@@ -160,10 +160,10 @@ export function formatResultNumber(value: number | null): string {
   return value.toFixed(1);
 }
 
-export function formatLength(metres: number, units: "us" | "si"): string {
-  if (!Number.isFinite(metres)) return "—";
-  if (units === "si") return `${metres.toFixed(4)} m`;
-  return `${(metres * IN_PER_M).toFixed(3)} in`;
+export function formatLength(meters: number, units: "us" | "si"): string {
+  if (!Number.isFinite(meters)) return "—";
+  if (units === "si") return `${meters.toFixed(4)} m`;
+  return `${(meters * IN_PER_M).toFixed(3)} in`;
 }
 
 export function shellView(input: {

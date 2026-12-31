@@ -147,7 +147,7 @@ describe("Reinforced in the worker", () => {
 });
 
 describe("cancel and caps", () => {
-  it("stops a cancelled solve and does not mark it final", () => {
+  it("stops a canceled solve and does not mark it final", () => {
     const bank = parseProject(tiny()).banks[0]!;
     let calls = 0;
     const result = solveBank(bank, {
@@ -157,7 +157,7 @@ describe("cancel and caps", () => {
       },
     });
     expect(result.final).toBe(false);
-    expect(result.errors.some((issue) => issue.code === "CANCELLED")).toBe(true);
+    expect(result.errors.some((issue) => issue.code === "CANCELED")).toBe(true);
   });
 
   it("names the worst position when the iteration cap is hit", () => {

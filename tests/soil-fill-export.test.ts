@@ -184,7 +184,7 @@ describe("fill and jam", () => {
     expect(run(session).conduitChecks!.find((item) => item.conduitId === "D1")).toMatchObject({ fillOver: false, jamInBand: false });
   });
 
-  it("says why there is no suggestion, and when the bigger size would touch a neighbour", () => {
+  it("says why there is no suggestion, and when the bigger size would touch a neighbor", () => {
     const session = start("rgs-1");
     const checks = () => ductChecks(bankLayout(session.document!.raw, "B & <1>")!);
     must(session, { command: "conduit.update", id: "D2", conduit: { x: "9.5" } });
@@ -202,7 +202,7 @@ describe("fill and jam", () => {
 describe("drawing.export", () => {
   const svgOf = (session: Session) => executeCommand(session, { command: "drawing.export", format: "svg" }).drawing!;
 
-  it("is at full size and labelled, with names escaped", () => {
+  it("is at full size and labeled, with names escaped", () => {
     const { svg, widthIn, fileName } = svgOf(start());
     expect(fileName).toBe("B & -1-.svg");
     expect(svg).toContain("B &amp; &lt;1&gt; cross-section");
@@ -232,7 +232,7 @@ describe("drawing.export", () => {
 
   it("draws a bank with no envelope, keeps an outside conduit on the page, and skips an empty bank", () => {
     const layout = bankLayout(start().document!.raw, "B & <1>")!;
-    expect(bankSvg({ ...layout, envelope: null }, "si")!.svg).toContain("millimetres");
+    expect(bankSvg({ ...layout, envelope: null }, "si")!.svg).toContain("millimeters");
     const moved = bankSvg({ ...layout, conduits: layout.conduits.map((item) => ({ ...item, xM: -1 })) }, "us")!;
     expect(Number(/viewBox="(\S+)/.exec(moved.svg)![1])).toBeLessThan(-1 / M_PER_IN);
     expect(bankSvg({ ...layout, envelope: null, conduits: [] }, "us")).toBeNull();
