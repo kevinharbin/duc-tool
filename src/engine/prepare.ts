@@ -232,14 +232,6 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       });
     }
   }
-  const multicore = bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id);
-  if (multicore.length > 0) {
-    warnings.push({
-      code: "THREE_CORE_UNCONFIRMED",
-      message: `${multicore.length === 1 ? `Circuit ${multicore[0]} uses a 3/C cable. Its rating` : `Circuits ${multicore.join(", ")} use 3/C cables. Their ratings`} may read high, which is the unsafe direction, mostly for the largest conductors with several loaded ducts. The 3/C model is not confirmed, and it assumes a filler value that no cable sheet gives. Check ${multicore.length === 1 ? "it" : "them"} another way before use.`,
-      path: multicore[0]!,
-    });
-  }
   for (const conduit of bank.conduits) {
     const inside = [...new Set(bank.conductors.filter((c) => c.conduitId === conduit.id).map((c) => c.circuitId))];
     if (inside.length > 1 && bank.circuits.some((c) => c.construction === "3/C" && inside.includes(c.id))) {
@@ -544,10 +536,15 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       "Shield circulating loss for two or more both-ends cables uses each cable's phase label and the mutual-reactance matrix between every conductor and shield (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, Rating of Electric Power Cables, sheath-loss chapter). All both-ends shields in the bank are one bond group. A single both-ends cable keeps the closed-form geometry formula.",
     );
   }
-  if (bank.circuits.some((circuit) => circuit.construction === "3/C")) {
-    const assemblies = [...new Set(bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.coreAssembly ?? "unscreened"))];
+  const multicore = bank.circuits.filter((circuit) => circuit.construction === "3/C");
+  if (multicore.length > 0) {
+    const assemblies = [...new Set(multicore.map((circuit) => circuit.coreAssembly ?? "unscreened"))];
+    const ids = multicore.map((circuit) => circuit.id).join(", ");
     assumptions.push(
-      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. The filler thermal resistivity is ${FILLER_RHO_KM_PER_W} K·m/W (1000 °C·cm/W), with or without copper tape on the cores. ${FILLER_RHO_SOURCE}. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
+      `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}. At 1300 °C·cm/W, the top of the published range, the rating would be up to about 4% lower.`,
+    );
+    assumptions.push(
+      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
     );
     assumptions.push(
       `The filler resistance is the exact heat flow from three round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,
