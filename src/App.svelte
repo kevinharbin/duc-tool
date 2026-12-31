@@ -1252,7 +1252,7 @@
           {/if}
         {:else if step === "geometry"}
           {#if layout && found}
-            <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} {units} {locked} {origin} {edit} />
+            <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} spacers={onSpacer} {units} {locked} {origin} {edit} />
             {#key found.id}<ArrayPanel {raw} bank={found.bank} bankId={found.id} types={conduitTypes} {units} {locked} {edit} />{/key}
             {#if !layout.noConcrete}<ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />{/if}
             <DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />

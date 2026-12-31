@@ -118,6 +118,42 @@ describe("geometry commands", () => {
     expect(JSON.stringify(session.document!.raw)).toBe(before);
   });
 
+  it("centres the conduits in an envelope sized by hand, as one undoable step", () => {
+    const session = start();
+    must(session, { command: "conduit.add", conduit: { ...PVC5, x: "-6", y: "10", beside: true } });
+    must(session, { command: "geometry.set", envelope: { width: "40", height: "26" } });
+    const before = JSON.stringify(session.document!.raw);
+    const steps = session.undo.length;
+    must(session, { command: "geometry.centerConduits" });
+    expect(session.undo.length).toBe(steps + 1);
+    const layout = layoutOf(session);
+    const cover = Object.fromEntries(concreteCover(layout).map((item) => [item.face, item.coverM]));
+    expect(cover.left).toBeCloseTo(cover.right!, 6);
+    expect(cover.top).toBeCloseTo(cover.bottom!, 6);
+    expect([layout.envelope!.widthM / M_PER_IN, layout.envelope!.heightM / M_PER_IN]).toEqual([expect.closeTo(40, 6), expect.closeTo(26, 6)]);
+    expect((layout.conduits[1]!.xM - layout.conduits[0]!.xM) / M_PER_IN).toBeCloseTo(8, 3);
+    // The conduit beside the concrete stays.
+    expect([layout.conduits[2]!.xM / M_PER_IN, layout.conduits[2]!.yM / M_PER_IN]).toEqual([expect.closeTo(-6, 6), expect.closeTo(10, 6)]);
+    refuse(session, { command: "geometry.centerConduits" }, "NO_CHANGE");
+    executeCommand(session, { command: "undo" });
+    expect(JSON.stringify(session.document!.raw)).toBe(before);
+  });
+
+  it("keeps a conduit's absolute depth in step when it is centred, and needs a conduit", () => {
+    const session = createSession();
+    must(session, { command: "project.create" });
+    must(session, { command: "bank.create", name: "B", envelope: { width: "30", height: "30", topDepth: "36" } });
+    refuse(session, { command: "geometry.centerConduits" }, "CONDUITS");
+    must(session, { command: "conduit.add", conduit: { ...PVC5, x: "8", y: "8" } });
+    // Files made elsewhere may give the depth from grade in place of y.
+    must(session, { command: "batch", commands: [
+      { command: "document.set", path: "banks[0].conduits[0].depth", value: "44 in" },
+    ] });
+    must(session, { command: "geometry.centerConduits" });
+    const layout = layoutOf(session);
+    expect([layout.conduits[0]!.xM / M_PER_IN, layout.conduits[0]!.yM / M_PER_IN]).toEqual([expect.closeTo(15, 3), expect.closeTo(15, 3)]);
+  });
+
   it("asks before deleting a conduit that holds a circuit, and renames references", () => {
     const session = start();
     must(session, { command: "circuit.add", conduitId: "D1", cableRow: LV });

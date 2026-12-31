@@ -247,3 +247,19 @@ describe("arranging hand-placed conduits on spacers", () => {
     expect(arrange(start({ rows: 1, columns: 2, typeId: "sch40-pvc-4", spacer: CARLON })).errors[0]!.code).toBe("ARRANGE");
   });
 });
+
+describe("centring in concrete sized by hand", () => {
+  it("centres a bank on vendor spacers left to right, and stands it on the bottom", () => {
+    const session = start({ rows: 2, columns: 3, ...PVC("4"), spacer: CARLON });
+    const old = at(session);
+    const height = parseFloat(String(bankOf(session).envelope.height));
+    send(session, { command: "geometry.set", envelope: { width: "60 in", height: `${height + 5} in` } });
+    expect(send(session, { command: "geometry.centerConduits" }).errors).toEqual(expect.not.arrayContaining([expect.objectContaining({ code: "NO_CHANGE" })]));
+    const next = at(session);
+    expect(next.D2![0]).toBeCloseTo(30, 3);
+    expect(next.D1![0] + next.D3![0]).toBeCloseTo(60, 3);
+    for (const id of Object.keys(old)) expect(next[id]![1] - old[id]![1], id).toBeCloseTo(5, 3);
+    expect(bankOf(session)).toMatchObject({ layoutMode: "array", envelope: { width: "60 in" } });
+    expect(send(session, { command: "geometry.centerConduits" }).errors.map((issue) => issue.code)).toContain("NO_CHANGE");
+  });
+});
