@@ -100,7 +100,7 @@
 
   function chooseSoil(event: Event) {
     const type = soilTypes.find((item) => item.id === (event.currentTarget as HTMLSelectElement).value);
-    if (type) problem = edit({ command: "soil.set", bankId, ...(type.source.endsWith("[N4]") ? { provenance: "[N4]" } : {}), soil: { earthRho: rhoText(type.ccmPerW), earthRhoSource: type.source } }) ?? "";
+    if (type) problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { earthRho: rhoText(type.ccmPerW), earthRhoSource: type.source } }) ?? "";
   }
 
   function chooseSource(event: Event, key: string) {
@@ -142,7 +142,7 @@
       <label class="source" data-tip="soilType"><span class="tip">Soil type</span>
         <select value={soilType} disabled={locked} onchange={chooseSoil}>
           <option value="" disabled={soilType !== ""}>{item.value ? "Entered value" : "Choose a soil"}</option>
-          {#each soilTypes as type (type.id)}<option value={type.id}>{type.label}, {rhoText(type.ccmPerW)}{type.source === ASSUMED ? " (assumed)" : " [N4]"}</option>{/each}
+          {#each soilTypes as type (type.id)}<option value={type.id}>{type.label}, {rhoText(type.ccmPerW)} [N4]</option>{/each}
         </select>
       </label>
     {/if}

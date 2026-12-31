@@ -10,15 +10,11 @@ export const N4_SOURCE = "Annex B, B.2 basis [N4]";
 /** High end of the usual range for concrete. Offered as an assumption. */
 export const CAUTIOUS_CONCRETE_CCM_PER_W = 85;
 export const ASSUMED = "Assumed";
-/**
- * Earth resistivity by kind of soil, °C·cm/W. Average, damp, and dry are the
- * Annex B values [N4]. Mixed is Kevin Harbin's, 2026-12-31, so it is an assumption.
- */
+/** Earth resistivity by kind of soil, °C·cm/W. The Annex B values [N4]. */
 export const SOIL_TYPES: readonly { id: string; label: string; ccmPerW: number; source: string }[] = [
-  { id: "damp", label: "Damp soil", ccmPerW: 60, source: "Annex B, damp soil [N4]" },
-  { id: "mixed", label: "Mixed soil", ccmPerW: 85, source: ASSUMED },
   { id: "average", label: "Average soil", ccmPerW: SOIL_DEFAULTS.earthRhoCcmPerW, source: N4_SOURCE },
-  { id: "dry", label: "Dry soil", ccmPerW: 120, source: "Annex B, dry soil [N4]" },
+  { id: "damp", label: "Damp soil", ccmPerW: 60, source: "Annex B, damp soil [N4]" },
+  { id: "very-dry", label: "Very dry soil", ccmPerW: 120, source: "Annex B, very dry soil [N4]" },
 ];
 
 export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", ASSUMED];

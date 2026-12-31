@@ -234,7 +234,7 @@ export default function App() {
             items={[
               "ρ is a required user input for earth and concrete; the tool never infers it.",
               "Offered default: 90 °C·cm/W for earth and 55 for concrete [N4], grayed until accepted or overwritten.",
-              "Soil type fills in the earth ρ and its source: damp 60, average 90, and dry 120 °C·cm/W [N4], and mixed 85, an assumption that is not from Annex B (Kevin Harbin, 2026-12-31).",
+              "Soil type fills in the earth ρ and its source: average 90, damp 60, and very dry 120 °C·cm/W [N4] (Kevin Harbin, 2026-12-31).",
               "Hints: moist soil 60–90, dry or sandy soil 120 and up, concrete 55–85 °C·cm/W; warning outside 30–300.",
               "Each ρ and the ambient temperature record their source (IEEE 442 field test or field measurement, lab test, geotech report, published soil temperatures, assumed). A value with no recorded source is marked EXAMPLE DATA; an assumed one is listed with the assumptions (Kevin, 2026-12-31). Earth ρ, concrete ρ and ambient temperature are definite numbers only (Kevin, 2026-12-01).",
               "There is no ± input and no uncertainty band. Results use the entered numbers.",

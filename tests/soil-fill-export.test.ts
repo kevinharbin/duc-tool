@@ -57,15 +57,15 @@ describe("soil.set", () => {
     expect(bankOf(session).earthRhoSource).toBeUndefined();
   });
 
-  it("cites Annex B for its soil types, and lists the mixed one as assumed", () => {
-    expect(SOIL_TYPES.map((type) => [type.id, type.ccmPerW, type.source.endsWith("[N4]")])).toEqual([["damp", 60, true], ["mixed", 85, false], ["average", 90, true], ["dry", 120, true]]);
+  it("cites Annex B for each soil type", () => {
+    expect(SOIL_TYPES.map((type) => [type.id, type.ccmPerW, type.source.endsWith("[N4]")])).toEqual([["average", 90, true], ["damp", 60, true], ["very-dry", 120, true]]);
     const session = start();
     soil(session, { ambientEarthC: 20, concreteRho: "80" });
     for (const type of SOIL_TYPES) {
       soil(session, { earthRho: `${type.ccmPerW} Ccm/W`, earthRhoSource: type.source });
       expect(run(session).ok).toBe(true);
       const html = executeCommand(session, { command: "report.export" }).report!.html;
-      expect(html.includes("Assumed, not measured: earth thermal resistivity."), type.id).toBe(type.id === "mixed");
+      expect(html.includes("Assumed, not measured: earth thermal resistivity."), type.id).toBe(false);
       expect(/<tr>(?:(?!<\/tr>).)*Earth thermal resistivity(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0].includes("EXAMPLE DATA"), type.id).toBe(false);
     }
   });
