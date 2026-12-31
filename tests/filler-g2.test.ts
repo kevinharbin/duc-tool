@@ -99,7 +99,7 @@ describe("three-core filler assemblies", () => {
     expect(solved.rFillerOhmFt).toBeGreaterThan(3 * at(0).thermalOhmFt);
     expect(solved.rFillerOhmFt).toBeLessThan(3 * at(1e9).thermalOhmFt);
     expect(solved.g2).toBeGreaterThan(at(0).g2);
-    expect(solved.rhoNote).toContain("10 K·m/W (1000 °C·cm/W), with or without copper tape on the cores");
+    expect(solved.rhoNote).toContain("1000 °C·cm/W (10 K·m/W)");
     expect(solved.example).toBe(false);
   });
 
@@ -147,7 +147,7 @@ function run(extra: Record<string, unknown> & { overallIn?: number }): {
   const normal = solveBank(parsed.banks[0]!, { b8Comparison: false }).normal!;
   expect(normal.final).toBe(true);
   const phase = normal.conductors[0]!;
-  const rhoNote = normal.assumptions.find((line) => line.includes("Filler and overall jacket")) ?? "";
+  const rhoNote = normal.assumptions.find((line) => line.includes("The filler between the cores")) ?? "";
   return {
     assembly: phase.thermal.coreAssembly,
     g2: phase.thermal.fillerGeometricFactorG2,

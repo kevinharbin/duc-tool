@@ -29,12 +29,12 @@ function runOf(circuits: unknown[], conduits = ["D1"]) {
 }
 
 describe("3/C ratings", () => {
-  it("carry a warning that they may read high, once for the bank", () => {
+  it("name the filler value as an assumption, and give no warning", () => {
     const done = runOf([threeCore("C1")]);
     expect(done.errors).toEqual([]);
-    const said = done.warnings.filter((issue) => issue.code === "THREE_CORE_UNCONFIRMED");
-    expect(said).toHaveLength(1);
-    expect(said[0]!.message).toMatch(/^Circuit C1 uses a 3\/C cable\. Its rating may read high/);
+    expect(done.assumptions!.filter((item) => item.includes("1000 °C·cm/W"))).toEqual([expect.stringMatching(/^Circuit C1 uses a 3\/C cable\. The filler between the cores is taken as 1000 °C·cm\/W/)]);
+    expect(done.warnings.filter((issue) => /3\/C|filler/.test(issue.message))).toEqual([]);
+    expect(done.warnings.some((issue) => issue.code === "SHARED_DUCT_3C")).toBe(false);
   });
 
   it("are not mentioned for 1/C cables", () => {
@@ -42,7 +42,7 @@ describe("3/C ratings", () => {
     executeCommand(session, { command: "project.open", project: example() });
     const done = executeCommand(session, { command: "calc.run" });
     expect(done.result?.normal?.final).toBe(true);
-    expect(done.warnings.some((issue) => issue.code === "THREE_CORE_UNCONFIRMED")).toBe(false);
+    expect(done.assumptions!.join(" ")).not.toContain("filler");
   });
 });
 

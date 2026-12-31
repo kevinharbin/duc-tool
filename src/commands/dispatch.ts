@@ -844,7 +844,7 @@ function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number]
     const last = session.runs.get(found.id)!.response;
     const unvalidated = unvalidatedThermalPaths(provenance, found.index).length > 0;
     const bank = findBank(session, found.id)!;
-    run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC, threeCore: bank.circuits.some((circuit) => circuit.construction === "3/C") };
+    run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC };
   }
   const missing = rawList(found.bank.conduits).length - layout.conduits.length;
   const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.center).length;

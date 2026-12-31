@@ -288,7 +288,7 @@ Ri = 0.012 · ρi · G
 
 One duct is modeled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
-The 3/C model is not confirmed. It assumes a filler value that no cable sheet gives, and it may read high for the largest conductors with several loaded ducts. Every run with a 3/C cable gives one `THREE_CORE_UNCONFIRMED` warning for the bank.
+The filler value is an assumption, because no cable sheet gives one. Every run with a 3/C cable names its circuits and the value in the assumptions, and not as a warning (Kevin Harbin, 2026-12-31). At 13 K·m/W, the top of the range below, the built-in 3/C cables rate 1% to 4% lower, alone or in six ducts.
 
 Three round cores touch one another inside the round jacket bore, and the filler is the pocket region between them. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The bore meets the cores when `ξ` equals `1 + 2/√3` (about 2.1547); a bore tighter than 2.155 is taken as 2.155, so the pockets stay in the result.
 
