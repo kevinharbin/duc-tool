@@ -76,6 +76,7 @@ export function columnsFor(kind: TableKind, units: "us" | "si"): SheetColumn[] {
   return [
     { id: "id", header: "Circuit", editable: false },
     { id: "libraryId", header: "Library id", editable: true, select: "libraryId" },
+    { id: "basis", header: "Basis", editable: false },
     { id: "family", header: "Family", editable: true, select: "family" },
     { id: "voltageLevel", header: "Voltage", editable: true, select: "voltageLevel" },
     { id: "cableMaterial", header: "Material", editable: true, select: "cableMaterial" },
@@ -185,6 +186,7 @@ function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", 
     values: {
       id,
       libraryId,
+      basis: cable.nominal === true ? "Nominal" : "",
       family: selection.family ?? "",
       voltageLevel: selection.voltageLevel ?? "",
       cableMaterial: selection.material ?? shown(cable.material),

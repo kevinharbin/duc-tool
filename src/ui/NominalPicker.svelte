@@ -21,7 +21,11 @@
 
   let view = $derived(executeCommand(project, { command: "cable.pick", nominal: true, selection }).nominal);
   let resolvedId = $derived(view?.resolvedId ?? null);
-  $effect(() => onresolve(resolvedId));
+  // Only a new cable is reported. What the form does with it must not call this again.
+  $effect(() => {
+    const id = resolvedId;
+    untrack(() => onresolve(id));
+  });
 </script>
 
 <section aria-label="Nominal cable">
@@ -34,6 +38,7 @@
       </select>
     </label>
   {/each}
+  {#if view?.note}<p class="gap" role="status">{view.note}</p>{/if}
   {#if view?.resolved && view.odIn}
     {@const [least, most] = view.odIn}
     <div class="resolved" aria-live="polite">
@@ -50,5 +55,6 @@
   select { font: inherit; width: 100%; padding: 0.35rem 0.45rem; border: 1px solid #c9c0b2; border-radius: 0.3rem; background: #fff; }
   .resolved { background: #fff; border: 1px solid #ddd5c8; border-radius: 0.4rem; padding: 0.4rem 0.6rem; }
   .resolved p { margin: 0.2rem 0; }
+  .gap { margin: 0.3rem 0; padding: 0.3rem 0.5rem; background: #fff4d6; border-left: 3px solid #c99a1c; }
   .data-warning { padding: 0.3rem 0.5rem; background: #fff4d6; border-left: 3px solid #c99a1c; }
 </style>

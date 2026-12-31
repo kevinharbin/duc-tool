@@ -103,3 +103,22 @@ export function carryValues(from: CableRow, to: CableRow, held: EnteredValues, u
     shieldRdc20: next("shieldRdc20", false),
   };
 }
+
+/**
+ * As carryValues, for a nominal cable: a box that is blank only because the
+ * cable before had nothing to offer takes the offer of the new one, so the
+ * values do not depend on the order of the choices. `from` is null for a first
+ * cable. The same cable again changes nothing, so a cleared box stays clear.
+ */
+export function fillValues(from: CableRow | null, to: CableRow, held: EnteredValues, units: UnitSystem): EnteredValues {
+  if (from?.id === to.id) return held;
+  const now = offeredText(to, units);
+  const was = from ? offeredText(from, units) : null;
+  const carried = from ? carryValues(from, to, held, units) : held;
+  return {
+    insulationRho: carried.insulationRho.trim() ? carried.insulationRho : now.insulationRho,
+    // Left blank on purpose, it means the same as the insulation.
+    jacketRho: carried.jacketRho.trim() || (was?.jacketRho && !held.jacketRho.trim()) ? carried.jacketRho : now.jacketRho,
+    shieldRdc20: carried.shieldRdc20.trim() ? carried.shieldRdc20 : now.shieldRdc20,
+  };
+}

@@ -7,7 +7,7 @@
 <script lang="ts">
   /** Circuits in the selected conduit. Core spec section 9. Every change is one command. */
   import { CABLE_VALUE_HELP } from "../library/help.ts";
-  import "../commands/register-cables.ts";
+  import { nominalWidestIn } from "../commands/register-cables.ts";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
   import type { BankSolveReport } from "../engine/report.ts";
   import { builtinCables } from "../library/builtin.ts";
@@ -17,11 +17,12 @@
   import { isRaw, rawList, type BankLayout, type LayoutConduit, type Raw } from "../schema/layout.ts";
   import CablePicker from "./CablePicker.svelte";
   import SizeHelp from "./SizeHelp.svelte";
+  import { groupPlans, widened, type SizePlan } from "./size-plan.ts";
   import NominalPicker from "./NominalPicker.svelte";
   import CommentBox from "./CommentBox.svelte";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
-  import { carryValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
+  import { carryValues, fillValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank, sourceTag } from "../library/picker.ts";
   import { diametersWith } from "../library/duct-checks.ts";
   import { nominalKind } from "../library/nominal.ts";
@@ -95,9 +96,20 @@
   let newPhases = $state("3");
   let asksPhases = $derived(picking?.circuitId === null && row != null && Number(row.cores) === 1 && !isShieldedRow(row));
 
-  /** What the conduit would hold with the cable in the form. */
-  let planned = $derived(conduit && picking && row && typeof row.overall_od_in === "number"
-    ? diametersWith(conduit, { diameterM: row.overall_od_in * M_PER_IN, cores: Number(row.cores) }, picking.circuitId, asksPhases ? Number(newPhases) : 3) : null);
+  /** The conduits that would hold the cable in the form, alike ones together, with what each would hold. */
+  let planned = $derived.by((): SizePlan[] => {
+    if (!conduit || !picking || !row || typeof row.overall_od_in !== "number") return [];
+    const { circuitId } = picking;
+    const cable = (od: number) => ({ diameterM: od * M_PER_IN, cores: Number(row.cores) });
+    const phases = asksPhases ? Number(newPhases) : 3;
+    const widest = (nominal ? nominalWidestIn.get(row.id) : null) ?? row.overall_od_in;
+    const places = circuitId == null ? [conduit] : [conduit, ...layout.conduits.filter((item) => item.id !== conduit.id && item.circuitIds.includes(circuitId))];
+    return groupPlans(places.map((item) => ({
+      conduits: [item],
+      diametersM: diametersWith(item, cable(row.overall_od_in!), circuitId, phases),
+      widestM: diametersWith(widened(item, circuits), cable(widest), circuitId, phases),
+    })));
+  });
 
   $effect(() => {
     // Another conduit starts with the form closed, so a cable is never added to the wrong one.
@@ -120,14 +132,8 @@
     const next = rowOf(id);
     if (!next) return;
     // Values of the old cable must not pass to the new one unseen.
-    if (valuesFor) ({ insulationRho, jacketRho, shieldRdc20 } = carryValues(valuesFor, next, entered, units));
-    if (nominal) {
-      // The short way fills in what is still blank. The form shows each value with its source.
-      const fill = offeredText(next, units);
-      if (!insulationRho.trim() && !jacketRho.trim()) jacketRho = fill.jacketRho;
-      if (!insulationRho.trim()) insulationRho = fill.insulationRho;
-      if (!shieldRdc20.trim() && isShieldedRow(next)) shieldRdc20 = fill.shieldRdc20;
-    }
+    if (nominal) ({ insulationRho, jacketRho, shieldRdc20 } = fillValues(valuesFor, next, entered, units));
+    else if (valuesFor) ({ insulationRho, jacketRho, shieldRdc20 } = carryValues(valuesFor, next, entered, units));
     valuesFor = next;
   }
 
@@ -136,6 +142,8 @@
     const at = rowOf(rowId);
     if (at) ({ start, nominalStart } = startsAt(at));
     nominal = value;
+    // Boxes nobody filled in yet get the offered values on the short way.
+    if (value && !insulationRho.trim()) valuesFor = null;
     rowId = null;
   }
 
@@ -373,7 +381,7 @@
         Marked EXAMPLE DATA.
         {#if !taken}<button type="button" disabled={locked} onclick={takeOffer}>Use the offered values</button>{/if}</p>
     {/if}
-    {#if conduit && row}<SizeHelp {bankId} {layout} {conduit} diametersM={planned} {standards} planned {locked} {edit} />{/if}
+    {#each planned as plan (plan.conduits.map((item) => item.id).join())}<SizeHelp {bankId} {layout} {plan} {standards} planned {locked} {edit} />{/each}
     {#if keeps}<p class="offer">{keeps}</p>{/if}
     {#if turnsThreePhase}<p class="offer">A 3/C cable is always three-phase, so this circuit changes from single-phase to three-phase.</p>{/if}
     {#each rhoHints as hint (hint)}<p class="offer">{hint}</p>{/each}
