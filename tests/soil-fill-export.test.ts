@@ -178,6 +178,17 @@ describe("fill and jam", () => {
     for (const cables of [[1, 1], [1, 1, 1, 1], [1, 1, 1.01]]) expect(duct(3, cables)).toMatchObject({ jamRatio: null, jamInBand: false });
   });
 
+  it("still checks jamming when every other cable is under half the diameter", () => {
+    for (const cables of [[1, 1, 1, 0.499], [0.3, 1, 1, 1], [1, 0.2, 1, 0.45, 1]]) {
+      const check = duct(3, cables);
+      expect(check.jamRatio, String(cables)).toBeCloseTo(3, 9);
+      expect(check.jamInBand).toBe(true);
+      expect(check.messages.at(-1)).toContain("even with a smaller cable beside them");
+    }
+    expect(duct(3.3, [1, 1, 1, 0.3])).toMatchObject({ jamInBand: false });
+    for (const cables of [[1, 1, 1, 0.5], [1, 1, 1, 0.3, 0.7], [1, 1, 0.4, 0.4], [1.2, 1, 1, 1]]) expect(duct(3, cables), String(cables)).toMatchObject({ jamRatio: null, jamInBand: false });
+  });
+
   it("does not judge a conduit whose cable has no diameter, or an empty one", () => {
     expect(duct(3, [1, 1, 1], 1)).toMatchObject({ fillLimitPercent: null, jamRatio: null, jamInBand: false, suggestedSize: null, messages: [] });
     expect(duct(3, [])).toMatchObject({ fillLimitPercent: null, fillOver: false, messages: [] });

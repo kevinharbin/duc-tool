@@ -19,7 +19,7 @@ export interface DuctCheck {
   /** Null when the conduit is empty or a cable has no diameter yet. */
   fillLimitPercent: number | null;
   fillOver: boolean;
-  /** Conduit inside diameter over cable diameter. Null unless it holds exactly three cables of equal diameter. */
+  /** Conduit inside diameter over cable diameter. Null unless it holds three cables of equal diameter and any others are small. */
   jamRatio: number | null;
   jamInBand: boolean;
   /** Next larger built-in size of the same material that clears both checks. */
@@ -32,6 +32,12 @@ export interface DuctCheck {
 const EPS = 1e-9;
 /** Diameters closer than half a mil are the same cable size. */
 const SAME_DIAMETER_M = 0.0005 * M_PER_IN;
+/**
+ * A cable under this share of the diameter of three equal ones, such as a
+ * ground, does not stop the jam check. Kevin Harbin's choice, 2026-12-31. [N12]
+ * gives no size for the fourth cable.
+ */
+const SMALL_CABLE_SHARE = 0.5;
 
 function limitFor(count: number, N11: StandardsValues["N11"]): number | null {
   return count < 1 ? null : count === 1 ? N11.one : count === 2 ? N11.two : N11.more;
@@ -40,8 +46,10 @@ function limitFor(count: number, N11: StandardsValues["N11"]): number | null {
 function measure(diameters: number[], innerDiameterM: number, { N11, N12 }: StandardsValues) {
   const fillPercent = (100 * diameters.reduce((sum, d) => sum + d * d, 0)) / innerDiameterM ** 2;
   const limit = limitFor(diameters.length, N11);
-  const equal = diameters.length === 3 && Math.max(...diameters) - Math.min(...diameters) < SAME_DIAMETER_M;
-  const jamRatio = equal ? innerDiameterM / (diameters.reduce((sum, d) => sum + d, 0) / 3) : null;
+  const [a = 0, b = 0, c = 0, next = 0] = [...diameters].sort((x, y) => y - x);
+  const equal = (a + b + c) / 3;
+  const jams = c > 0 && a - c < SAME_DIAMETER_M && next < SMALL_CABLE_SHARE * equal - EPS;
+  const jamRatio = jams ? innerDiameterM / equal : null;
   return {
     fillPercent,
     limit,
@@ -64,7 +72,7 @@ function check(layout: BankLayout, conduit: LayoutConduit, values: StandardsValu
   const jamInBand = complete && found.jamInBand;
   const messages: string[] = [];
   if (fillOver) messages.push(`Conduit ${conduit.id}: fill is ${found.fillPercent.toFixed(2)}%, over the ${found.limit}% limit for ${diameters.length === 1 ? "1 cable" : `${diameters.length} cables`} [N11].`);
-  if (jamInBand) messages.push(`Conduit ${conduit.id}: jam ratio is ${found.jamRatio!.toFixed(2)}, inside the ${values.N12.low} to ${values.N12.high} band [N12]. Three equal cables can jam in a bend.`);
+  if (jamInBand) messages.push(`Conduit ${conduit.id}: jam ratio is ${found.jamRatio!.toFixed(2)}, inside the ${values.N12.low} to ${values.N12.high} band [N12]. Three equal cables can jam in a bend${diameters.length > 3 ? ", even with a smaller cable beside them" : ""}.`);
   const failed = fillOver || jamInBand;
   const suggestion = failed ? suggest(layout, conduit, diameters, values) : { size: null, reason: complete ? "Both checks are clear." : "A cable has no diameter yet, so the conduit is not checked." };
   return {
