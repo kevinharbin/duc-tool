@@ -551,8 +551,8 @@ function soilSet(ctx: Context, request: EditorRequest): Write[] {
       } else if (!blank(value)) next = rho(value, item.name, ctx.units);
       put(item.key, next);
       if (ctx.bank[item.alias] !== undefined) put(item.alias, undefined);
-      // The [N4] source belongs to the offered default, not to a value typed over it.
-      if (given[item.source] === undefined && String(ctx.bank[item.source] ?? "").endsWith("[N4]")) put(item.source, undefined);
+      // The [N4] source and the common one belong to the value they came with, not to one typed over it.
+      if (given[item.source] === undefined && /\[N4\]$|^Common Use$/.test(String(ctx.bank[item.source] ?? ""))) put(item.source, undefined);
     }
     if (given[item.source] !== undefined) put(item.source, blank(given[item.source]) ? undefined : String(given[item.source]).trim());
   }

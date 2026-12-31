@@ -209,7 +209,7 @@ export const HELP = {
   earthRho: "ρ (rho) is thermal resistivity: how strongly a material resists heat. Dry soil has a high value and lowers the ampacity. Use a field or laboratory test where there is one.",
   concreteRho: "Thermal resistivity of the concrete around the conduits. It is usually lower than that of the soil.",
   ambientEarth: "Soil temperature at the depth of the bank, away from any heat from the cables.",
-  rhoSource: "Where the value came from, so a reviewer can judge it. The report shows it. It does not affect the results. For the earth ρ, the Annex B choices also fill in their value.",
+  rhoSource: "Where the value came from, so a reviewer can judge it. The report shows it. It does not affect the results. A choice that shows a value also fills it in.",
   diffusivityBasis: "Diffusivity is how fast heat spreads through the soil. It matters only for loads that rise and fall during the day.",
   diffusivity: "A diffusivity for this site, from a soil report.",
 
