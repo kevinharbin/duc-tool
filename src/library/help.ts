@@ -307,7 +307,7 @@ export const REQUIRED_TERMS: HelpKey[] = [
 /** The commit this page was built from. vite.config.ts fills it in; it is absent in tests and in the command-line build. */
 declare const __BUILD__: string | undefined;
 
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "0.5.5";
 
 export const ABOUT = {
   name: "DUC Tool",
