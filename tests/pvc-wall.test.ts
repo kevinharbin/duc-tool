@@ -43,9 +43,11 @@ describe("PVC wall thermal resistivity", () => {
     expect(done.assumptions!.filter((line) => line === PVC_WALL_LINE)).toHaveLength(1);
     const html = (from: typeof session) => executeCommand(from, { command: "report.export" }).report!.html;
     expect(html(session).split("Annex B, thermal resistivity of PVC")).toHaveLength(2);
+    expect(html(session).split("† Annex B value for the material [N4]")).toHaveLength(2);
     const entered = bank("sch40-pvc-4", "650 Ccm/W");
     amps(entered);
     expect(html(entered)).not.toContain("Annex B, thermal resistivity of PVC");
+    expect(html(entered)).not.toContain("† Annex B");
     expect(unvalidatedThermalPaths(session.document!.provenance, 0, null).filter((path) => path.includes("wallRho"))).toEqual([]);
   });
 
@@ -72,5 +74,7 @@ describe("PVC wall thermal resistivity", () => {
     const shown = (units: "us" | "si") => rowsFor("conduits", { conduits, circuits: [], layout: null, units, unvalidatedPaths: [] }).map((row) => row.values.wallRho);
     expect(shown("us")).toEqual(["650", "", "480"]);
     expect(shown("si")[0]).toBe("6.5");
+    const marked = rowsFor("conduits", { conduits, circuits: [], layout: null, units: "us", unvalidatedPaths: [] }).map((row) => row.marked);
+    expect(marked).toEqual([["wallRho"], [], []]);
   });
 });

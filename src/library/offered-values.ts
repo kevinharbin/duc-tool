@@ -9,6 +9,7 @@ import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
 import { awgDiameterMil } from "../engine/units.ts";
 import { numberIn, type UnitSystem } from "../schema/unit-fields.ts";
 import { isRaw, type Raw } from "../schema/layout.ts";
+import { pvcWallRho } from "./conduits.ts";
 import type { CableRow } from "./types.ts";
 
 export const OFFERED_RHO_SOURCE = "Annex B [N4]";
@@ -149,4 +150,25 @@ export function offeredAssumptions(circuits: readonly Raw[], units: UnitSystem, 
     groups.set(text, [...(groups.get(text) ?? []), String(circuit.id)]);
   }
   return [...groups].map(([text, ids]) => `${ids.length === 1 ? "Circuit" : "Circuits"} ${ids.join(", ")}: ${text}`);
+}
+
+/** Follows a value that comes from Annex B and not from the vendor. */
+export const ANNEX_MARK = "†";
+const ANNEX_NOTE = `${ANNEX_MARK} Annex B value for the material [N4], because the vendor's sheet does not give one.`;
+
+/** The footnote for a table of cables, or "" when none of its resistivities is an offered one. */
+export function cableFootnote(circuits: readonly Raw[], units: UnitSystem, rowOf: RowLookup | undefined): string {
+  const used = circuits.map((circuit) => offeredRhos(circuit, units, rowOf)).filter((item) => item.insulationRho || item.jacketRho);
+  if (used.length === 0) return "";
+  return used.some((item) => item.insulationRho && /XLPE/.test(item.row?.ins_material ?? "")) ? `${ANNEX_NOTE} Annex B does not list XLPE, so the value for polyethylene is used.` : ANNEX_NOTE;
+}
+
+/** True when the run gives this conduit the built-in PVC wall value. */
+export function usesPvcWall(conduit: Raw): boolean {
+  return conduit.directBuried !== true && conduit.wallRho == null && conduit.wallThermalResistivity == null && pvcWallRho(conduit.typeId) != null;
+}
+
+/** The footnote for a table of conduits, or "" when every wall resistivity is an entered one. */
+export function conduitFootnote(conduits: readonly Raw[]): string {
+  return conduits.some(usesPvcWall) ? ANNEX_NOTE : "";
 }

@@ -12,7 +12,7 @@ import { edgeDistanceM } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_FT } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ABOUT, BONDING } from "../library/help.ts";
-import { offeredAssumptions } from "../library/offered-values.ts";
+import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredAssumptions, offeredRhos, usesPvcWall } from "../library/offered-values.ts";
 import { nominalAssumptions } from "../library/nominal.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
 import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
@@ -88,6 +88,7 @@ function table(caption: string, head: string[], rows: string[][], attribute = ""
   return `<table class="data${rows.length <= KEEP_ROWS ? " keep" : ""}"${attribute}>${caption ? `<caption>${caption}</caption>` : ""}<thead><tr>${head.map((item) => `<th>${esc(item)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
+const footnote = (note: string) => (note ? `<p>${esc(note)}</p>` : "");
 const list = (items: string[]) => `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
 
 /** "250 kcmil", "#4", "2/0". */
@@ -185,13 +186,15 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const item = circuits[index] ?? {};
     const phase = bank.conductors.find((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase");
     const path = `${input.path}.circuits[${index}]`;
+    const offered = offeredRhos(item, units, input.library?.row);
+    const mark = (is: boolean) => (is ? `<sup>${ANNEX_MARK}</sup>` : "");
     const mu = circuit.lossFactor ?? 0.3 * circuit.loadFactor + 0.7 * circuit.loadFactor ** 2;
     return [
       esc(circuit.id), `${neat(circuit.loadFactor * 100, 4)}%`, `${neat(mu, 4)}${circuit.lossFactor != null ? " (entered)" : ""}`,
       phase ? `${neat(phase.tempNormalC)} °C` : DASH,
       phase?.tempEmergC != null ? `${neat(phase.tempEmergC)} °C` : "n/a",
       esc(emergencySource(phase?.tempEmergC != null, phase?.tempEmergSource ?? null, cableOf(item).row)),
-      phase ? `${rho(phase.insulationRhoKmPerW)}${flagged(`${path}.cable.insulationRho`)}<br>${phase.jacketOuterDiameterM > phase.jacketInnerDiameterM ? `${rho(phase.jacketRhoKmPerW)}${flagged(`${path}.cable.jacketRho`)}` : "no jacket"}` : DASH,
+      phase ? `${rho(phase.insulationRhoKmPerW)}${mark(offered.insulationRho)}${flagged(`${path}.cable.insulationRho`)}<br>${phase.jacketOuterDiameterM > phase.jacketInnerDiameterM ? `${rho(phase.jacketRhoKmPerW)}${mark(offered.jacketRho)}${flagged(`${path}.cable.jacketRho`)}` : "no jacket"}` : DASH,
     ];
   });
   const basis: string[][] = [
@@ -216,7 +219,8 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     iec ? `<p class="notice">${IEC_LABEL}. No calculation is run for this method, so this report has no results. Neher-McGrath is the validated reference.</p>` : "",
     table("Inputs", ["Input", "Value", "Source"], inputs),
     `<p>A blank source is a value entered for this bank.</p>`,
-    table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs));
+    table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs),
+    footnote(cableFootnote(circuits, units, input.library?.row)));
 
   // ---- 2. Summary
   if (run && rating) section("Summary", summaryTable({ result: run.result, atLoad: input.atLoad, atLoadNote: input.atLoadNote, rating }, bank, circuits, caption + mark, cableText, conduitsText));
@@ -321,12 +325,12 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const wallPath = fieldPath(conduit, `${input.path}.conduits[${index}]`, "wallRho", "wallThermalResistivity");
     return [
       esc(conduit.id), esc(`${size} ${material}`), place ? `${length(place.innerDiameterM)} / ${length(place.outerDiameterM)}` : DASH, place ? `${length(place.xM)}, ${length(place.yM)}` : DASH,
-      wall && !wall.metallic ? `${rho(wall.wallRhoKmPerW)}${flagged(wallPath)}` : DASH, type ? "library" : sourceOf(`${input.path}.conduits[${index}].innerDiameter`) || DASH,
+      wall && !wall.metallic ? `${rho(wall.wallRhoKmPerW)}${usesPvcWall(conduit) ? `<sup>${ANNEX_MARK}</sup>` : ""}${flagged(wallPath)}` : DASH, type ? "library" : sourceOf(`${input.path}.conduits[${index}].innerDiameter`) || DASH,
     ];
   });
   section("Cable and conduit data used",
     circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
-    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Center x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) : "");
+    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Center x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) + footnote(conduitFootnote(conduits)) : "");
 
   // ---- appendix: only what the Reinforced variant changes
   const extra = input.reinforced;

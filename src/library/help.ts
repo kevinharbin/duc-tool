@@ -138,7 +138,7 @@ export const HELP = {
   splitPlace: "The conduit this one cable lies in.",
   tableContents: "The circuits and cables in this conduit.",
   tableBasis: "Nominal means this cable stands for others like it. Choose the exact cable before the design is final.",
-  tableThermal: "Shows EXAMPLE DATA when a thermal value used here has no cited source.",
+  tableThermal: "Shows Annex B when a resistivity here is its value for the material, and EXAMPLE DATA when one has no cited source.",
 
   // Values of one cable
   conductorResistance: "Resistance of the conductor to direct current at 20 °C. A higher value means more heat for the same current.",
