@@ -7,6 +7,7 @@
   import type { BankLayout, LayoutConduit, Raw } from "../schema/layout.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import CommentBox from "./CommentBox.svelte";
+  import ConduitSize from "./ConduitSize.svelte";
   import SizeHelp from "./SizeHelp.svelte";
   import { planOf } from "./size-plan.ts";
   import Term from "./Term.svelte";
@@ -153,8 +154,9 @@
     </label>
   {/if}
   {#if selected && selectedId}
+    {@render sizePicker(selected, selectedId)}
     {@render fillCheck()}
-    <Fold title="Conduit {selectedId}: size, position, and name" folds>
+    <Fold title="Conduit {selectedId}: position, name, and more" folds>
       {#if drawn && check && check.cableCount > 0}{@render sizeHelp(drawn)}{/if}
       {@render settingsTop(selected, selectedId)}
       {@render settingsRest(selected, selectedId)}
@@ -196,6 +198,7 @@
 
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
+  {@render sizePicker(selected, selectedId)}
   {@render settingsTop(selected, selectedId)}
   {@render fillCheck()}
   {@render settingsRest(selected, selectedId)}
@@ -205,6 +208,12 @@
 {@render addForm()}
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 {/if}
+
+{#snippet sizePicker(selected: Raw, selectedId: string)}
+  {#if selected.directBuried !== true}
+    {#key selectedId}<ConduitSize typeId={shown(selected.typeId)} {types} {locked} onchoose={(typeId) => edit({ command: "conduit.update", bankId, id: selectedId, conduit: { typeId } }) ?? ""} />{/key}
+  {/if}
+{/snippet}
 
 {#snippet settingsTop(selected: Raw, selectedId: string)}
   {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
