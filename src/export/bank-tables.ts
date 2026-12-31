@@ -98,6 +98,7 @@ function about(input: BankTablesInput): ExportTable {
     head: ["Item", "Value", "Note"],
     rows: [
       [ABOUT.alpha, ABOUT.alphaText, null],
+      ["App version", ABOUT.versionText, null],
       ["Project", project.name, null],
       ...(project.number ? [["Project number", project.number, null]] : []),
       ["Duct bank", layout.name, null],

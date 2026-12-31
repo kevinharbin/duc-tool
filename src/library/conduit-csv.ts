@@ -8,7 +8,7 @@ import { readLength } from "../schema/parse.ts";
 import { IN_PER_M } from "../engine/units.ts";
 import type { Raw } from "../schema/raw.ts";
 import type { ConduitType } from "./conduits.ts";
-import { parseCells, quoteCell, type CellIssue } from "./vendor-csv.ts";
+import { parseCells, quoteCell, semicolonProblem, type CellIssue } from "./vendor-csv.ts";
 
 /** Column, field of the project row, note for the template. A length column may end in _mm instead. */
 const COLUMNS = [
@@ -39,8 +39,12 @@ export function readConduitCsv(input: string): ConduitCsvRead {
   const say = (line: number, column: string, message: string, typeId = "") => issues.push({ line, typeId, column, message });
   if (table.length === 0) return { rows: [], issues: [{ line: 1, typeId: "", column: "", message: "There are no rows." }] };
 
+  const semicolons = semicolonProblem(table);
+  if (semicolons) return { rows: [], issues: [semicolons] };
+
   const known = (name: string) => COLUMN_NAMES.find((item) => item === name || metric(item) === name);
-  const first = table[0]!.cells.map((item) => item.trim());
+  const names = table[0]!.cells.map((item) => item.trim());
+  const first = names.map((item) => (known(item.toLowerCase()) ? item.toLowerCase() : item));
   const hasHeader = first.includes("type_id") || first.filter(known).length > 2;
   const header = hasHeader ? first : COLUMN_NAMES;
   if (hasHeader) {
