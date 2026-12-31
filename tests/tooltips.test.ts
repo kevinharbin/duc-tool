@@ -98,6 +98,8 @@ describe("tooltips", () => {
 describe("About panel", () => {
   it("shows the released version", () => {
     expect(ABOUT.appVersion).toBe((JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version);
+    expect(ABOUT.versionText).toContain(ABOUT.appVersion);
+    expect(readFileSync("site/index.html", "utf8")).toContain(`Version ${ABOUT.appVersion},`);
   });
 
   it("has the two support entries as plain links", () => {

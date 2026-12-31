@@ -90,6 +90,8 @@ export function metricName(column: VendorColumn): string {
 }
 
 const BY_NAME = new Map(VENDOR_COLUMNS.flatMap((column) => [[column.name, column], [metricName(column), column]] as const));
+/** The column names in small letters, because a heading may be typed with capitals. */
+const ANY_CASE = new Map([...BY_NAME.keys()].map((name) => [name.toLowerCase(), name]));
 
 /** Text of one column in whichever unit the row has it. */
 export function cellText(row: VendorRow, column: VendorColumn): string {
@@ -285,6 +287,13 @@ export function parseCells(input: string): { cells: string[]; line: number }[] {
   return out;
 }
 
+/** Says so when a file is separated by semicolons, as Excel writes it in some countries. Read with commas it is one long cell. */
+export function semicolonProblem(table: readonly { cells: string[]; line: number }[]): CellIssue | null {
+  const semicolons = (table[0]?.cells.join("").match(/;/g) ?? []).length;
+  if (semicolons < 2 || semicolons < table[0]!.cells.length) return null;
+  return { line: table[0]!.line, typeId: "", column: "", message: "The columns are separated by semicolons. Nothing was read. Save the file with commas, with a point in numbers, or copy the rows in the spreadsheet and paste them here." };
+}
+
 export interface CsvRead {
   /** Rows with a type_id. A row with errors is kept so it can be corrected, and cannot be used until then. */
   rows: VendorRow[];
@@ -297,7 +306,9 @@ export function readVendorCsv(input: string): CsvRead {
   const issues: CellIssue[] = [];
   const say = (line: number, column: string, message: string, typeId = "") => issues.push({ line, typeId, column, message });
   if (table.length === 0) return { rows: [], issues: [{ line: 1, typeId: "", column: "", message: "There are no rows." }] };
-  const first = table[0]!.cells.map((item) => item.trim());
+  const semicolons = semicolonProblem(table);
+  if (semicolons) return { rows: [], issues: [semicolons] };
+  const first = table[0]!.cells.map((item) => ANY_CASE.get(item.trim().toLowerCase()) ?? item.trim());
   const hasHeader = first.includes("type_id") || first.filter((item) => BY_NAME.has(item)).length > 2;
   const header = hasHeader ? first : VENDOR_COLUMNS.map((column) => column.name);
   if (hasHeader) {

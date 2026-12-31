@@ -291,10 +291,17 @@ export const REQUIRED_TERMS: HelpKey[] = [
   "fill", "cover", "earthRho", "neutralCarrying", "ground", "splitCircuit",
 ];
 
+/** The commit this page was built from. vite.config.ts fills it in; it is absent in tests and in the command-line build. */
+declare const __BUILD__: string | undefined;
+
+const APP_VERSION = "0.5.0";
+
 export const ABOUT = {
   name: "DUC Tool",
   expansion: "Ductbank Underground Cable Tool",
-  appVersion: "0.1.0",
+  appVersion: APP_VERSION,
+  /** What to print: two builds of one version can calculate differently. */
+  versionText: `${APP_VERSION}${typeof __BUILD__ === "string" && __BUILD__ ? `, build ${__BUILD__}` : ""} (alpha)`,
   specVersion: "Core Specification v1.0.1",
   licence: "GPL-3.0-only",
   offline: "This page works fully offline. It has no accounts and no telemetry, and it sends nothing over the network. Your projects stay on this computer.",

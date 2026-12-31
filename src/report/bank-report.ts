@@ -400,7 +400,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ["Project", [project.number, project.name].filter((item) => item.trim()).join(" · ")],
     ["Engineer", project.engineer],
     ["Method", iec ? IEC_LABEL : shown!.caption],
-    ["App version", `${ABOUT.name} ${ABOUT.appVersion} (alpha)`],
+    ["App version", `${ABOUT.name} ${ABOUT.versionText}`],
     ["Report date", date],
     ["Flags", flagLine],
   ].filter(([, value]) => value!.trim()).map(([name, value]) => `<tr><td>${name}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>

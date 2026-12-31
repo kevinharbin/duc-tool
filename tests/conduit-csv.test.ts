@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { conduitTemplate, readConduitCsv } from "../src/library/conduit-csv.ts";
 import { projectConduitTypes } from "../src/library/project-library.ts";
+import { readVendorCsv } from "../src/library/vendor-csv.ts";
 
 const HEAD = "type_id,material,trade_size,od_in,wall_in,metallic,magnetic,source";
 const GOOD = "EX-3_4,Example duct,3/4,1.1,0.05,no,no,\"Sheet 1, page 2\"";
@@ -97,6 +98,24 @@ describe("commands", () => {
     const again = start();
     expect(add(again, text).conduitIssues).toEqual([]);
     expect(types(again)).toEqual(types(session));
+  });
+
+  it("takes headings typed with capitals, here and for cables", () => {
+    expect(readConduitCsv("Type_ID,OD_in,Wall_MM\nA,3.5,5.08").rows).toMatchObject([{ id: "A", odIn: 3.5, wallIn: 0.2 }]);
+    expect(readVendorCsv("TYPE_ID,Voltage_kv\nA,5").rows).toEqual([{ type_id: "A", voltage_kV: "5" }]);
+  });
+
+  it.each([["conduits", readConduitCsv], ["cables", readVendorCsv]] as const)("says when a file of %s is separated by semicolons", (_, read) => {
+    for (const text of ["type_id;od_in;wall_in\nA;3,5;0,2", "A;PVC;3;3,5;0,2;no;no;x"]) {
+      const { rows, issues } = read(text);
+      expect(rows).toEqual([]);
+      expect(issues).toHaveLength(1);
+      expect(issues[0]!.message).toContain("separated by semicolons");
+    }
+  });
+
+  it("leaves a semicolon inside a cell alone", () => {
+    expect(readConduitCsv("A,PVC,3,3.5,0.2,no,no,Sheet 1; page 2; table 3").rows).toHaveLength(1);
   });
 
   it("gives a template that reads as empty", () => {

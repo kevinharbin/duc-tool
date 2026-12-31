@@ -107,8 +107,8 @@
       </tbody>
     </table>
   </div>
-  <!-- A row that cannot be used is always open, because it is not in the table. -->
-  {#each projectRows(raw, "conduitTypes").filter((row) => shown(row.id) === openId || !own.has(shown(row.id))) as row (row)}
+  <!-- A row that cannot be used is always open, because it is not in the table. The key is not the row itself: an edit replaces the row, and the box in use would lose the cursor. -->
+  {#each projectRows(raw, "conduitTypes").filter((row) => shown(row.id) === openId || !own.has(shown(row.id))) as row, i (`${shown(row.id)}|${i}`)}
     <fieldset disabled={locked}>
       <legend>Project type {shown(row.id)}</legend>
       <div class="grid">
