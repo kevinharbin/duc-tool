@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { highlightedIds } from "../src/ui/model.ts";
-import { cableLevelChoices, cableRowsFor, chooseCableLevel, cableSelectionOf, materialChoices, resolveConduitType, sizeChoices, usableCables, type CableLevel } from "../src/ui/tables/cascade.ts";
+import { allConduitTypes } from "../src/library/project-library.ts";
+import { cableLevelChoices, cableRowsFor, chooseCableLevel, cableSelectionOf, conduitDraft, conduitTypeParts, materialChoices, resolveConduitType, sizeChoices, usableCables, type CableLevel } from "../src/ui/tables/cascade.ts";
 import { rowsFor } from "../src/ui/tables/rows.ts";
 import {
   cableDraft,
@@ -13,6 +14,7 @@ import {
   planFillDown,
   planPaste,
   sheetRowsFromDrawing,
+  commitWrites,
   type SheetContext,
 } from "../src/ui/tables/sheet.ts";
 import { parseTsv } from "../src/ui/tables/tsv.ts";
@@ -76,6 +78,46 @@ describe("spreadsheet tables", () => {
     expect(materialChoices("8").map((choice) => choice.value)).not.toContain("rgs");
     expect(resolveConduitType("8 in", "RGS")).toEqual({ ok: false, message: "There is no 8 in RGS conduit." });
     expect(resolveConduitType("5", "Sch 40 PVC")).toEqual({ ok: true, typeId: "sch40-pvc-5" });
+  });
+
+  describe("conduit types of the project", () => {
+    const own = (id: string, materialLabel: string, tradeSize: string, odIn: number) => ({ id, materialLabel, tradeSize, odIn, wallIn: 0.25, metallic: false, magnetic: false, source: "Test" });
+    const library = [own("P4", "PVC (Project)", "4", 4.48), own("P5", "PVC (Project)", "5", 5.5), own("EB", "Type EB", "100 mm", 4.3), own("S4", "Sch 40 PVC", "4", 4.4), own("T1", "Twin", "4", 4.1), own("T2", "Twin", "4", 4.2), own("N", "Bare", "", 3)];
+    const types = allConduitTypes({ library: { conduitTypes: library } });
+
+    it("lists them beside the built-in ones, and every pair picks one type", () => {
+      expect(materialChoices("8 in", types).map((choice) => choice.label)).toEqual(["Sch 40 PVC", "Sch 80 PVC", "PVC (Project)", "Type EB", "Sch 40 PVC (project)", "Twin", "Bare"]);
+      expect(sizeChoices("PVC (Project)", types)).toEqual([{ value: "4", label: "4 in" }, { value: "5", label: "5 in" }]);
+      // A size of the project alone does not hide the built-in materials.
+      expect(materialChoices("100 mm in", types).map((choice) => choice.label)).toContain("RGS");
+      for (const type of types) {
+        const parts = conduitTypeParts(type.id, types)!;
+        expect(resolveConduitType(parts.sizeLabel, parts.materialLabel, types)).toEqual({ ok: true, typeId: type.id });
+      }
+      expect(resolveConduitType("6 in", "PVC (Project)", types)).toEqual({ ok: false, message: "There is no 6 in PVC (Project) conduit." });
+    });
+
+    it("keeps the size when the new material has it, takes an only size, and else asks", () => {
+      const from = (size: string, material: string) => conduitDraft({ size, material: "Sch 40 PVC" }, "material", material, types);
+      expect(from("5 in", "PVC (Project)").size).toBe("5 in");
+      expect(from("6 in", "Type EB").size).toBe("100 mm");
+      expect(from("6 in", "PVC (Project)").size).toBe("");
+    });
+
+    it("assigns one from a cell, and from the text of another row", () => {
+      const session = start();
+      const root = session.document!.raw as { library?: unknown };
+      root.library = { ...(root.library as object), conduitTypes: library };
+      const ctx = { ...ctxOf(session), conduitTypes: allConduitTypes(root) };
+      const rows = rowsFor("conduits", { conduits: ctx.conduits, circuits: ctx.circuits, layout: bankLayout(root, "B"), units: "us", unvalidatedPaths: [], conduitTypes: ctx.conduitTypes });
+      const id = rows[0]!.id;
+      const set = commitWrites("conduits", id, { size: "5", material: "project:pvc(project)" }, ctx, dry(session));
+      expect(set).toMatchObject({ ok: true, commands: [{ command: "conduit.update", id, conduit: { typeId: "P5" } }] });
+      if (set.ok) for (const command of set.commands) executeCommand(session, command);
+      const after = rowsFor("conduits", { conduits: ctxOf(session).conduits, circuits: ctx.circuits, layout: bankLayout(root, "B"), units: "us", unvalidatedPaths: [], conduitTypes: ctx.conduitTypes });
+      expect(after[0]!.values).toMatchObject({ material: "PVC (Project)", size: "5 in" });
+      expect(commitWrites("conduits", rows[1]!.id, { size: after[0]!.values.size!, material: after[0]!.values.material! }, ctx, dry(session))).toMatchObject({ ok: true, commands: [{ conduit: { typeId: "P5" } }] });
+    });
   });
 
   it("rejects a paste with one invalid cell and leaves the document and undo stack unchanged", () => {

@@ -27,7 +27,7 @@
   } from "./tables/sheet.ts";
   import { columnsFor, type SheetColumn, type SheetRow, type TableKind } from "./tables/rows.ts";
   import { cycleSort, setFilter, visibleRows, type SheetViewState } from "./tables/view.ts";
-  import { normalizeMaterial, normalizeSize } from "./tables/cascade.ts";
+  import { conduitDraft, resolveConduitType } from "./tables/cascade.ts";
   import type { Selection } from "./model.ts";
 
   interface Props {
@@ -141,7 +141,7 @@
 
   function pendingHint(rowId: string): string {
     const held = pending[rowId]!;
-    if (kind !== "cables") return "Choose a built-in size and material.";
+    if (kind !== "cables") return "Choose a size and a material from the lists.";
     if (held.libraryId) return "";
     const next = columns.find((column) => column.select && column.id !== "libraryId" && !held[column.id]);
     return next ? `Choose ${next.header.toLowerCase()}.` : "More than one library row fits, so choose the library id.";
@@ -149,7 +149,7 @@
 
   /** Writes a dropdown choice once it names one conduit type or one cable, and holds it until then. */
   function draft(rowId: string, next: Record<string, string>) {
-    const ready = kind === "cables" ? Boolean(next.libraryId) : normalizeSize(next.size) != null && normalizeMaterial(next.material) != null;
+    const ready = kind === "cables" ? Boolean(next.libraryId) : resolveConduitType(next.size ?? "", next.material ?? "", ctx.conduitTypes).ok;
     const writes = kind === "cables" ? Object.fromEntries(Object.entries(next).filter(([key]) => ["libraryId", "insulationRho", "jacketRho", "shieldRdc20"].includes(key))) : next;
     errors = [];
     const planned = ready ? commitWrites(kind, rowId, writes, ctx, dryRun) : null;
@@ -175,7 +175,7 @@
     const { value } = node;
     pick(row.id, column.id, false);
     if (column.select === "material" || column.select === "size") {
-      draft(row.id, { size: valueOf(row, "size"), material: valueOf(row, "material"), [column.id]: value });
+      draft(row.id, conduitDraft({ size: valueOf(row, "size"), material: valueOf(row, "material") }, column.select, value, ctx.conduitTypes));
     } else if (kind === "cables") {
       const next = cableDraft(withPending(row), column.id, value);
       if (next) draft(row.id, { ...pending[row.id], ...next });

@@ -509,6 +509,7 @@ function exportTables(session: Session, request: CommandRequest, format: "csv" |
     project, raw: found.bank, path: found.path, layout, bank: findBank(session, found.id), noResults, unvalidatedPaths,
     run: last?.result ? { result: last.result, reinforced: last.reinforcedResult ?? null, summary: summarize(last.result, last.reinforcedResult, unvalidatedPaths.length > 0) } : null,
     ownCables: pickerCables(root, true),
+    conduitTypes: allConduitTypes(root),
     at: session.now(),
   }, format, title);
   return {

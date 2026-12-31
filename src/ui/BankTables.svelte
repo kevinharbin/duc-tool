@@ -2,6 +2,7 @@
 <script lang="ts">
   /** Positions, conduits, circuits and cables under the drawing. Core spec section 9. */
   import type { CommandRequest } from "../commands/dispatch.ts";
+  import type { ConduitType } from "../library/conduits.ts";
   import type { BankLayout, Raw } from "../schema/layout.ts";
   import type { Selection } from "./model.ts";
   import SpreadsheetTable from "./SpreadsheetTable.svelte";
@@ -21,15 +22,17 @@
     unvalidatedPaths: string[];
     /** The project's own cable rows. */
     ownCables: OwnCable[];
+    /** Built-in conduit types and the project's own. */
+    conduitTypes: readonly ConduitType[];
     dryRun: DryRun;
     commit: (commands: CommandRequest[], summary: string) => string | null;
     ondrawing: (selection: Selection | null) => void;
   }
-  let { bankId, conduits, circuits, layout, units, locked, drawing, changed, unvalidatedPaths, ownCables, dryRun, commit, ondrawing }: Props = $props();
+  let { bankId, conduits, circuits, layout, units, locked, drawing, changed, unvalidatedPaths, ownCables, conduitTypes, dryRun, commit, ondrawing }: Props = $props();
 
   let kind = $state<TableKind>("positions");
-  let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCables, units });
-  let rows = $derived(rowsFor(kind, { conduits, circuits, layout, units, unvalidatedPaths, ownCables }));
+  let ctx = $derived<SheetContext>({ bankId, conduits, circuits, conduitIds: layout.conduits.map((item) => item.id), ownCables, conduitTypes, units });
+  let rows = $derived(rowsFor(kind, { conduits, circuits, layout, units, unvalidatedPaths, ownCables, conduitTypes }));
 </script>
 
 <section class="tables" aria-label="Bank tables">

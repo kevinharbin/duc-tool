@@ -5,7 +5,7 @@
  */
 
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
-import { pvcWallText } from "../../library/conduits.ts";
+import { pvcWallText, type ConduitType } from "../../library/conduits.ts";
 import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 import { isRaw, type BankLayout, type Raw } from "../../schema/layout.ts";
@@ -97,7 +97,7 @@ export interface OwnCable {
 
 export function rowsFor(
   kind: TableKind,
-  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[]; ownCables?: OwnCable[] },
+  input: { conduits: Raw[]; circuits: Raw[]; layout: BankLayout | null; units: "us" | "si"; unvalidatedPaths: string[]; ownCables?: OwnCable[]; conduitTypes?: readonly ConduitType[] },
 ): SheetRow[] {
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
@@ -109,11 +109,11 @@ function conduitRow(
   kind: "positions" | "conduits",
   conduit: Raw,
   index: number,
-  input: { layout: BankLayout | null; units: "us" | "si" },
+  input: { layout: BankLayout | null; units: "us" | "si"; conduitTypes?: readonly ConduitType[] },
 ): SheetRow {
   const id = shown(conduit.id) || `conduit-${index + 1}`;
   const place = input.layout?.conduits.find((item) => item.index === index);
-  const parts = conduitTypeParts(shown(conduit.typeId) || null);
+  const parts = conduitTypeParts(shown(conduit.typeId) || null, input.conduitTypes);
   const contents = place?.circuitIds.join(", ") || (place?.purpose ? `Reserved: ${place.purpose}` : "");
   if (kind === "positions") {
     return {
@@ -133,7 +133,7 @@ function conduitRow(
     values: {
       id,
       material: parts?.materialLabel ?? ENTERED_SIZE,
-      size: parts ? `${parts.size} in` : enteredSize(conduit, place, input.units),
+      size: parts?.sizeLabel ?? enteredSize(conduit, place, input.units),
       // A blank one shows the built-in value that the run uses.
       wallRho: shownIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
       comment: shown(conduit.comment),
