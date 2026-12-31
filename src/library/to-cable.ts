@@ -254,3 +254,9 @@ export function rowProblem(row: CableRow): string | null {
   }
   return known.message;
 }
+
+/** True when the maker lists no jacket. Without a row, when the cable has no layer entered outside its insulation. */
+export function hasNoJacket(cable: Record<string, unknown>, row: CableRow | null | undefined): boolean {
+  if (row) return row.jacket_material ? /^none$/i.test(row.jacket_material) : row.jacket_thk_mil === 0;
+  return blank(cable.libraryId) && blank(cable.jacketOuterDiameter) && !(parseFloat(String(cable.jacketThickness ?? 0)) > 0);
+}

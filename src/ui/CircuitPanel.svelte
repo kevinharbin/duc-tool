@@ -12,7 +12,7 @@
   import type { BankSolveReport } from "../engine/report.ts";
   import { builtinCables } from "../library/builtin.ts";
   import CableSectionView from "./CableSectionView.svelte";
-  import { isShieldedRow } from "../library/to-cable.ts";
+  import { hasNoJacket, isShieldedRow } from "../library/to-cable.ts";
   import { pickerCables } from "../library/vendor-csv.ts";
   import type { Session } from "../commands/dispatch.ts";
   import { isRaw, rawList, type BankLayout, type LayoutConduit, type Raw } from "../schema/layout.ts";
@@ -364,7 +364,7 @@
     <p class="note">{row?.vendorRow ? "A thermal resistivity left blank here is taken from the project row." : nominal ? "The data sheets do not give thermal resistivity or shield resistance, so published or worked-out values are filled in. You can change them." : "The data sheets do not give thermal resistivity or shield resistance, so they are entered here."}</p>
     <div class="grid">
       <label data-tip="insulationRho"><span class="tip">Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={insulationRho} inputmode="decimal" /></label>
-      <label data-tip="jacketRho"><span class="tip">Jacket ρ</span> <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
+      <label data-tip="jacketRho"><span class="tip">Jacket ρ</span> <input bind:value={jacketRho} inputmode="decimal" placeholder={row && hasNoJacket({}, row) ? "no jacket" : "same as insulation"} /></label>
       {#if needsShield}
         <label data-tip="shieldResistance"><span class="tip">Shield DC resistance at 20 °C ({units === "us" ? "µΩ/ft" : "Ω/m"})</span> <input bind:value={shieldRdc20} inputmode="decimal" /></label>
       {/if}

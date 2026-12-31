@@ -27,6 +27,7 @@ import { diffusivityMm2PerS, soilAssumptions } from "../schema/soil.ts";
 import { isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
 import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
+import { hasNoJacket } from "../library/to-cable.ts";
 import { REPORT_STYLE } from "./print-style.ts";
 
 export interface ReinforcedInput {
@@ -194,7 +195,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
       phase ? `${neat(phase.tempNormalC)} °C` : DASH,
       phase?.tempEmergC != null ? `${neat(phase.tempEmergC)} °C` : "n/a",
       esc(emergencySource(phase?.tempEmergC != null, phase?.tempEmergSource ?? null, cableOf(item).row)),
-      phase ? `${rho(phase.insulationRhoKmPerW)}${mark(offered.insulationRho)}${flagged(`${path}.cable.insulationRho`)}<br>${phase.jacketOuterDiameterM > phase.jacketInnerDiameterM ? `${rho(phase.jacketRhoKmPerW)}${mark(offered.jacketRho)}${flagged(`${path}.cable.jacketRho`)}` : "no jacket"}` : DASH,
+      phase ? `${rho(phase.insulationRhoKmPerW)}${mark(offered.insulationRho)}${flagged(`${path}.cable.insulationRho`)}<br>${phase.jacketOuterDiameterM > phase.jacketInnerDiameterM && (text(cableOf(item).cable.jacketRho) || !hasNoJacket(cableOf(item).cable, cableOf(item).row)) ? `${rho(phase.jacketRhoKmPerW)}${mark(offered.jacketRho)}${flagged(`${path}.cable.jacketRho`)}` : "no jacket"}` : DASH,
     ];
   });
   const basis: string[][] = [

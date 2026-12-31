@@ -28,7 +28,7 @@ export function emptyView(): SheetViewState {
 export function visibleRows(rows: SheetRow[], columns: SheetColumn[], view: SheetViewState): SheetRow[] {
   const defs: ColumnDef<SheetRow, unknown>[] = columns.map((column) => ({
     id: column.id,
-    accessorFn: (row) => row.values[column.id] ?? "",
+    accessorFn: (row) => row.values[column.id] || row.empty?.[column.id] || "",
     filterFn: "includesString",
     sortingFn: "alphanumeric",
   }));

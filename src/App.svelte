@@ -941,7 +941,7 @@
 
   let paletteOpen = $state(false);
   let sidePanel = $state<HTMLElement | null>(null);
-  /** The new layout is on trial. The classic one stays the default. */
+  /** The new layout is the standard one. The classic one is kept for now. */
   let newLayout = $state(readNewLayout());
   let bankMenuOpen = $state(false);
 
@@ -989,7 +989,7 @@
       ...STEPS.map((item): PageCommand => ({ id: `step-${item.id}`, group: "Go to", label: item.label, run: () => void goToStep(item.id) })),
       ...banks.filter((item) => item.id !== selectedBankId).map((item): PageCommand => ({ id: `bank-${item.id}`, group: "Bank", label: `Open ${item.name}`, run: () => selectBank(item.id) })),
       { id: "add-bank", group: "Bank", label: "Add a bank", disabled: !project || readOnly, run: () => void focusNewBank() },
-      { id: "layout", group: "Go to", label: newLayout ? "Use the classic layout" : "Try the new layout", run: switchLayout },
+      { id: "layout", group: "Go to", label: newLayout ? "Use the classic layout" : "Use the new layout", run: switchLayout },
       ...fileCommands,
       { id: "svg", group: "File", label: "Export drawing (this bank, SVG)", disabled: noDrawing, run: () => void exportDrawing("svg") },
       { id: "png", group: "File", label: "Export drawing (this bank, PNG)", disabled: noDrawing, run: () => void exportDrawing("png") },
@@ -1232,7 +1232,7 @@
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
       <button type="button" title="Ctrl+K" onclick={() => (paletteOpen = true)}>Commands</button>
-      <button type="button" title="Both layouts have the same functions. The choice is kept in this browser." onclick={switchLayout}>{newLayout ? "Classic layout" : "Try new layout"}</button>
+      <button type="button" title="Both layouts have the same functions. The choice is kept in this browser." onclick={switchLayout}>{newLayout ? "Classic layout" : "New layout"}</button>
       <About />
     </div>
   </header>
