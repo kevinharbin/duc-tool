@@ -80,6 +80,15 @@ describe("spreadsheet tables", () => {
     expect(resolveConduitType("5", "Sch 40 PVC")).toEqual({ ok: true, typeId: "sch40-pvc-5" });
   });
 
+  it("shows resistivity and shield resistance as plain numbers in project units", () => {
+    const cable = { insulationRho: "3.5 K·m/W", jacketRho: "500 Ccm/W", shield: { rdc20: "300 uOhm/ft" } };
+    const values = (units: "us" | "si", own: Raw = cable) => rowsFor("cables", { conduits: [], circuits: [{ id: "C1", cable: own }], layout: null, units, unvalidatedPaths: [] })[0]!.values;
+    expect(values("us")).toMatchObject({ insulationRho: "350", jacketRho: "500", shieldRdc20: "300" });
+    expect(values("si")).toMatchObject({ insulationRho: "3.5", jacketRho: "5", shieldRdc20: "0.000984252" });
+    expect(values("us", { insulationRho: 350 })).toMatchObject({ insulationRho: "350", jacketRho: "" });
+    expect(values("us", { insulationRho: "soft" }).insulationRho).toBe("soft");
+  });
+
   describe("conduit types of the project", () => {
     const own = (id: string, materialLabel: string, tradeSize: string, odIn: number) => ({ id, materialLabel, tradeSize, odIn, wallIn: 0.25, metallic: false, magnetic: false, source: "Test" });
     const library = [own("P4", "PVC (Project)", "4", 4.48), own("P5", "PVC (Project)", "5", 5.5), own("EB", "Type EB", "100 mm", 4.3), own("S4", "Sch 40 PVC", "4", 4.4), own("T1", "Twin", "4", 4.1), own("T2", "Twin", "4", 4.2), own("N", "Bare", "", 3)];

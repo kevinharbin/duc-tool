@@ -70,7 +70,7 @@ describe("PVC wall thermal resistivity", () => {
   it("shows in the conduit table in project units", () => {
     const conduits = [{ id: "D1", typeId: "sch40-pvc-4" }, { id: "D2", typeId: "rgs-4" }, { id: "D3", typeId: "sch40-pvc-4", wallRho: "480 Ccm/W" }];
     const shown = (units: "us" | "si") => rowsFor("conduits", { conduits, circuits: [], layout: null, units, unvalidatedPaths: [] }).map((row) => row.values.wallRho);
-    expect(shown("us")).toEqual(["600", "", "480 Ccm/W"]);
+    expect(shown("us")).toEqual(["600", "", "480"]);
     expect(shown("si")[0]).toBe("6");
   });
 });

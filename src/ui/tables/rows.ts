@@ -9,7 +9,7 @@ import { pvcWallText, type ConduitType } from "../../library/conduits.ts";
 import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 import { isRaw, type BankLayout, type Raw } from "../../schema/layout.ts";
-import { shownIn } from "../../schema/unit-fields.ts";
+import { numberIn, type UnitKind } from "../../schema/unit-fields.ts";
 import { isSplit, placesText } from "../../schema/split.ts";
 import { entryLength, shown } from "../edit-types.ts";
 import { cableSelectionOf, conduitTypeParts, ENTERED_SIZE } from "./cascade.ts";
@@ -135,7 +135,7 @@ function conduitRow(
       material: parts?.materialLabel ?? ENTERED_SIZE,
       size: parts?.sizeLabel ?? enteredSize(conduit, place, input.units),
       // A blank one shows the built-in value that the run uses.
-      wallRho: shownIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
+      wallRho: plainIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
       comment: shown(conduit.comment),
       contents,
     },
@@ -192,12 +192,18 @@ function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", 
       cableMaterial: selection.material ?? shown(cable.material),
       configuration: selection.configuration ?? (circuit.construction === "3/C" ? "3/C" : circuit.construction === "1/C" ? "1/C" : ""),
       cableSize: selection.size ?? (cable.sizeKcmil != null ? `${cable.sizeKcmil} kcmil` : shown(cable.size)),
-      insulationRho: shownIn(cable.insulationRho, units, "rho"),
-      jacketRho: shownIn(cable.jacketRho, units, "rho"),
-      shieldRdc20: shownIn(shield?.rdc20, units, "resistance"),
+      insulationRho: plainIn(cable.insulationRho, units, "rho"),
+      jacketRho: plainIn(cable.jacketRho, units, "rho"),
+      shieldRdc20: plainIn(shield?.rdc20, units, "resistance"),
       example: example ? "EXAMPLE DATA" : "",
     },
   };
+}
+
+/** The number alone, since the column head has the unit. Text that is not a quantity stays as typed. */
+function plainIn(value: unknown, units: "us" | "si", kind: UnitKind): string {
+  const number = numberIn(value, units, kind);
+  return number == null ? shown(value) : String(number);
 }
 
 export function circuitOf(circuits: Raw[], id: string): Raw | undefined {
