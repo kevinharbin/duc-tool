@@ -686,8 +686,8 @@ describe("shielded three-conductor thermal path", () => {
     expect(phase.thermal.ri.thermalOhmFoot).toBeCloseTo(cylindricalResistance(500, insOdIn, condIn), 4);
     expect(phase.thermal).not.toHaveProperty("screeningFactor");
     expect(phase.thermal.rj.thermalOhmFoot).toBe(0);
-    // Three phases, filler at the insulation's 5 K·m/W, stated as R = ρf/(6π)·G2.
-    expect(phase.thermal.rFiller.kelvinMeterPerWatt).toBeCloseTo((3 * 5 * phase.thermal.fillerGeometricFactorG2) / (6 * Math.PI), 6);
+    // Three phases, filler at 10 K·m/W, stated as R = ρf/(6π)·G2.
+    expect(phase.thermal.rFiller.kelvinMeterPerWatt).toBeCloseTo((3 * 10 * phase.thermal.fillerGeometricFactorG2) / (6 * Math.PI), 6);
     expect(phase.thermal.rFiller.thermalOhmFoot).toBeCloseTo(kmPerWToThermalOhmFt(phase.thermal.rFiller.kelvinMeterPerWatt), 6);
     expect(phase.thermal.rJacketOverall.thermalOhmFoot).toBeCloseTo(3 * 0.012 * 600 * Math.log10(overallIn / dUnder), 4);
     expect(normal.assumptions.some((line) => line.includes(FILLER_RHO_SOURCE))).toBe(true);

@@ -59,11 +59,11 @@ export const GAP_FIT_DROP_HIGH_C = 40;
 export const AIR_GAP_RANGE_SOURCE =
   "The range that sets off this warning is the project's own choice and has no published source"
 
-/** Filler of a round 3/C cable whose cores have no copper tape, K·m/W. 1000 °C·cm/W. */
-export const UNSCREENED_FILLER_RHO_KM_PER_W = 10;
+/** Filler of a round 3/C cable, K·m/W, with or without copper tape on the cores. 1000 °C·cm/W. */
+export const FILLER_RHO_KM_PER_W = 10;
 
-/** No cable sheet gives a filler value. Screened cores take the insulation's resistivity; other cores take the value above. */
-export const FILLER_RHO_SOURCE = "Engineer direction, Kevin Harbin, issue #5, 2026-12-24, and issue #9, 2026-12-01";
+/** No cable sheet gives a filler value. docs/ENGINE.md section 11 has the published value it was compared with. */
+export const FILLER_RHO_SOURCE = "Engineer direction, Kevin Harbin, issue #9, 2026-12-01, and for screened cores 2026-12-31";
 
 /**
  * Multiplier from one cable's outside diameter to the diameter of the
