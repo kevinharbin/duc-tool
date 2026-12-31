@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Snapping while a conduit is placed or dragged. Core spec section 9: to the
- * grid (½ in or 10 mm), to another conduit's centre line, or to a set edge gap.
+ * grid (½ in or 10 mm), to another conduit's center line, or to a set edge gap.
  * Lengths are metres.
  */
 
@@ -17,7 +17,7 @@ export interface SnapConduit {
 export interface SnapOptions {
   gridM: number;
   gapM: number;
-  /** How close the pointer must be for a centre or gap to win over the grid. */
+  /** How close the pointer must be for a center or gap to win over the grid. */
   reachM: number;
 }
 
@@ -30,7 +30,7 @@ export function defaultSnap(units: "us" | "si"): SnapOptions {
 export interface Snapped {
   xM: number;
   yM: number;
-  by: "grid" | "centre" | "gap";
+  by: "grid" | "center" | "gap";
 }
 
 export function snapConduit(at: { xM: number; yM: number }, outerDiameterM: number, others: readonly SnapConduit[], options: SnapOptions): Snapped {
@@ -43,25 +43,25 @@ export function snapConduit(at: { xM: number; yM: number }, outerDiameterM: numb
   const lineY = near(at.yM, others.map((item) => item.yM));
   let xM = lineX ?? grid(at.xM);
   let yM = lineY ?? grid(at.yM);
-  let by: Snapped["by"] = lineX != null || lineY != null ? "centre" : "grid";
+  let by: Snapped["by"] = lineX != null || lineY != null ? "center" : "grid";
 
-  // The nearest neighbour sets the gap, along the line to it or square to it when a centre line already holds.
+  // The nearest neighbour sets the gap, along the line to it or square to it when a center line already holds.
   const neighbour = others
-    .map((item) => ({ item, centres: gapM + (item.outerDiameterM + outerDiameterM) / 2 }))
-    .map((entry) => ({ ...entry, off: Math.abs(Math.hypot(at.xM - entry.item.xM, at.yM - entry.item.yM) - entry.centres) }))
+    .map((item) => ({ item, centers: gapM + (item.outerDiameterM + outerDiameterM) / 2 }))
+    .map((entry) => ({ ...entry, off: Math.abs(Math.hypot(at.xM - entry.item.xM, at.yM - entry.item.yM) - entry.centers) }))
     .sort((a, b) => a.off - b.off)[0];
   if (neighbour && neighbour.off <= reachM) {
-    const { item, centres } = neighbour;
+    const { item, centers } = neighbour;
     if (lineY === item.yM && lineX == null) {
-      xM = item.xM + Math.sign(at.xM - item.xM || 1) * centres;
+      xM = item.xM + Math.sign(at.xM - item.xM || 1) * centers;
       by = "gap";
     } else if (lineX === item.xM && lineY == null) {
-      yM = item.yM + Math.sign(at.yM - item.yM || 1) * centres;
+      yM = item.yM + Math.sign(at.yM - item.yM || 1) * centers;
       by = "gap";
     } else if (lineX == null && lineY == null) {
       const angle = Math.atan2(at.yM - item.yM, at.xM - item.xM);
-      xM = item.xM + centres * Math.cos(angle);
-      yM = item.yM + centres * Math.sin(angle);
+      xM = item.xM + centers * Math.cos(angle);
+      yM = item.yM + centers * Math.sin(angle);
       by = "gap";
     }
   }

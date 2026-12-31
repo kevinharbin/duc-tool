@@ -88,7 +88,7 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
       : "Mutual heating uses the concrete thermal resistivity in the image term (Core equation 3), with the same Gb correction for the concrete envelope as the self external path. Without an envelope it uses the earth thermal resistivity.",
     "For a loss factor below 1, mutual heating keeps peak loss on the part of the image path inside the fictitious diameter and applies μ only beyond it.",
     "Gap mean temperature is the average of the cable-surface temperature and the inner duct-wall temperature, updated each iteration.",
-    "Conductors that share a conduit are one external heat source at the conduit centre. Offsets inside the conduit are not given their own images.",
+    "Conductors that share a conduit are one external heat source at the conduit center. Offsets inside the conduit are not given their own images.",
   ];
 
   if (bank.method === "iec-style") {

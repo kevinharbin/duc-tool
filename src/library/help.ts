@@ -32,8 +32,8 @@ export const HELP = {
   arrayColumns: "How many conduits lie side by side.",
   arrayConduit: "The conduit put in each new position. Conduits that are already there keep their own type.",
   arraySpacer: "A maker's duct spacer, which then sets every spacing, or spacings you enter yourself.",
-  pitchH: "Distance between the centres of neighbouring conduits in the same row.",
-  pitchV: "Distance between the centres of one row and the next. Leave it blank to use the horizontal distance.",
+  pitchH: "Distance between the centers of neighbouring conduits in the same row.",
+  pitchV: "Distance between the centers of one row and the next. Leave it blank to use the horizontal distance.",
   rowCounts: "Number of conduits in each row from the top, for rows that are not all the same, such as 1, 2 for a triangle.",
   stagger: "Shifts every second row sideways by half a space, so its conduits sit between the ones above.",
   separation: "Clear distance the spacer keeps between two neighbouring conduits of its own size.",
@@ -54,7 +54,7 @@ export const HELP = {
   barSize: "Reinforcing bar size. A larger number is a thicker bar.",
   barClear: "Gap between the outside of the outer conduits and the nearest bar.",
   barCover: "Concrete between the outside of the bars and the face of the bank.",
-  barSpacing: "Largest distance between the centres of neighbouring bars. The tool may place them closer to come out even.",
+  barSpacing: "Largest distance between the centers of neighbouring bars. The tool may place them closer to come out even.",
   reinforcedTopDepth: "Distance from finished grade down to the top of the reinforced concrete.",
   minClear: "The tool warns when the gap between a conduit and a bar is smaller than this.",
   minCover: "The tool warns when a bar has less concrete over it than this.",
@@ -67,7 +67,7 @@ export const HELP = {
   valueSource: "The document this row comes from. A row with no source is marked EXAMPLE DATA.",
   spacerVendor: "Maker of the duct spacer.",
   spacerPart: "The maker's part number.",
-  trenchToCentre: "Height of the bottom conduit's centre above the trench bottom when it rests on this spacer.",
+  trenchToCenter: "Height of the bottom conduit's center above the trench bottom when it rests on this spacer.",
   replaceRows: "When a row in the file has the same type_id as one in the project, the new one takes its place. Without this, such a row is refused.",
   pasteRows: "Copy rows in a spreadsheet and paste them here. The columns are the ones in the template.",
   replaceConduits: "When a row in the file has the same type_id as a project conduit type, the new one takes its place. Without this, the file is refused.",
@@ -86,8 +86,8 @@ export const HELP = {
 
   // Conduits
   conduitId: "A short name for the conduit, such as D1. Circuits refer to it, and it appears on the drawing.",
-  conduitX: "Distance from the left face of the concrete to the conduit centre.",
-  conduitY: "Distance from the top face of the concrete down to the conduit centre.",
+  conduitX: "Distance from the left face of the concrete to the conduit center.",
+  conduitY: "Distance from the top face of the concrete down to the conduit center.",
   conduitType: "What the conduit is made of. Steel conduit adds heat of its own when current flows in the cables inside it.",
   tradeSize: "The nominal size the conduit is sold by. Its real diameters come from the conduit library.",
   innerDiameter: "Inside diameter of the conduit. It decides how many cables fit.",
@@ -101,7 +101,7 @@ export const HELP = {
 
   // Spacers
   spacerColumn: "One vertical stack of conduit spacers. Columns stand side by side and set the spacing between conduits.",
-  saddleDrop: "How far a conduit settles into the curved seat of its spacer, so its centre sits lower than the top of the spacer.",
+  saddleDrop: "How far a conduit settles into the curved seat of its spacer, so its center sits lower than the top of the spacer.",
   reducerSeat: "An insert that lets a smaller conduit sit in a spacer made for a larger one.",
 
   // Circuits
@@ -200,8 +200,8 @@ export const HELP = {
   installation: "Whether the conduits are cast in concrete, or laid directly in the earth.",
   besideConcrete: "Lays the conduit in the earth outside the concrete. The array and the spacers leave it where it is, and its heat goes through the earth.",
   heatSourceName: "A name for the source of heat, such as Steam or another duct bank.",
-  heatSourceX: "From the left face of the concrete across to the centre of the source. Below 0 is to the left of the concrete.",
-  heatSourceDepth: "From grade down to the centre of the source.",
+  heatSourceX: "From the left face of the concrete across to the center of the source. Below 0 is to the left of the concrete.",
+  heatSourceDepth: "From grade down to the center of the source.",
   heatSourceDiameter: "Outside diameter of the source, with its insulation. For another duct bank use about its width.",
   heatSourceKind: "What is known about the source: the heat it gives per length, or how hot its outside surface is.",
   heatSourceHeat: "Heat that the source gives off all year round, per length. A steam line's insulation data gives it.",
@@ -267,7 +267,7 @@ export const POSITION_HELP: Record<string, HelpKey> = {
 /** Fields of a project conduit type or spacer. */
 export const LIBRARY_HELP = {
   materialLabel: "conduitType", tradeSize: "tradeSize", odIn: "outerDiameter", wallIn: "wallThickness", source: "valueSource",
-  vendor: "spacerVendor", partBase: "spacerPart", separationIn: "separation", baseToCentreIn: "trenchToCentre",
+  vendor: "spacerVendor", partBase: "spacerPart", separationIn: "separation", baseToCentreIn: "trenchToCenter",
 } as const satisfies Record<string, HelpKey>;
 
 /** Columns of the tables under the drawing. */

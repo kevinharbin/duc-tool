@@ -131,7 +131,7 @@ export interface CommandResponse {
   verified?: boolean;
   /** validate, calc.run: fill and jam ratio of each conduit. */
   conduitChecks?: DuctCheck[];
-  /** bank.get: centre and saddle drop of each conduit in a vendor spacer. */
+  /** bank.get: center and saddle drop of each conduit in a vendor spacer. */
   placements?: SpacerPlacement[];
   /** drawing.export */
   drawing?: { format: "svg"; fileName: string; svg: string; widthIn: number; heightIn: number; reinforcedSvg?: string };
@@ -846,7 +846,7 @@ function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number]
     run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC, threeCore: bank.circuits.some((circuit) => circuit.construction === "3/C") };
   }
   const missing = rawList(found.bank.conduits).length - layout.conduits.length;
-  const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.centre).length;
+  const loose = layout.conduits.flatMap((conduit) => conduit.cables).filter((cable) => !cable.center).length;
   const blocks = bankBlocks({
     layout,
     reinforced: bankLayout(raw, found.id, "reinforced"),

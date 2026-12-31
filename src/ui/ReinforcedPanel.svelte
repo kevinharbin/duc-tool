@@ -49,7 +49,7 @@
     </label>
     <Field tip="barClear" label={`Clear (${unit})`} value={shownIn(stored.clear, units, "section") || specLength(REINFORCED_DEFAULTS.clearIn, units)} disabled={locked} oncommit={lengthField("clear")} hint="Conduit OD to bar surface" />
     <Field tip="barCover" label={`Cover (${unit})`} value={shownIn(stored.cover, units, "section") || specLength(REINFORCED_DEFAULTS.coverIn, units)} disabled={locked} oncommit={lengthField("cover")} hint="Bar outer surface to concrete face" />
-    <Field tip="barSpacing" label={`Spacing (${unit})`} value={shownIn(stored.spacing, units, "section") || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On centre, never wider. Minimum ${specLength(2, units)}.`} />
+    <Field tip="barSpacing" label={`Spacing (${unit})`} value={shownIn(stored.spacing, units, "section") || specLength(REINFORCED_DEFAULTS.spacingIn, units)} disabled={locked} oncommit={lengthField("spacing")} hint={`On center, never wider. Minimum ${specLength(2, units)}.`} />
     <Field tip="reinforcedTopDepth" label={`Top depth (${unit})`} value={topDepthShown} disabled={locked} oncommit={(text) => set({ topDepth: text, enabled: true })} hint={followsBank ? "Follows the bank top depth. Enter a value to override." : "Grade to top of reinforced concrete"} />
     <Field tip="minClear" label={`Minimum clear (${unit})`} value={shownIn(stored.minClear, units, "section") || specLength(REINFORCED_DEFAULTS.minClearIn, units)} disabled={locked} oncommit={lengthField("minClear")} />
     <Field tip="minCover" label={`Minimum cover (${unit})`} value={shownIn(stored.minCover, units, "section") || specLength(REINFORCED_DEFAULTS.minCoverIn, units)} disabled={locked} oncommit={lengthField("minCover")} />
@@ -60,7 +60,7 @@
   {/if}
   <Field tip="extent" label="Extent note" value={shown(stored.extent) || REINFORCED_DEFAULTS.extent} disabled={locked} numeric={false} oncommit={(text) => set({ extent: text, enabled: true })} />
   {#if settings}
-    <p class="note">Cage on all four sides, {settings.barSize} at {formatLength(settings.spacingM, units)} on centre. {settings.extent}.</p>
+    <p class="note">Cage on all four sides, {settings.barSize} at {formatLength(settings.spacingM, units)} on center. {settings.extent}.</p>
   {/if}
 {/if}
 

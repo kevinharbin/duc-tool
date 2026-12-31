@@ -110,7 +110,7 @@ export interface NormalizedCircuit {
   dielectricMissing?: true;
   /** What was assumed about this circuit. The result carries it. */
   notes?: string[];
-  /** Centre-to-centre phase spacing. Null means cables touching (use cable OD). */
+  /** Center-to-center phase spacing. Null means cables touching (use cable OD). */
   phaseSpacingM: number | null;
   construction: Construction;
   /** Overall diameter of a 3/C cable. Null for 1/C. */
@@ -126,7 +126,7 @@ export interface NormalizedConduit {
   xM: number;
   /** Metres down from the top face of the envelope. For a direct-buried conduit this is 0 and depthM is set. */
   yM: number;
-  /** Absolute depth of the conduit centre, metres. When null, topDepth + y is used. */
+  /** Absolute depth of the conduit center, metres. When null, topDepth + y is used. */
   depthM: number | null;
   innerDiameterM: number;
   outerDiameterM: number;
@@ -145,7 +145,7 @@ export interface HeatSource {
   id: string;
   /** Metres from the left face of the concrete, as for a conduit. */
   xM: number;
-  /** Centre below grade, metres. */
+  /** Center below grade, metres. */
   depthM: number;
   diameterM: number;
   wattsPerM: number | null;

@@ -3,7 +3,7 @@
  * Reference conduction solution for the envelope correction. Test helper only.
  *
  * 2D finite volumes on a graded grid: a concrete rectangle in earth, the ground
- * surface at zero rise, and equal line sources of 1 W/m at the duct centres.
+ * surface at zero rise, and equal line sources of 1 W/m at the duct centers.
  * The same grid is solved with the real envelope and with concrete everywhere.
  * The difference is smooth at the sources, so it is the envelope correction
  * alone. The log terms in concrete are added to it in closed form by the test.
@@ -17,7 +17,7 @@ export interface Envelope {
   topIn: number;
 }
 
-/** Depths are from the ground surface; x is from the envelope centreline. */
+/** Depths are from the ground surface; x is from the envelope centerline. */
 export interface Point {
   xIn: number;
   depthIn: number;

@@ -332,7 +332,7 @@ export function solveBank(bank: NormalizedBank, options?: { b8Comparison?: boole
     "Mutual heating uses the earth thermal resistivity in the image term (Core equation 3). The concrete correction is applied on the self external path through Gb, not on each mutual path.",
     "For a loss factor below 1, mutual heating keeps peak loss on the part of the image path inside the fictitious diameter and applies μ only beyond it.",
     "Gap mean temperature is the average of the cable-surface temperature and the inner duct-wall temperature, updated each iteration.",
-    "Conductors that share a conduit are one external heat source at the conduit centre. Offsets inside the conduit are not given their own images.",
+    "Conductors that share a conduit are one external heat source at the conduit center. Offsets inside the conduit are not given their own images.",
   ];
 
   if (bank.method === "iec-style") {
@@ -621,7 +621,7 @@ function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     if (gb == null) {
       errors.push({
         code: "GEOMETRIC_FACTOR",
-        message: "The bank centre is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
+        message: "The bank center is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
       });
     }
   }
@@ -926,7 +926,7 @@ function collinearPitchIn(points: { x: number; y: number }[]): number | null {
   return pitch;
 }
 
-function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
+function laidCenter(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
   const conduit = prep.conduits.get(work.src.conduitId)!;
   const circuit = prep.circuits.get(work.src.circuitId)!;
   const mates = circuit.phaseIds
@@ -958,7 +958,7 @@ function sheathInput(prep: Prepared, work: WorkConductor): SheathCableInput | nu
   const rac = rdc * (1 + ycs + ycp);
   const shieldC = work.tempC - work.currentA * work.currentA * rac * ri;
   const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
-  const place = laidCentre(prep, work);
+  const place = laidCenter(prep, work);
   return {
     id: work.src.id,
     xIn: place.xIn,
@@ -1174,7 +1174,7 @@ function proximitySpacing(
   return {
     spacingIn: geometricMean(distances),
     approximate: true,
-    note: "Phase spacing is the geometric mean of the actual centres. Proximity is flagged approximate.",
+    note: "Phase spacing is the geometric mean of the actual centers. Proximity is flagged approximate.",
   };
 }
 

@@ -134,11 +134,11 @@ export class DxfBlock {
     const measured = `${Number((high - low).toFixed(decimals))}`;
     const wide = textWidth(measured + suffix, h);
     const fits = wide + h * 0.4 <= high - low;
-    const centre = fits ? (low + high) / 2 : past === "high" ? high + h * 0.6 + wide / 2 : low - h * 0.6 - wide / 2;
+    const center = fits ? (low + high) / 2 : past === "high" ? high + h * 0.6 + wide / 2 : low - h * 0.6 - wide / 2;
     // Above the line, which is to its left on one that runs up.
     const across = vertical ? at - h * 0.8 : at + h * 0.8;
-    const from = fits || past === "high" ? low : centre - wide / 2;
-    const to = fits || past === "low" ? high : centre + wide / 2;
+    const from = fits || past === "high" ? low : center - wide / 2;
+    const to = fits || past === "low" ? high : center + wide / 2;
     const drawn: Entity[] = [lineOf(layer, place(from, at), place(to, at))];
     for (const p of [a, b]) {
       const side = Math.sign(at - p[1 - along]!);
@@ -147,10 +147,10 @@ export class DxfBlock {
       const [x, y] = place(p[along], at);
       drawn.push(lineOf(layer, [x - tick, y - tick], [x + tick, y + tick]));
     }
-    drawn.push(textOf(layer, place(centre, across), h, measured + dxfText(suffix), "centre", vertical ? 90 : 0));
-    this.reach(place(from, at), place(to, at), place(centre, across + (vertical ? -h : h)), a, b);
+    drawn.push(textOf(layer, place(center, across), h, measured + dxfText(suffix), "center", vertical ? 90 : 0));
+    this.reach(place(from, at), place(to, at), place(center, across + (vertical ? -h : h)), a, b);
     this.items.push({ layer, drawn, height: h, data: (block, style) => [
-      [100, "AcDbDimension"], [2, block], ...point(10, place(b[along], at)), ...point(11, place(centre, across)), [70, 32 + (fits ? 0 : 128)], [71, 5], [42, real(high - low)],
+      [100, "AcDbDimension"], [2, block], ...point(10, place(b[along], at)), ...point(11, place(center, across)), [70, 32 + (fits ? 0 : 128)], [71, 5], [42, real(high - low)],
       [1, suffix ? `<>${dxfText(suffix)}` : ""], [3, style], [100, "AcDbAlignedDimension"], ...point(13, a), ...point(14, b), [50, vertical ? "90.0" : "0.0"], [100, "AcDbRotatedDimension"],
     ] });
   }
@@ -160,11 +160,11 @@ function lineOf(layer: string, a: Point, b: Point): Entity {
   return { type: "LINE", layer, data: [[100, "AcDbLine"], ...point(10, a), ...point(11, b)] };
 }
 
-function textOf(layer: string, at: Point, height: number, text: string, align: Align | "centre", rotation: number): Entity {
-  const across = { left: 0, middle: 1, centre: 1, right: 2 }[align];
+function textOf(layer: string, at: Point, height: number, text: string, align: Align | "center", rotation: number): Entity {
+  const across = { left: 0, middle: 1, center: 1, right: 2 }[align];
   return { type: "TEXT", layer, data: [
     [100, "AcDbText"], ...point(10, at), [40, real(height)], [1, text], [50, real(rotation)], [7, "STANDARD"], [72, across],
-    ...(align === "left" ? [] : point(11, at)), [100, "AcDbText"], [73, align === "centre" ? 2 : 0],
+    ...(align === "left" ? [] : point(11, at)), [100, "AcDbText"], [73, align === "center" ? 2 : 0],
   ] };
 }
 

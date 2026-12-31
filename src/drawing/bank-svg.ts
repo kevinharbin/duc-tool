@@ -33,8 +33,8 @@ export interface SvgOverlay {
   note: string;
 }
 
-/** Distinct centre lines, in inches. */
-export function centreLines(metres: number[]): number[] {
+/** Distinct center lines, in inches. */
+export function centerLines(metres: number[]): number[] {
   const out: number[] = [];
   for (const value of [...metres].sort((a, b) => a - b)) {
     if (out.length === 0 || value - out[out.length - 1]! > 0.0005 * M_PER_IN) out.push(value);
@@ -108,8 +108,8 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     }
   }
 
-  const columns = centreLines(layout.conduits.map((conduit) => conduit.xM));
-  const rows = centreLines(layout.conduits.map((conduit) => conduit.yM));
+  const columns = centerLines(layout.conduits.map((conduit) => conduit.xM));
+  const rows = centerLines(layout.conduits.map((conduit) => conduit.yM));
   const below = maxY + text * 2.6;
   const beside = maxX + text * 2.6;
   // A results drawing has no dimensions, so that they never cross its longer labels.
@@ -138,9 +138,9 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
     out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${conduit.buried ? "none" : "#c9c0b2"}"${conduit.buried ? dash : ""} stroke="${duct?.over ? "#a11d1d" : INK}" stroke-width="${n(duct?.over ? line * 4 : line)}"/>`);
     if (!conduit.buried || duct?.fill) out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n((conduit.innerDiameterM / 2) * IN_PER_M)}" fill="${duct?.fill ?? "#ffffff"}" stroke="#8a8175" stroke-width="${n(line * 0.7)}"/>`);
     for (const cable of conduit.cables) {
-      if (!cable.centre) continue;
-      const x = cx + cable.centre.xM * IN_PER_M;
-      const y = cy + cable.centre.yM * IN_PER_M;
+      if (!cable.center) continue;
+      const x = cx + cable.center.xM * IN_PER_M;
+      const y = cy + cable.center.yM * IN_PER_M;
       const cr = (cable.diameterM / 2) * IN_PER_M;
       const fill = duct?.fill ? "#ffffff" : cable.kind === "ground" ? GROUND_COLOUR
         : cable.kind === "neutral" ? NEUTRAL_COLOUR
@@ -214,7 +214,7 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
   stroke(0, barY - text * 0.4, 0, barY + text * 0.4);
   stroke(bar.inches, barY - text * 0.4, bar.inches, barY + text * 0.4);
   say(bar.inches + text * 0.5, barY + text * 0.35, bar.label);
-  say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to centre lines. Results are not shown.`, "", text * 0.8);
+  say(0, barY + text * 1.9, overlay?.note ?? `Dimensions in ${units === "us" ? "inches" : "millimetres"}, conduits to center lines. Results are not shown.`, "", text * 0.8);
   if (notice) say(0, barY + text * 3.1, notice, "", text * 0.8);
   [...(layout.drawingNotes ? [layout.drawingNotes] : []), ...(layout.heatNotes ?? [])].forEach((note, i) => say(0, barY + text * ((notice ? 4.3 : 3.1) + 1.2 * i), note, "", text * 0.8));
 

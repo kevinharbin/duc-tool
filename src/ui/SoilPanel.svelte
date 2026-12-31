@@ -164,7 +164,7 @@
     <div class="grid">
       <Field label="Name" tip="heatSourceName" numeric={false} value={shown(source.id)} disabled={locked} oncommit={setSource(i, "id")} />
       <Field label="x from left face" tip="heatSourceX" value={shownIn(source.x, units, "section")} disabled={locked} oncommit={setSource(i, "x")} />
-      <Field label="Depth to centre" tip="heatSourceDepth" value={shownIn(source.depth, units, "section")} disabled={locked} oncommit={setSource(i, "depth")} />
+      <Field label="Depth to center" tip="heatSourceDepth" value={shownIn(source.depth, units, "section")} disabled={locked} oncommit={setSource(i, "depth")} />
       <Field label="Diameter" tip="heatSourceDiameter" value={shownIn(source.diameter, units, "section")} disabled={locked} oncommit={setSource(i, "diameter")} />
       {#if source.heat != null}<Field label="Heat" tip="heatSourceHeat" value={shown(source.heat)} disabled={locked} oncommit={setSource(i, "heat")} />
       {:else}<Field label="Surface (°C)" tip="heatSourceSurface" value={shown(source.surfaceC)} disabled={locked} oncommit={setSource(i, "surfaceC")} />{/if}
@@ -177,7 +177,7 @@
   <div class="grid">
     <label data-tip="heatSourceName"><span class="tip">Name</span> <input bind:value={draft.id} placeholder="such as Steam" disabled={locked} /></label>
     <label data-tip="heatSourceX"><span class="tip">x from left face ({unit})</span> <input bind:value={draft.x} inputmode="decimal" disabled={locked} /></label>
-    <label data-tip="heatSourceDepth"><span class="tip">Depth to centre ({unit})</span> <input bind:value={draft.depth} inputmode="decimal" disabled={locked} /></label>
+    <label data-tip="heatSourceDepth"><span class="tip">Depth to center ({unit})</span> <input bind:value={draft.depth} inputmode="decimal" disabled={locked} /></label>
     <label data-tip="heatSourceDiameter"><span class="tip">Diameter ({unit})</span> <input bind:value={draft.diameter} inputmode="decimal" disabled={locked} /></label>
     <label data-tip="heatSourceKind"><span class="tip">Known</span>
       <select bind:value={draft.kind} disabled={locked}><option value="heat">Heat per length</option><option value="surfaceC">Surface temperature</option></select>

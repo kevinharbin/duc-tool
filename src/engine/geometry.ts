@@ -45,8 +45,8 @@ function placeOf(envelope: { widthM: number; heightM: number }, conduit: Geometr
   if (inside) return "inside";
   const nearestX = Math.min(Math.max(x, 0), envelope.widthM);
   const nearestY = Math.min(Math.max(y, 0), envelope.heightM);
-  const centreInside = nearestX === x && nearestY === y;
-  if (!centreInside && Math.hypot(x - nearestX, y - nearestY) >= r - TOLERANCE_M) return "outside";
+  const centerInside = nearestX === x && nearestY === y;
+  if (!centerInside && Math.hypot(x - nearestX, y - nearestY) >= r - TOLERANCE_M) return "outside";
   return "crossing";
 }
 
@@ -125,11 +125,11 @@ export function conduitExtent(conduits: readonly GeometryConduit[]): { left: num
   };
 }
 
-/** Positions are written to 0.0001 in, so a group this close to the middle is centred. */
-export const CENTRED_M = 0.001 * M_PER_IN;
+/** Positions are written to 0.0001 in, so a group this close to the middle is centered. */
+export const CENTERED_M = 0.001 * M_PER_IN;
 
 /** How far a group of conduits has to move to stand in the middle of the envelope. */
-export function centreShift(envelope: { widthM: number; heightM: number }, conduits: readonly GeometryConduit[]): { dxM: number; dyM: number } {
+export function centerShift(envelope: { widthM: number; heightM: number }, conduits: readonly GeometryConduit[]): { dxM: number; dyM: number } {
   const { left, right, top, bottom } = conduitExtent(conduits);
   return { dxM: (envelope.widthM - left - right) / 2, dyM: (envelope.heightM - top - bottom) / 2 };
 }

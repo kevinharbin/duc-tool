@@ -118,7 +118,7 @@ describe("geometry commands", () => {
     expect(JSON.stringify(session.document!.raw)).toBe(before);
   });
 
-  it("centres the conduits in an envelope sized by hand, as one undoable step", () => {
+  it("centers the conduits in an envelope sized by hand, as one undoable step", () => {
     const session = start();
     must(session, { command: "conduit.add", conduit: { ...PVC5, x: "-6", y: "10", beside: true } });
     must(session, { command: "geometry.set", envelope: { width: "40", height: "26" } });
@@ -139,7 +139,7 @@ describe("geometry commands", () => {
     expect(JSON.stringify(session.document!.raw)).toBe(before);
   });
 
-  it("keeps a conduit's absolute depth in step when it is centred, and needs a conduit", () => {
+  it("keeps a conduit's absolute depth in step when it is centered, and needs a conduit", () => {
     const session = createSession();
     must(session, { command: "project.create" });
     must(session, { command: "bank.create", name: "B", envelope: { width: "30", height: "30", topDepth: "36" } });
@@ -165,7 +165,7 @@ describe("geometry commands", () => {
     expect(bankOf(session).circuits).toHaveLength(0);
   });
 
-  it("snaps to the grid, to a centre line, and to the set gap", () => {
+  it("snaps to the grid, to a center line, and to the set gap", () => {
     const options = defaultSnap("us");
     const other = { id: "D1", xM: 8 * M_PER_IN, yM: 8 * M_PER_IN, outerDiameterM: 5 * M_PER_IN };
     const snap = (x: number, y: number) => {
@@ -173,7 +173,7 @@ describe("geometry commands", () => {
       return [Number((out.xM / M_PER_IN).toFixed(4)), Number((out.yM / M_PER_IN).toFixed(4)), out.by];
     };
     expect(snap(20.2, 19.8)).toEqual([20, 20, "grid"]);
-    expect(snap(20.2, 8.2)).toEqual([20, 8, "centre"]);
+    expect(snap(20.2, 8.2)).toEqual([20, 8, "center"]);
     expect(snap(15.2, 8.2)).toEqual([15, 8, "gap"]);
   });
 });
@@ -261,7 +261,7 @@ describe("circuits", () => {
     must(session, { command: "circuit.update", id: "C1", circuit: { grounds: [{ size: "4/0 AWG", material: "Cu" }] } });
     const after = layoutOf(session).conduits[0]!;
     const ground = after.cables.find((cable) => cable.kind === "ground")!;
-    expect(ground.centre).not.toBeNull();
+    expect(ground.center).not.toBeNull();
     expect(after.fill - before.fill).toBeCloseTo((ground.diameterM / after.innerDiameterM) ** 2, 9);
     const solved = run(session).result!.normal!;
     expect(solved.circuits[0]!.currentA).toBe(before.current);

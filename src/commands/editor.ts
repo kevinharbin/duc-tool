@@ -9,7 +9,7 @@
  * A bare number is read in project units and stored with its unit written out.
  */
 
-import { CENTRED_M, centreShift, conduitExtent, COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
+import { CENTERED_M, centerShift, conduitExtent, COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
 import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
@@ -689,27 +689,27 @@ function shifted(ctx: Context, conduits: LayoutConduit[], dx: number, dy: number
 /**
  * Moves the conduits together to the middle of the envelope, which keeps its
  * size. On vendor spacers the height comes from the spacer base, so they are
- * centred left to right and stand on the bottom. Conduits beside the concrete stay.
+ * centered left to right and stand on the bottom. Conduits beside the concrete stay.
  */
 function centerConduits(ctx: Context): Write[] {
   const layout = bankLayout(ctx.root, ctx.bankId);
   if (!layout?.envelope) throw new Refusal("ENVELOPE", "Enter the envelope width, height and top depth first.");
   const placed = layout.conduits.filter((conduit) => !conduit.beside);
-  if (placed.length === 0) throw new Refusal("CONDUITS", "Add a conduit in the concrete before centring.");
-  if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before they can be centred.");
+  if (placed.length === 0) throw new Refusal("CONDUITS", "Add a conduit in the concrete before centering.");
+  if (layout.conduits.length !== ctx.conduits.length) throw new Refusal("CONDUITS", "Every conduit needs a position and size before they can be centered.");
   if (spacerSetup(ctx.root, ctx.bank)) {
     const writes = setArray(ctx, {}, undefined);
     const next = rawList(writes.find((write) => write.path === `${ctx.path}.conduits`)?.value);
     const off = placed.some((conduit) => {
       const to = next.find((item) => item.id === conduit.id);
-      return to != null && Math.hypot(readLength(to.x, ctx.units)! - conduit.xM, readLength(to.y, ctx.units)! - conduit.yM) > CENTRED_M;
+      return to != null && Math.hypot(readLength(to.x, ctx.units)! - conduit.xM, readLength(to.y, ctx.units)! - conduit.yM) > CENTERED_M;
     });
     if (off) return writes;
   } else {
-    const { dxM, dyM } = centreShift(layout.envelope, placed);
-    if (Math.hypot(dxM, dyM) > CENTRED_M) return shifted(ctx, placed, dxM, dyM);
+    const { dxM, dyM } = centerShift(layout.envelope, placed);
+    if (Math.hypot(dxM, dyM) > CENTERED_M) return shifted(ctx, placed, dxM, dyM);
   }
-  throw new Refusal("NO_CHANGE", "The conduits are already centred.");
+  throw new Refusal("NO_CHANGE", "The conduits are already centered.");
 }
 
 // ---- conduits
@@ -764,7 +764,7 @@ function conduitAdd(ctx: Context, request: EditorRequest): Write[] {
   if (given.beside !== true && spacerSetup(ctx.root, ctx.bank)) throw new Refusal("SPACER_POSITION", "A vendor spacer sets the positions. Add a row or column to the array, change to custom spacing, or place the conduit beside the concrete.");
   const fields = conduitFields(ctx, given);
   const id = newId(ctx.conduits, fields.id, "D", "Conduit");
-  if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit centre: x from the left face and y down from the top face.");
+  if (fields.x == null || fields.y == null) throw new Refusal("CONDUIT", "Give the conduit center: x from the left face and y down from the top face.");
   const conduit: Raw = { ...fields, id };
   if (conduit.beside === true) checkBeside(ctx, conduit);
   if (conduit.directBuried !== true && !conduitSize(conduit, ctx.units)) throw new Refusal("CONDUIT_SIZE", "Choose a conduit type and size, or enter an inside and outside diameter.");

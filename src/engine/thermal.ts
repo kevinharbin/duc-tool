@@ -155,8 +155,8 @@ export function equivalentRadiusIn(widthIn: number, heightIn: number): number {
 }
 
 /**
- * Bank geometric factor Gb = log10( u + sqrt(u^2 - 1) ), u = L_centre / rb.
- * Returns null when the bank centre is not below the equivalent radius.
+ * Bank geometric factor Gb = log10( u + sqrt(u^2 - 1) ), u = L_center / rb.
+ * Returns null when the bank center is not below the equivalent radius.
  */
 export function geometricFactorGb(depthToCenterIn: number, radiusIn: number): number | null {
   if (!(radiusIn > 0)) return null;
@@ -211,7 +211,7 @@ export function earthResistancePerTotalWatt(input: EarthResistanceInput): number
 }
 
 /**
- * Mutual resistance between two conduit centres, per total watt of the
+ * Mutual resistance between two conduit centers, per total watt of the
  * source conduit. Thermal ohm-foot.
  *
  * With no concrete, at μ = 1 this is 0.012 ρe log10(d′ / d), the image term.
@@ -233,7 +233,7 @@ export function mutualResistancePerTotalWatt(input: {
   const d = input.spacingIn;
   const dPrime = input.imageSpacingIn;
   if (!(d > 0) || !(dPrime > d)) {
-    throw new Error("Image spacing must exceed the centre spacing.");
+    throw new Error("Image spacing must exceed the center spacing.");
   }
   const direct = Math.log10(dPrime / d);
   const split = Math.max(d, input.dxIn);

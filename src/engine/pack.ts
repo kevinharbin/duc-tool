@@ -4,7 +4,7 @@
  * The drawing and the shield calculation both use these positions, so the
  * cables are calculated where they are drawn.
  *
- * Coordinates are relative to the duct centre, x right and y down, in the
+ * Coordinates are relative to the duct center, x right and y down, in the
  * unit of the diameters given. This is a resting layout, not a pull or a
  * fill check.
  */

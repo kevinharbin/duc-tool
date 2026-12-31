@@ -2,13 +2,13 @@
 <script lang="ts">
   /**
    * The bank to scale: concrete, conduits, cables where they rest, cover and
-   * centre-line dimensions. A conduit is moved by dragging it, or placed by a
+   * center-line dimensions. A conduit is moved by dragging it, or placed by a
    * click. Each drop is one change.
    */
   import { nameTags, resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
   import { cableCircles } from "../drawing/cable-circles.ts";
-  import { cableTextSize, centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
+  import { cableTextSize, centerLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import type { LayoutCable } from "../schema/layout.ts";
@@ -266,9 +266,9 @@
       <circle {cx} {cy} {r} class="wall" class:earth={conduit.buried} />
       {#if !conduit.buried || overlay?.ducts[conduit.id]?.fill}<circle {cx} {cy} r={(conduit.innerDiameterM / 2) * IN_PER_M} class="bore" style:fill={overlay?.ducts[conduit.id]?.fill} />{/if}
       {#each conduit.cables as cable (cable.id)}
-        {#if cable.centre}
-          {@const x = cx + cable.centre.xM * IN_PER_M}
-          {@const y = cy + cable.centre.yM * IN_PER_M}
+        {#if cable.center}
+          {@const x = cx + cable.center.xM * IN_PER_M}
+          {@const y = cy + cable.center.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
           <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={overlay?.heat ? "#fff" : cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
           {#if cable.section}

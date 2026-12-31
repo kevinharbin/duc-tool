@@ -227,7 +227,7 @@ export function groundDiameter(rows: readonly CableRow[], size: string, material
 }
 
 /**
- * Centre distance of touching phase conductors, metres, from the same cable
+ * Center distance of touching phase conductors, metres, from the same cable
  * the run uses: the outside of a 1/C cable, or of one core of a 3/C cable,
  * whose jacket is around all three. Null when the row cannot be calculated.
  */

@@ -182,7 +182,7 @@ function mustBe(errors: Issue[], value: number | null | undefined, rule: "positi
 }
 
 /**
- * Conduit centre below the top of the envelope, metres, or below grade when there is no envelope.
+ * Conduit center below the top of the envelope, metres, or below grade when there is no envelope.
  * A depth stands in for a missing y, so the drawing and the calculation use one position.
  */
 export function conduitY(yM: number | null, depthM: number | null, topDepthM: number | null): number {

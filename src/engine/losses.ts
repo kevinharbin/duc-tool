@@ -124,11 +124,11 @@ function collinearPitchIn(points: { x: number; y: number }[]): number | null {
 const sharedDuctCache = new WeakMap<Prepared, Map<string, Map<string, { xIn: number; yIn: number }>>>();
 
 /**
- * Cable centres in a duct that several circuits or parallel sets share, from
+ * Cable centers in a duct that several circuits or parallel sets share, from
  * the same packing the drawing uses. So is a line with its neutral. Null when the
- * duct holds one other set, which keeps the arrangement positions in laidCentre.
+ * duct holds one other set, which keeps the arrangement positions in laidCenter.
  */
-function sharedDuctCentres(prep: Prepared, conduit: WorkConduit): Map<string, { xIn: number; yIn: number }> | null {
+function sharedDuctCenters(prep: Prepared, conduit: WorkConduit): Map<string, { xIn: number; yIn: number }> | null {
   const works = conduit.heatIds.map((id) => prep.conductors.get(id)!);
   const phases = works.filter((work) => work.src.kind === "phase");
   const lineAndNeutral = works.length > phases.length && phases.some((work) => prep.circuits.get(work.src.circuitId)!.src.singlePhase);
@@ -152,7 +152,7 @@ function sharedDuctCentres(prep: Prepared, conduit: WorkConduit): Map<string, { 
     cables.set(id, cable);
   }
   const packed = packDuct(conduit.idIn, [...cables.values()]);
-  const centres = new Map<string, { xIn: number; yIn: number }>();
+  const centers = new Map<string, { xIn: number; yIn: number }>();
   for (const cable of cables.values()) {
     // A cable that does not fit still needs its own position, so it is set beside the duct.
     const spot = packed.items.find((item) => item.id === cable.id)
@@ -160,19 +160,19 @@ function sharedDuctCentres(prep: Prepared, conduit: WorkConduit): Map<string, { 
     cable.cores.forEach((core, index) => {
       const radius = cable.cores.length > 1 ? cable.spacing / Math.sqrt(3) : 0;
       const angle = -Math.PI / 2 + (index * 2 * Math.PI) / cable.cores.length;
-      centres.set(core.src.id, {
+      centers.set(core.src.id, {
         xIn: conduit.xIn + spot.x + radius * Math.cos(angle),
         yIn: conduit.depthIn + spot.y + radius * Math.sin(angle),
       });
     });
   }
-  cache.set(conduit.src.id, centres);
-  return centres;
+  cache.set(conduit.src.id, centers);
+  return centers;
 }
 
-function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
+function laidCenter(prep: Prepared, work: WorkConductor): { xIn: number; yIn: number } {
   const conduit = prep.conduits.get(work.src.conduitId)!;
-  const shared = sharedDuctCentres(prep, conduit)?.get(work.src.id);
+  const shared = sharedDuctCenters(prep, conduit)?.get(work.src.id);
   if (shared) return shared;
   const circuit = prep.circuits.get(work.src.circuitId)!;
   const mates = circuit.phaseIds
@@ -185,7 +185,7 @@ function laidCentre(prep: Prepared, work: WorkConductor): { xIn: number; yIn: nu
     return { xIn: conduit.xIn + (index - (mates.length - 1) / 2) * spacing, yIn: conduit.depthIn };
   }
   if (circuit.src.arrangement === "cradled" && mates.length === 3) {
-    // Centres on a circle of radius (DP − S)/2, neighbours S apart, middle cable at the bottom.
+    // Centers on a circle of radius (DP − S)/2, neighbours S apart, middle cable at the bottom.
     // A tighter conduit closes the cables into the triangle below, as in shieldMutualReactance.
     const ratio = spacing / (conduit.idIn - spacing);
     if (ratio > 0 && ratio * ratio < 0.75) {
@@ -244,7 +244,7 @@ function proximitySpacing(
   return {
     spacingIn: geometricMean(distances),
     approximate: true,
-    note: "Phase spacing is the geometric mean of the actual centres. Proximity is flagged approximate.",
+    note: "Phase spacing is the geometric mean of the actual centers. Proximity is flagged approximate.",
   };
 }
 
@@ -478,10 +478,10 @@ function currentAngleDeg(prep: Prepared, work: WorkConductor, circuit: WorkCircu
   return labels.length === 2 ? 180 * labels.indexOf(work.src.phase) : phaseAngleDeg(work.src.phase);
 }
 
-/** The place of a cable for the shield matrix, with the centre of its duct. */
+/** The place of a cable for the shield matrix, with the center of its duct. */
 function shieldPlace(prep: Prepared, work: WorkConductor): CablePlace {
   const conduit = prep.conduits.get(work.src.conduitId)!;
-  return { ...laidCentre(prep, work), duct: { id: conduit.src.id, xIn: conduit.xIn, yIn: conduit.depthIn } };
+  return { ...laidCenter(prep, work), duct: { id: conduit.src.id, xIn: conduit.xIn, yIn: conduit.depthIn } };
 }
 
 /** The neutral cables of a line-to-neutral circuit, which bring its current back. */

@@ -37,8 +37,8 @@ export interface LayoutCable {
   diameterM: number;
   /** What a 3/C cable holds. Absent when its entry does not say. */
   section?: CableSection;
-  /** From the conduit centre, y down. Null when the cable does not fit. */
-  centre: { xM: number; yM: number } | null;
+  /** From the conduit center, y down. Null when the cable does not fit. */
+  center: { xM: number; yM: number } | null;
 }
 
 export interface LayoutConduit {
@@ -202,7 +202,7 @@ function cableRoom(id: string, circuits: Raw[], conduits: Raw[], units: "us" | "
 
 function heatNote(item: Raw, units: "us" | "si"): string {
   const length = (key: string) => (item[key] == null ? "?" : /[a-z]/i.test(String(item[key])) ? String(item[key]) : `${String(item[key])} ${units === "us" ? "in" : "mm"}`);
-  return `Heat source ${String(item.id ?? "")}: centre at x ${length("x")}, ${length("depth")} below grade, ${length("diameter")} across, ${item.heat != null ? String(item.heat) : `surface at ${String(item.surfaceC)} °C`}`;
+  return `Heat source ${String(item.id ?? "")}: center at x ${length("x")}, ${length("depth")} below grade, ${length("diameter")} across, ${item.heat != null ? String(item.heat) : `surface at ${String(item.surfaceC)} °C`}`;
 }
 
 /** Outside diameter of the cable a circuit pulls: one single conductor, or the whole 3/C cable. */
@@ -240,7 +240,7 @@ function conduitLayout(
 ): LayoutConduit {
   const id = typeof conduit.id === "string" ? conduit.id : `conduit-${index + 1}`;
   const hints: string[] = [];
-  const cables: Omit<LayoutCable, "centre">[] = [];
+  const cables: Omit<LayoutCable, "center">[] = [];
   const circuitIds: string[] = [];
   let arrangement: Arrangement | null = null;
   let uncounted = 0;
@@ -292,7 +292,7 @@ function conduitLayout(
     }),
     cables: cables.map((cable) => {
       const spot = packed.items.find((item) => item.id === cable.id);
-      return { ...cable, centre: spot ? { xM: spot.x, yM: spot.y } : null };
+      return { ...cable, center: spot ? { xM: spot.x, yM: spot.y } : null };
     }),
     fill: cables.reduce((sum, cable) => sum + cable.diameterM ** 2, 0) / place.innerDiameterM ** 2,
     uncounted,
@@ -300,8 +300,8 @@ function conduitLayout(
   };
 }
 
-function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diameterM: number, conduits: Raw[], units: "us" | "si"): Omit<LayoutCable, "centre">[] {
-  const out: Omit<LayoutCable, "centre">[] = [];
+function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diameterM: number, conduits: Raw[], units: "us" | "si"): Omit<LayoutCable, "center">[] {
+  const out: Omit<LayoutCable, "center">[] = [];
   const add = (kind: LayoutCable["kind"], label: string, ref: LayoutCable["ref"], d = diameterM) =>
     out.push({ id: `${circuitId}|${kind}|${out.length}`, circuitId, kind, label, ref, diameterM: d });
   if (circuit.construction === "3/C") {
@@ -332,7 +332,7 @@ function unsized(grounds: unknown, units: "us" | "si"): number {
   return rawList(grounds).filter((ground) => readLength(ground.outerDiameter, units) == null).length;
 }
 
-function groundCables(value: unknown, circuitId: string | null, units: "us" | "si", hints: string[], only?: number[]): Omit<LayoutCable, "centre">[] {
+function groundCables(value: unknown, circuitId: string | null, units: "us" | "si", hints: string[], only?: number[]): Omit<LayoutCable, "center">[] {
   return rawList(value).flatMap((ground, i) => {
     if (only && !only.includes(i)) return [];
     const diameterM = readLength(ground.outerDiameter, units);

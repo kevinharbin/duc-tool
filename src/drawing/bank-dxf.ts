@@ -10,7 +10,7 @@ import { IN_PER_M } from "../engine/units.ts";
 import { ABOUT } from "../library/help.ts";
 import { ductLabel, heatColour, heatScale, OVER_MARK, type ResultsSummary } from "../results/summary.ts";
 import type { BankLayout } from "../schema/layout.ts";
-import { cableTextSize, centreLines, showLength } from "./bank-svg.ts";
+import { cableTextSize, centerLines, showLength } from "./bank-svg.ts";
 import { cableCircles } from "./cable-circles.ts";
 import { blockName, DxfBlock, dxfFile, type DxfFormat, type DxfLayer } from "./dxf.ts";
 import { nameTags, resultTags } from "./result-tags.ts";
@@ -129,8 +129,8 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
     const label = names.lines[conduit.id]!;
     label.forEach((line, i) => out.text("TEXT", [x, y + across(conduit.outerDiameterM / 2) + nameSize * (0.3 + 1.2 * (label.length - 1 - i))], nameSize, line, "middle"));
     for (const cable of conduit.cables) {
-      if (!cable.centre) continue;
-      const at = [x + across(cable.centre.xM), y + up(cable.centre.yM)] as const;
+      if (!cable.center) continue;
+      const at = [x + across(cable.center.xM), y + up(cable.center.yM)] as const;
       const radius = across(cable.diameterM / 2);
       out.circle("CABLES", at, radius);
       if (cable.section) for (const part of cableCircles(cable.section)) out.circle("CABLES", [at[0] + across(part.xM), at[1] + up(part.yM)], across(part.radiusM));
@@ -169,7 +169,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
 
   // ---- dimensions
   const dim = (...given: Parameters<DxfBlock["dimension"]> extends [string, ...infer Rest] ? Rest : never) => out.dimension("DIMENSIONS", ...given);
-  const inUnit = (metres: number[]) => centreLines(metres).map((inches) => (inches / IN_PER_M) * scale);
+  const inUnit = (metres: number[]) => centerLines(metres).map((inches) => (inches / IN_PER_M) * scale);
   const columns = inUnit(conduits.map((item) => item.xM));
   const rows = inUnit(conduits.map((item) => item.yM)).map((y) => -y);
   // From the edge of the drawing, so that no line crosses the conduits and their labels.
@@ -210,7 +210,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
   say("TEXT", y, `Method: ${input.method}. Drawn 1:1 in ${us ? "inches" : "millimetres"}.`);
   if (envelope) say("TEXT", next(), `${layout.noConcrete ? "Laid in the earth, no concrete. Top of the outline" : "Top of concrete"} ${show(envelope.topDepthM)} ${unit} below grade, ${layout.noConcrete ? "outline" : "concrete"} ${show(envelope.widthM)} x ${show(envelope.heightM)} ${unit}`);
   if (reinforced && layout.edgeM != null) {
-    say("TEXT", next(), `Reinforced edge ${show(layout.edgeM)} ${unit} from the outermost conduit.${layout.reinforced ? ` Rebar ${layout.reinforced.barSize} at ${show(layout.reinforced.spacingM)} ${unit} on centre at most.` : ""} Rebar is drawn only.`);
+    say("TEXT", next(), `Reinforced edge ${show(layout.edgeM)} ${unit} from the outermost conduit.${layout.reinforced ? ` Rebar ${layout.reinforced.barSize} at ${show(layout.reinforced.spacingM)} ${unit} on center at most.` : ""} Rebar is drawn only.`);
   }
   const lines = (layer: string, content: string) => wrap(content).forEach((line) => say(layer, next(), line));
   if (layout.drawingNotes) lines("TEXT", layout.drawingNotes);

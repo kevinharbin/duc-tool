@@ -1189,7 +1189,7 @@
             {#if Object.values(overlay.ducts).some((duct) => duct.over)}<p>{overlay.heat ? `${OVER_MARK} and a red ring: ` : "Red ring: "}over the limit of its hottest conductor.</p>{/if}
           </div>
         {/if}
-        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between centre lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other centre lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
+        <p class="note">To scale, in {units === "us" ? "inches" : "millimetres"}. Conduit dimensions are between center lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other center lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each groupMessages(spacerNotes.map((issue) => issue.message)) as message (message)}<p class="hint" role="status">{message}</p>{/each}

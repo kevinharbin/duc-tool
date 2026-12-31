@@ -36,7 +36,7 @@
   let spacers = $derived(listSpacers(all, { vendor: vendor || undefined, tradeSize: tradeSize || undefined }));
 
   const CONDUIT_FIELDS = [["materialLabel", "Material", false], ["tradeSize", "Trade size", false], ["odIn", "OD (in)", true], ["wallIn", "Wall (in)", true], ["source", "Source", false]] as const;
-  const SPACER_FIELDS = [["vendor", "Vendor", false], ["partBase", "Part", false], ["tradeSize", "Trade size", false], ["odIn", "Conduit OD (in)", true], ["separationIn", "Separation (in)", true], ["baseToCentreIn", "Trench bottom to centre (in)", true], ["source", "Source", false]] as const;
+  const SPACER_FIELDS = [["vendor", "Vendor", false], ["partBase", "Part", false], ["tradeSize", "Trade size", false], ["odIn", "Conduit OD (in)", true], ["separationIn", "Separation (in)", true], ["baseToCentreIn", "Trench bottom to center (in)", true], ["source", "Source", false]] as const;
 
   function send(request: Parameters<Edit>[0]) {
     problem = edit(request) ?? "";
@@ -128,7 +128,7 @@
   </p>
   <div class="table-wrap scroll">
     <table>
-      <thead><tr><th>Spacer</th><th>Parts</th><th>Separation (in)</th><th>Centre to centre (in)</th><th>Trench bottom to centre (in)</th><th>Source and notes</th><th></th></tr></thead>
+      <thead><tr><th>Spacer</th><th>Parts</th><th>Separation (in)</th><th>Center to center (in)</th><th>Trench bottom to center (in)</th><th>Source and notes</th><th></th></tr></thead>
       <tbody>
         {#each spacers as row (row.id)}
           <tr>
@@ -142,7 +142,7 @@
       </tbody>
     </table>
   </div>
-  <p class="note">Centre to centre is always the conduit outside diameter plus the separation. A catalog spacing more than 1/16 in away is noted and not used.</p>
+  <p class="note">Center to center is always the conduit outside diameter plus the separation. A catalog spacing more than 1/16 in away is noted and not used.</p>
   {#each projectRows(raw, "spacers") as row, i (i)}
     <fieldset disabled={locked}>
       <legend>Project spacer {shown(row.id)}</legend>

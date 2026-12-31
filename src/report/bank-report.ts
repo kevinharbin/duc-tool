@@ -167,7 +167,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...(bank.heatSources ?? []).map((source, i) => {
       const found = run?.result.normal?.heatSources?.[i]?.wattsPerM;
       const heat = (perM: number) => (us ? `${neat(perM * M_PER_FT, 4)} W/ft` : `${neat(perM, 4)} W/m`);
-      return [`Heat source ${esc(source.id)}`, `centre at x ${length(source.xM)}, ${length(source.depthM)} below grade, ${length(source.diameterM)} across, ${source.wattsPerM != null ? heat(source.wattsPerM) : `surface at ${neat(source.surfaceC!)} °C${found == null ? "" : `, which gives ${heat(found)}`}`}`, sourceOf(`${input.path}.heatSources[${i}].depth`)];
+      return [`Heat source ${esc(source.id)}`, `center at x ${length(source.xM)}, ${length(source.depthM)} below grade, ${length(source.diameterM)} across, ${source.wattsPerM != null ? heat(source.wattsPerM) : `surface at ${neat(source.surfaceC!)} °C${found == null ? "" : `, which gives ${heat(found)}`}`}`, sourceOf(`${input.path}.heatSources[${i}].depth`)];
     }),
     ["Frequency", `${neat(bank.frequencyHz)} Hz`, sourceOf(`${input.path}.frequencyHz`)],
     ...(geometry ? [
@@ -320,7 +320,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   });
   section("Cable and conduit data used",
     circuits.length > 0 ? table("Cables", ["Circuit", "Cable", "Diameter: conductor / insulation / cable", "Source", "Library ID"], cableRows) : "",
-    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Centre x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) : "");
+    conduits.length > 0 && !buried ? table("Conduits", ["ID", "Conduit", "ID / OD", `Center x, y from the top left of the ${inEarth ? "outline" : "concrete"}`, "Wall ρ", "Source"], conduitRows) : "");
 
   // ---- appendix: only what the Reinforced variant changes
   const extra = input.reinforced;
@@ -335,7 +335,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     put("Envelope and rebar", pairs([
       ["Concrete envelope, width × height", `${length(box.widthM)} × ${length(box.heightM)}`],
       ["Edge distance, each side", `${length(edgeDistanceM(set))} from the outermost conduit OD: ${showLength(set.clearM * IN_PER_M, units)} clear + ${showLength(set.barDiameterM * IN_PER_M, units)} bar + ${showLength(set.coverM * IN_PER_M, units)} cover`],
-      ["Rebar", `${set.barSize} (${length(set.barDiameterM)}) at ${length(set.spacingM)} on centre at most, cage on all four sides`],
+      ["Rebar", `${set.barSize} (${length(set.barDiameterM)}) at ${length(set.spacingM)} on center at most, cage on all four sides`],
       ["Extent along the run", set.extent],
       ["Rebar in the calculation", "Rebar drawn only, not in the calculation: conservative."],
     ]));
@@ -346,7 +346,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ] as const;
     put("Depths and checks",
       table("Checks", ["Check", "Value", "Minimum", "Result"], checks.map(([name, value, least]) => [name, length(value), length(least), value < least - 1e-6 ? '<span class="over">Under the minimum</span>' : "OK"])),
-      table("Conduit depths", ["Conduit", "Grade to conduit centre", "Change vs Basic"], extra.layout.conduits.map((conduit) => {
+      table("Conduit depths", ["Conduit", "Grade to conduit center", "Change vs Basic"], extra.layout.conduits.map((conduit) => {
         const before = layout.conduits.find((item) => item.index === conduit.index);
         const depth = box.topDepthM + conduit.yM;
         return [esc(conduit.id), length(depth), before && layout.envelope ? signedLength(depth - layout.envelope.topDepthM - before.yM) : DASH];

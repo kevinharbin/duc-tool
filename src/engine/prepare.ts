@@ -264,7 +264,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
 
 /**
  * Directly buried cables that would lie inside one another. Two positions at
- * the same spot have no centre distance, so their mutual heating would be lost.
+ * the same spot have no center distance, so their mutual heating would be lost.
  */
 function buriedOverlaps(bank: NormalizedBank): Issue[] {
   const spots = bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => {
@@ -366,7 +366,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     if (gb == null) {
       errors.push({
         code: "GEOMETRIC_FACTOR",
-        message: "The bank centre is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
+        message: "The bank center is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
       });
     }
   }
@@ -379,7 +379,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
     }
     const phases = bank.conductors.filter((c) => c.circuitId === circuit.id && c.kind === "phase");
-    // Touching centres. The jacket of a 3/C cable is around all three cores, so it does not space them.
+    // Touching centers. The jacket of a 3/C cable is around all three cores, so it does not space them.
     const touchingM = !phases[0]
       ? 0
       : circuit.construction === "3/C"
