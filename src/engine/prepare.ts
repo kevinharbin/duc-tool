@@ -25,6 +25,7 @@ import {
   type GapCoefficients,
 } from "./thermal.ts";
 import { fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
+import { restingArrangement } from "./pack.ts";
 import { IN_PER_M, M_PER_FT, kmPerWToThermalOhmFt } from "./units.ts";
 import type {
   CoreAssembly,
@@ -216,10 +217,10 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
       const conduit = conduitById.get(conduitId);
       return conduit?.magnetic && !conduit.directBuried && conduit.pipeLossFactor == null;
     });
-    if (circuit.construction === "1/C" && circuit.arrangementEntered === false && steelIds.length > 0) {
+    if (circuit.construction === "1/C" && asDrawn(bank, circuit).arrangementEntered === false && steelIds.length > 0) {
       warnings.push({
         code: "STEEL_ARRANGEMENT",
-        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Choose the cable arrangement on the circuit, under Conduits & cables.`,
+        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered, and it shares the conduit or is split. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Choose the cable arrangement on the circuit, under Conduits & cables.`,
         path: circuit.id,
       });
     }
@@ -314,7 +315,21 @@ function threeCoreGeometry(circuit: NormalizedCircuit, core: NormalizedConductor
   return { assembly, coreDiameterM: assembly === "screened" ? screenedM : core.insulationOuterDiameterM };
 }
 
-export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
+/**
+ * A circuit with no arrangement entered lies as the drawing shows it. That is
+ * known where its three phase cables have one conduit to themselves.
+ */
+function asDrawn(bank: NormalizedBank, circuit: NormalizedCircuit): NormalizedCircuit {
+  if (circuit.arrangementEntered !== false || circuit.construction !== "1/C") return circuit;
+  const phases = bank.conductors.filter((item) => item.circuitId === circuit.id && item.kind === "phase");
+  const conduit = bank.conduits.find((item) => item.id === phases[0]?.conduitId);
+  if (!conduit || conduit.directBuried || phases.length !== 3 || phases.some((item) => item.conduitId !== conduit.id)) return circuit;
+  if (bank.conductors.some((item) => item.conduitId === conduit.id && item.circuitId !== circuit.id && item.kind !== "ground")) return circuit;
+  return { ...circuit, arrangement: restingArrangement(conduit.innerDiameterM, phases[0]!.jacketOuterDiameterM), arrangementEntered: true };
+}
+
+export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
+  const bank: NormalizedBank = { ...given, circuits: given.circuits.map((circuit) => asDrawn(given, circuit)) };
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
   const assumptions: string[] = [];
@@ -488,6 +503,12 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
     assumptions.push("An outside heat source is a line source in the earth with its image above grade. Heat entered as W is steady. A surface temperature is held, and the heat it gives is worked out with the heat of the cables counted.");
   }
 
+  const drawn = bank.circuits.filter((circuit, i) => circuit !== given.circuits[i]);
+  for (const [arrangement, words] of [["cradled", "side by side on the bottom of the conduit (cradled)"], ["equilateral", "in a triangle"]] as const) {
+    const ids = drawn.filter((circuit) => circuit.arrangement === arrangement).map((circuit) => circuit.id);
+    if (ids.length > 0) assumptions.push(`No cable arrangement is entered for ${ids.length > 1 ? "circuits" : "circuit"} ${ids.join(", ")}. The cables are calculated as drawn, ${words}.`);
+  }
+
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
   if (steel.length > 0) {
     assumptions.push(
@@ -496,7 +517,7 @@ export function prepare(bank: NormalizedBank, rating: RatingKind): Prepared {
   }
   if (steel.some((conduit) => conduit.pipeLossFactor == null)) {
     assumptions.push(
-      "Steel conduit wall loss Yp uses the conductor spacing, the conduit inside diameter and Rdc (Neher-McGrath, AIEE 57-660, Calculation of Losses). A flat set, or a 1/C set with no arrangement entered, uses the cradled formula. The formulas come from tests on pipe of about 8 in with three-phase cables; trade-size conduit is an extrapolation. Set pipeLossFactor to override Yp.",
+      "Steel conduit wall loss Yp uses the conductor spacing, the conduit inside diameter and Rdc (Neher-McGrath, AIEE 57-660, Calculation of Losses). A flat set, or a 1/C set whose arrangement is neither entered nor known from the drawing, uses the cradled formula. The formulas come from tests on pipe of about 8 in with three-phase cables; trade-size conduit is an extrapolation. Set pipeLossFactor to override Yp.",
     );
   }
   if (bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {

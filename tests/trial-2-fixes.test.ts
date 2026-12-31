@@ -162,9 +162,10 @@ describe("messages", () => {
     expect(codes()).not.toContain("MODE_B_FIXED_LOAD");
   });
 
-  it("clears the steel conduit warning once the arrangement is chosen, and can be set back", () => {
+  it("clears the steel conduit warning in a shared conduit once the arrangement is chosen, and can be set back", () => {
     const session = project(2, "rgs-5");
     add(session, "D1", LV);
+    add(session, "D1", LV, { arrangement: "cradled" });
     const warned = () => run(session, { command: "calc.run" }).result!.warnings.some((issue) => issue.code === "STEEL_ARRANGEMENT");
     expect(warned()).toBe(true);
     must(session, { command: "circuit.update", id: "C1", circuit: { arrangement: "cradled" } });
