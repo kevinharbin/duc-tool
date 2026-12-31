@@ -95,7 +95,7 @@ export const HELP = {
   magneticSteel: "Tick this for steel that a magnet sticks to. Current in the cables then makes extra heat in the conduit wall.",
   wallRho: "Thermal resistivity of the conduit wall: how strongly the wall material resists heat. Higher means hotter cables. Left blank, a built-in PVC conduit uses 650 °C·cm/W (6.5 K·m/W) and steel uses its own value.",
   fill: "Share of the conduit's inside area that the cables take up. Over the limit the tool warns but still runs [N11].",
-  jamRatio: "Conduit inside diameter divided by cable diameter, for three equal cables. In a certain range the three cables can wedge side by side in a bend while being pulled [N12].",
+  jamRatio: "Conduit inside diameter divided by cable diameter, for three equal cables. In a certain range the three cables can wedge side by side in a bend while being pulled [N12]. Other cables, such as a ground, do not stop the check when each is less than half the diameter of the three.",
   conduitPurpose: "What this conduit is kept for, such as Spare or Fiber. The drawing shows it while the conduit is empty, and new sets of a circuit are not put in it on their own.",
   conduitComment: "A note about this conduit. It is saved in the file and does not affect the results.",
 

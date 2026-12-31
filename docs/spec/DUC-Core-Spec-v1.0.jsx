@@ -571,7 +571,7 @@ export default function App() {
           <BulletList
             items={[
               "Fill on the combined contents of each conduit (all circuits and grounds): limit 53% / 31% / 40% by cable count [N11], area from cable ODs and the conduit ID.",
-              "Jam ratio only when the conduit holds exactly three conductors of equal OD; warning band 2.8–3.2 [N12]. Otherwise 'n/a'.",
+              "Jam ratio only when the conduit holds three conductors of equal OD and any other cable in it, such as a ground, is less than half that OD; warning band 2.8–3.2 [N12]. Otherwise 'n/a'. [N12] gives no size for the other cable; half is an engineering choice (Kevin Harbin, 2026-12-31).",
               "Failures warn loudly (banner, highlighted ducts, report, `validate` and `calc.run`) and never block.",
               "Size suggestion: each failure names the next larger trade size of the same material that clears both checks (checked size by size), with one-click Apply (one undoable change, that conduit only; spacer and overlap checks re-run). If none up to 6 in RGS / 8 in PVC works, the message says so. API: `suggestedSize` or null with a reason.",
             ]}
