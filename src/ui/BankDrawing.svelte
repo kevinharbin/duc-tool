@@ -7,6 +7,7 @@
    */
   import { nameTags, resultTags } from "../drawing/result-tags.ts";
   import { concreteCover } from "../engine/geometry.ts";
+  import { cableCircles } from "../drawing/cable-circles.ts";
   import { cableTextSize, centreLines as lines, CIRCUIT_COLOURS as COLOURS, GROUND_COLOUR, NEUTRAL_COLOUR, showLength } from "../drawing/bank-svg.ts";
   import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
   import type { BankLayout } from "../schema/layout.ts";
@@ -270,6 +271,14 @@
           {@const y = cy + cable.centre.yM * IN_PER_M}
           {@const cr = (cable.diameterM / 2) * IN_PER_M}
           <circle data-cable={cable.kind} cx={x} cy={y} r={cr} onpointerdown={(event) => pressCable(event, conduit.id, cable)} fill={overlay?.heat ? "#fff" : cable.kind === "ground" ? GROUND_COLOUR : cable.kind === "neutral" ? NEUTRAL_COLOUR : colour(cable.circuitId)} class="cable" class:loose={cable.ref != null && !locked} />
+          {#if cable.section}
+            <g data-cable-parts={cable.label}>
+              {#if !overlay}<title>{cable.section.note}</title>{/if}
+              {#each cableCircles(cable.section, overlay?.heat === true) as part, i (i)}
+                <circle data-part={part.part} cx={x + part.xM * IN_PER_M} cy={y + part.yM * IN_PER_M} r={part.radiusM * IN_PER_M} fill={part.fill} stroke={part.stroke ?? "#1c1915"} class="part" />
+              {/each}
+            </g>
+          {/if}
           {#if cable.kind !== "multiconductor"}
             <text {x} y={y + cr * 0.35} font-size={cableTextSize(cr, cable.label)} text-anchor="middle" class:light={cable.kind !== "neutral" && !overlay?.heat}>{cable.label}</text>
           {/if}
@@ -345,6 +354,7 @@
   .wall { fill: #c9c0b2; stroke: #1c1915; vector-effect: non-scaling-stroke; }
   .bore { fill: #fff; stroke: #8a8175; vector-effect: non-scaling-stroke; }
   .cable { stroke: #1c1915; stroke-width: 0.75; vector-effect: non-scaling-stroke; }
+  .part { stroke-width: 0.5; vector-effect: non-scaling-stroke; }
   .selected .wall, .conduit:focus-visible .wall { stroke: #1f5a7a; stroke-width: 3; }
   .warned .wall { fill: #f2cf7a; stroke: #8a5a00; stroke-width: 3; }
   .over .wall { stroke: #a11d1d; stroke-width: 4; }

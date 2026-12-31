@@ -9,6 +9,7 @@
 import { concreteCover } from "../engine/geometry.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import type { BankLayout } from "../schema/layout.ts";
+import { cableCircles } from "./cable-circles.ts";
 import { nameTags, resultTags } from "./result-tags.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -145,6 +146,13 @@ function drawSheet(layout: BankLayout, units: "us" | "si", projectName: string, 
         : cable.kind === "neutral" ? NEUTRAL_COLOUR
         : cable.circuitId ? CIRCUIT_COLOURS[circuits.indexOf(cable.circuitId) % CIRCUIT_COLOURS.length]! : "#6a635a";
       out.push(`<circle data-cable="${cable.kind}" cx="${n(x)}" cy="${n(y)}" r="${n(cr)}" fill="${fill}" stroke="${INK}" stroke-width="${n(line * 0.7)}"/>`);
+      if (cable.section) {
+        const title = duct ? "" : `<title>${xml(cable.section.note)}</title>`;
+        out.push(`<g data-cable-parts="${xml(cable.label)}">${title}${cableCircles(cable.section, duct?.fill != null).map((part) => {
+          const radius = part.radiusM * IN_PER_M;
+          return `<circle data-part="${part.part}" cx="${n(x + part.xM * IN_PER_M)}" cy="${n(y + part.yM * IN_PER_M)}" r="${n(radius)}" fill="${part.fill}" stroke="${part.stroke ?? INK}" stroke-width="${n(Math.min(line * 0.3, radius * 0.12))}"/>`;
+        }).join("")}</g>`);
+      }
       if (cable.kind !== "multiconductor") {
         out.push(`<text x="${n(x)}" y="${n(y + cr * 0.35)}" font-size="${n(cableTextSize(cr, cable.label))}" text-anchor="middle" fill="${duct?.fill || cable.kind === "neutral" ? INK : "#ffffff"}">${xml(cable.label)}</text>`);
       }

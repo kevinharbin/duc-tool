@@ -11,6 +11,7 @@ import { ABOUT } from "../library/help.ts";
 import { ductLabel, heatColour, heatScale, OVER_MARK, type ResultsSummary } from "../results/summary.ts";
 import type { BankLayout } from "../schema/layout.ts";
 import { cableTextSize, centreLines, showLength } from "./bank-svg.ts";
+import { cableCircles } from "./cable-circles.ts";
 import { blockName, DxfBlock, dxfFile, type DxfFormat, type DxfLayer } from "./dxf.ts";
 import { nameTags, resultTags } from "./result-tags.ts";
 
@@ -132,6 +133,7 @@ function draw(input: BankDxfInput, layout: BankLayout, name: string): DxfBlock |
       const at = [x + across(cable.centre.xM), y + up(cable.centre.yM)] as const;
       const radius = across(cable.diameterM / 2);
       out.circle("CABLES", at, radius);
+      if (cable.section) for (const part of cableCircles(cable.section)) out.circle("CABLES", [at[0] + across(part.xM), at[1] + up(part.yM)], across(part.radiusM));
       if (cable.kind === "multiconductor") continue;
       const size = cableTextSize(radius, cable.label);
       out.text("TEXT", [at[0], at[1] - size * 0.35], size, cable.label, "middle");

@@ -11,6 +11,7 @@
   import { COMMENT_LIMIT } from "../commands/limits.ts";
   import type { BankSolveReport } from "../engine/report.ts";
   import { builtinCables } from "../library/builtin.ts";
+  import CableSectionView from "./CableSectionView.svelte";
   import { isShieldedRow } from "../library/to-cable.ts";
   import { pickerCables } from "../library/vendor-csv.ts";
   import type { Session } from "../commands/dispatch.ts";
@@ -417,6 +418,7 @@
       {/if}
       {#each builtinCables.find((item) => isRaw(circuit.cable) && item.id === circuit.cable.libraryId)?.data_warnings ?? [] as item (item)}<p class="data-warning">{item}</p>{/each}
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
+      {#if !single}<CableSectionView {circuit} {units} />{/if}
       <details>
         <summary>Cable values</summary>
         {#each cableValues(circuit) as item (item.key)}

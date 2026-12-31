@@ -43,7 +43,9 @@ export interface CableRow {
   cn_wire_count?: number | null;
   temp_emerg_C?: number | null;
   overall_od_in?: number | null;
+  ground_count?: number | null;
   ground_size?: string | null;
+  ground_insulated?: boolean | null;
   jacket_material?: string | null;
   rdc_25C_ohm_kft?: number | null;
   temp_normal_C?: number | null;
