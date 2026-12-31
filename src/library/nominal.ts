@@ -88,28 +88,55 @@ export interface NominalLevelView {
 export interface NominalState {
   levels: NominalLevelView[];
   resolvedId: string | null;
+  /** Why a level is asked again, or what is only made at another insulation level. */
+  note: string | null;
   /** How many built-in cables the nominal one stands for. */
   standsFor: number;
   /** Their least and greatest overall diameter, inches. */
   odIn: [number, number] | null;
 }
 
-/** Narrows the nominal cables level by level. A level with one value, and the insulation level, need no choice. */
+const METALS: Record<string, string> = { Cu: "copper", Al: "aluminum" };
+
+/**
+ * Narrows the nominal cables level by level. A level with one value, and the
+ * insulation level, need no choice. A choice that no longer exists is asked
+ * again and never swapped for what is left, and a metal is not filled in while
+ * the other one is made at another insulation level.
+ */
 export function pickNominal(cables: readonly NominalCable[], selection: Record<string, string>): NominalState {
   let left = cables.slice();
   const levels: NominalLevelView[] = [];
+  let note: string | null = null;
   for (const level of NOMINAL_LEVELS) {
     const rank = (value: string) => (level === "size" ? sizeRank(value) : ORDER[level].indexOf(value));
     const choices = [...new Set(left.map((item) => item.kind[level]))].sort((a, b) => rank(a) - rank(b));
-    const wanted = selection[level];
-    const selected = wanted != null && choices.includes(wanted) ? wanted : choices.length === 1 || level === "insulation" ? choices[0] ?? null : null;
+    const wanted = selection[level] || null;
+    const gone = wanted != null && !choices.includes(wanted);
+    let elsewhere = false;
+    if (level === "material") {
+      const { voltage, insulation, type } = left[0]!.kind;
+      const others = cables.filter((item) => item.kind.voltage === voltage && item.kind.type === type && item.kind.insulation !== insulation && !choices.includes(item.kind.material));
+      elsewhere = others.length > 0;
+      if (elsewhere) note = `${sentence(METALS[others[0]!.kind.material]!)} is not built in for ${voltage} at ${insulation}. It is at ${[...new Set(others.map((item) => item.kind.insulation))].join(" and ")}.`;
+    }
+    const alone = choices.length === 1 && !gone && !elsewhere;
+    const selected = wanted != null && !gone ? wanted : alone || level === "insulation" ? choices[0] ?? null : null;
+    if (gone && selected == null && !elsewhere) note = `${sentence(METALS[wanted] ?? wanted)} is not built in for these choices, so choose again.`;
     if (!(choices.length === 1 && choices[0] === "")) levels.push({ level, label: LABELS[level], selected, choices });
-    if (selected == null) return { levels, resolvedId: null, standsFor: 0, odIn: null };
+    if (selected == null) return { levels, resolvedId: null, note, standsFor: 0, odIn: null };
     left = left.filter((item) => item.kind[level] === selected);
   }
   const found = left[0]!;
   const ods = found.rows.map((row) => row.overall_od_in!);
-  return { levels, resolvedId: found.row.id, standsFor: found.rows.length, odIn: [Math.min(...ods), Math.max(...ods)] };
+  return { levels, resolvedId: found.row.id, note, standsFor: found.rows.length, odIn: [Math.min(...ods), Math.max(...ods)] };
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The widest cable each nominal one stands for, inches, by row id. */
+export function widestIn(cables: readonly NominalCable[]): Map<string, number> {
+  return new Map(cables.map((item) => [item.row.id, Math.max(...item.rows.map((row) => row.overall_od_in!))]));
 }
 
 /** Asks for the real cable before the design is final. */

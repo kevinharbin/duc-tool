@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Nominal cables and the conduit size help. */
 import { describe, expect, it } from "vitest";
-import "../src/commands/register-cables.ts";
+import { nominalWidestIn } from "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { builtinCables, checkedCableIds } from "../src/library/builtin.ts";
 import { diametersWith, ductChecks, sizeFits } from "../src/library/duct-checks.ts";
 import { NOMINAL_CHOICES } from "../src/library/nominal-choices.ts";
 import { pickNominal, nominalCables, nominalGroups } from "../src/library/nominal.ts";
+import { fillValues, offeredText } from "../src/library/offered-values.ts";
+import { groupPlans, planOf } from "../src/ui/size-plan.ts";
+import { rowsFor } from "../src/ui/tables/rows.ts";
 import { bankLayout, rawBanks, type Raw } from "../src/schema/layout.ts";
 import { lowestOf } from "./nominal-rank.ts";
 
@@ -66,6 +69,40 @@ describe("nominal cables", () => {
     expect(pick({ ...LV, voltage: "15 kV" }).resolvedId).toBeNull();
   });
 
+  it("never swap a choice for what is left", () => {
+    const copper = { voltage: "35 kV", type: "Single conductors, tape shield", material: "Cu", size: "500 kcmil" };
+    const state = pick(copper);
+    expect(state.levels.at(-1)).toMatchObject({ level: "material", selected: null, choices: ["Al"] });
+    expect(state.resolvedId).toBeNull();
+    expect(state.note).toBe("Copper is not built in for 35 kV at 133%. It is at 100%.");
+    // Aluminum is not filled in either when no metal was chosen yet.
+    expect(pick({ ...copper, material: "" }).resolvedId).toBeNull();
+    expect(pick({ ...copper, material: "Al" }).resolvedId).not.toBeNull();
+    expect(pick({ ...copper, insulation: "100%" })).toMatchObject({ note: null });
+    expect(pick({ ...copper, insulation: "100%" }).resolvedId).not.toBeNull();
+    // A three-conductor cable does not become single conductors.
+    const three = pick({ ...copper, type: "Three-conductor cable, tape shield" });
+    expect(three.levels.at(-1)).toMatchObject({ level: "type", selected: null });
+    expect(three.note).toContain("choose again");
+  });
+
+  it("fill the same values whatever was chosen before", () => {
+    const blank = { insulationRho: "", jacketRho: "", shieldRdc20: "" };
+    const kinds = [...new Map(all.map((item) => [`${item.row.family}|${item.row.ins_material}|${item.row.jacket_material}`, item.row])).values()];
+    expect(kinds.length).toBeGreaterThan(8);
+    for (const from of kinds) for (const to of kinds) {
+      if (from.id === to.id) continue;
+      const direct = fillValues(null, to, blank, "us");
+      expect(direct).toEqual(offeredText(to, "us"));
+      expect(fillValues(from, to, fillValues(null, from, blank, "us"), "us"), `${from.id} to ${to.id}`).toEqual(direct);
+    }
+    // A cleared box stays clear for the same cable, and a jacket left blank on purpose stays blank for the next.
+    const mv = builtinCables.find((row) => row.id === pick(MV).resolvedId)!;
+    const other = builtinCables.find((row) => row.id === pick({ ...MV, size: "250 kcmil" }).resolvedId)!;
+    expect(fillValues(mv, mv, blank, "us")).toEqual(blank);
+    expect(fillValues(mv, other, { ...offeredText(mv, "us"), jacketRho: "" }, "us").jacketRho).toBe("");
+  });
+
   it("are marked in the circuit, the run and the report until an exact cable replaces them", () => {
     const session = project();
     const bankId = bankIn(session).id;
@@ -79,11 +116,14 @@ describe("nominal cables", () => {
     send(session, { command: "soil.set", bankId, soil: { earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", ambientEarthC: 20 } });
     const codes = () => send(session, { command: "validate", bankId }).warnings.map((issue) => issue.code);
     expect(codes()).toContain("NOMINAL_CABLE");
+    const basis = () => rowsFor("cables", { conduits: [], circuits: bankIn(session).bank.circuits as Raw[], layout: null, units: "us", unvalidatedPaths: [] })[0]!.values.basis;
+    expect(basis()).toBe("Nominal");
     send(session, { command: "calc.run", bankId });
     expect(send(session, { command: "report.export", bankId }).report!.html).toContain("Nominal, based on Southwire");
     // Another size typed in the tables, or an exact cable, is no longer the nominal one.
     send(session, { command: "circuit.update", bankId, id: "C1", cableRow: { ...cableRow, nominal: false } });
     expect(cable().nominal).toBeUndefined();
+    expect(basis()).toBe("");
     expect(codes()).not.toContain("NOMINAL_CABLE");
   });
 
@@ -137,5 +177,27 @@ describe("conduit size help", () => {
       send(session, { command: "circuit.update", bankId, id, cableRow: { id: next.id, insulationRho: "350" } });
       expect(fill(), `${id} ${next.id}`).toBeCloseTo(wanted, 6);
     }
+  });
+
+  it("allows for the widest cable a nominal one stands for", () => {
+    const session = project("sch40-pvc-2");
+    const bankId = bankIn(session).id;
+    const conduitId = String((bankIn(session).bank.conduits as Raw[])[0]!.id);
+    const id = pick({ voltage: "600 V", type: "Three-conductor VFD cable", material: "Cu", size: "12 AWG" }).resolvedId!;
+    const plan = () => planOf(bankLayout(session.document!.raw, bankId)!.conduits.find((item) => item.id === conduitId)!, bankIn(session).bank.circuits as Raw[]);
+    const smallest = (diameters: number[] | null) => sizeFits("sch40-pvc", diameters!).find((item) => item.fits)!.type.tradeSize;
+    send(session, { command: "circuit.add", bankId, conduitId, cableRow: { id, nominal: true, insulationRho: "350", shieldRdc20: "300" } });
+    expect(plan().widestM![0]! / IN).toBeCloseTo(nominalWidestIn.get(id)!, 9);
+    expect([smallest(plan().diametersM), smallest(plan().widestM)]).toEqual(["3/4", "1"]);
+    // The exact cable is just as wide as its sheet says.
+    send(session, { command: "circuit.update", bankId, id: "C1", cableRow: { id, insulationRho: "350", shieldRdc20: "300" } });
+    expect(plan().widestM).toEqual(plan().diametersM);
+  });
+
+  it("puts alike conduits of a split circuit together", () => {
+    const base = bankLayout(project().document!.raw, "B")!.conduits[0]!;
+    const plan = (id: string, d: number, typeId = "sch40-pvc-4") => ({ conduits: [{ ...base, id, typeId }], diametersM: [d], widestM: [d] });
+    const groups = groupPlans([plan("D1", 0.02), plan("D2", 0.02), plan("D3", 0.03), plan("D4", 0.02, "sch40-pvc-5")]);
+    expect(groups.map((group) => group.conduits.map((item) => item.id))).toEqual([["D1", "D2"], ["D3"], ["D4"]]);
   });
 });

@@ -11,7 +11,7 @@ import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
 import { cableFromRow, groundDiameter, rowProblem, touchingSpacingM } from "../library/to-cable.ts";
 import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
-import { pickNominal, nominalCables } from "../library/nominal.ts";
+import { nominalCables, pickNominal, widestIn } from "../library/nominal.ts";
 import type { CableRow } from "../library/types.ts";
 import {
   COMMAND_INTERFACE_VERSION,
@@ -24,6 +24,8 @@ import {
 import { registerEditorLibrary } from "./editor.ts";
 
 const nominal = nominalCables(builtinCables, checkedCableIds);
+/** The widest cable each nominal one stands for, inches, by row id. */
+export const nominalWidestIn: ReadonlyMap<string, number> = widestIn(nominal);
 const nominalIds = new Set(nominal.map((item) => item.row.id));
 
 registerCablePick((session, request) => pickCable(session, request));

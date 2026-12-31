@@ -134,6 +134,7 @@ export const HELP = {
 
   splitPlace: "The conduit this one cable lies in.",
   tableContents: "The circuits and cables in this conduit.",
+  tableBasis: "Nominal means this cable stands for others like it. Choose the exact cable before the design is final.",
   tableThermal: "Shows EXAMPLE DATA when a thermal value used here has no cited source.",
 
   // Values of one cable
@@ -273,7 +274,7 @@ export const TABLE_HELP: Record<string, Record<string, HelpKey>> = {
   },
   cables: {
     id: "circuitId", libraryId: "libraryId", family: "family", voltageLevel: "voltageLevel", cableMaterial: "material", configuration: "configuration",
-    cableSize: "size", insulationRho: "insulationRho", jacketRho: "jacketRho", shieldRdc20: "shieldResistance", example: "tableThermal",
+    cableSize: "size", insulationRho: "insulationRho", jacketRho: "jacketRho", shieldRdc20: "shieldResistance", example: "tableThermal", basis: "tableBasis",
   },
 };
 

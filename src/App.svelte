@@ -1265,6 +1265,7 @@
             <ConduitPanel
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
+              circuits={rawList(found.bank.circuits)}
               {checks}
               {standards}
               fixed={onSpacer}

@@ -7,6 +7,7 @@
   import type { StandardsValues } from "../standards/values.ts";
   import CommentBox from "./CommentBox.svelte";
   import SizeHelp from "./SizeHelp.svelte";
+  import { planOf } from "./size-plan.ts";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { shownIn } from "../schema/unit-fields.ts";
@@ -15,6 +16,7 @@
   interface Props {
     bankId: string;
     conduits: Raw[];
+    circuits: Raw[];
     layout: BankLayout;
     standards: StandardsValues;
     checks: DuctCheck[];
@@ -36,7 +38,7 @@
     /** Opens the Geometry step, where the spacers are. */
     ongeometry: () => void;
   }
-  let { bankId, conduits, layout, standards, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry }: Props = $props();
+  let { bankId, conduits, circuits, layout, standards, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other" | "none">("sch40-pvc");
   let beside = $state(false);
@@ -180,7 +182,7 @@
     {#if check && check.cableCount > 0}
       <p><Term tip="fill">Fill</Term> {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
         <Term tip="jamRatio">Jam ratio</Term> {check.jamRatio == null ? "n/a (only for exactly three equal cables)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
-      <SizeHelp {bankId} {layout} conduit={drawn} diametersM={drawn.uncounted > 0 ? null : drawn.cables.map((cable) => cable.diameterM)} {standards} {locked} {edit} />
+      <SizeHelp {bankId} {layout} plan={planOf(drawn, circuits)} {standards} {locked} {edit} />
     {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}
   {/if}
