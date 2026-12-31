@@ -35,6 +35,7 @@ import { cableRhoWarnings, soilWarnings } from "../schema/soil.ts";
 import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
+import { offeredAssumptions } from "../library/offered-values.ts";
 import { nominalAssumptions, type NominalState } from "../library/nominal.ts";
 import type { DxfBlock } from "../drawing/dxf.ts";
 import { drawingFileNames, projectPart } from "../export/file-names.ts";
@@ -500,7 +501,7 @@ function exportTables(session: Session, request: CommandRequest, format: "csv" |
   const iec = found.bank.method === "iec-style";
   const problem = iec ? null : reportProblem(session, found)?.[0] ?? null;
   const last = iec || problem ? undefined : session.runs.get(found.id)?.response;
-  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank);
+  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank, unitsOf(session.document?.raw), editorLibrary()?.row);
   const noResults = problem ? NO_RESULTS_REASON[problem.code] ?? problem.message : null;
   const warnings = noResults ? [{ code: "NO_RESULTS", message: `The file has no results. ${noResults}`, path: found.name }] : [];
   if (request.dryRun) return base(session, command, true, [], warnings);
@@ -539,7 +540,7 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
   if (problems) return base(session, command, false, problems);
   if (request.dryRun) return base(session, command, true);
   const bank = findBank(session, found.id)!;
-  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank);
+  const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank, unitsOf(session.document?.raw), editorLibrary()?.row);
   const iec = bank.method === "iec-style";
   const last = iec ? undefined : session.runs.get(found.id);
   const result = last?.response.result;
@@ -598,7 +599,7 @@ function getResults(session: Session, request: CommandRequest): CommandResponse 
   if (!run?.response.result) return base(session, "results.get", false, [{ code: "NO_RESULTS", message: `Bank ${found.name} has not been run since the project was opened. Use calc.run first.`, path: found.name }]);
   const { response } = run;
   const stale = run.inputHash !== inputHash(raw, found.bank);
-  const unvalidated = unvalidatedThermalPaths(session.document?.provenance ?? [], banks.indexOf(found), found.bank).length > 0;
+  const unvalidated = unvalidatedThermalPaths(session.document?.provenance ?? [], banks.indexOf(found), found.bank, unitsOf(session.document?.raw), editorLibrary()?.row).length > 0;
   const summary = summarize(response.result!, response.reinforcedResult, unvalidated);
   return {
     ...base(session, "results.get", response.ok, response.errors, [
@@ -676,7 +677,7 @@ export function packCalcRun(
     units: "si",
     warnings: [...(session.parsed?.warnings ?? []), ...geometryWarnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
     errors: [...(session.parsed?.errors ?? []), ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
-    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions, ...nominalAssumptions(rawList(inputs?.bank.circuits))],
+    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions, ...nominalAssumptions(rawList(inputs?.bank.circuits)), ...offeredAssumptions(rawList(inputs?.bank.circuits), unitsOf(session.document?.raw), editorLibrary()?.row)],
     result,
     reinforcedResult,
     method: result.method,
@@ -842,7 +843,7 @@ function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number]
   let run: BankDxfInput["run"] = null;
   if (options.has("results") || options.has("heat-map")) {
     const last = session.runs.get(found.id)!.response;
-    const unvalidated = unvalidatedThermalPaths(provenance, found.index, found.bank).length > 0;
+    const unvalidated = unvalidatedThermalPaths(provenance, found.index, found.bank, unitsOf(session.document?.raw), editorLibrary()?.row).length > 0;
     const bank = findBank(session, found.id)!;
     run = { summary: summarize(last.result!, last.reinforcedResult, unvalidated), ambientC: bank.ambientEarthC };
   }

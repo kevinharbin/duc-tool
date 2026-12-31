@@ -50,7 +50,7 @@ describe("the workbook", () => {
     const root = session.document!.raw;
     const bank = rawBanks(root)[0]!.bank;
     for (const { id, label } of TABLE_KINDS) {
-      const rows = rowsFor(id, { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: bankLayout(root, "North"), units, unvalidatedPaths: ["banks[0].circuits[0].cable.insulationRho"] });
+      const rows = rowsFor(id, { conduits: rawList(bank.conduits), circuits: rawList(bank.circuits), layout: bankLayout(root, "North"), units, unvalidatedPaths: [0, 1].map((i) => `banks[0].circuits[${i}].cable.insulationRho`) });
       const names: Record<string, string> = { "solve-for": "Solve for", none: "None" };
       const read = table(book[label]!);
       expect(read.length).toBe(rows.length);

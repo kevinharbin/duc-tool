@@ -225,7 +225,7 @@
     {/if}
     {#if selected.directBuried !== true}<Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       placeholder={pvcWallText(selected.typeId, units)}
-      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (IEC 60287-2-1)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
+      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (Annex B)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
   </div>
   <p class="note">{selected.directBuried === true ? "Cables laid in the earth with no conduit. The dashed circle goes round them." : selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
 {/snippet}

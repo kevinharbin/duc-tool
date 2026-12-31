@@ -119,7 +119,7 @@ Rduct = 0.012 · ρd · log10(Do / Di)
 
 Reported Rd is `n · Rduct`. When `wallRho` is omitted, ρ_th is 0.020 K·m/W (2.0 °C·cm/W, k ≈ 50 W/(m·K)). Owner note, Kevin Harbin, issue #8 comment 7327694084 (2026-12-01). A supplied `wallRho` replaces that resistivity and still uses this form. At this resistivity the wall drop is a few thousandths of a thermal ohm-foot on a typical RGS wall, negligible beside the earth path. The same bank with the wall omitted (Rd = 0) is the comparison.
 
-A built-in Sch 40 or Sch 80 PVC conduit with no `wallRho` uses 6.0 K·m/W (600 °C·cm/W), from IEC 60287-2-1 for PVC duct as listed by Cableizer (Kevin Harbin, 2026-12-23). It is one value for both schedules, because the wall thickness is counted apart. Any other nonmetallic conduit needs `wallRho`.
+A built-in Sch 40 or Sch 80 PVC conduit with no `wallRho` uses 6.5 K·m/W (650 °C·cm/W), the Annex B value for PVC [N4] (Kevin Harbin, 2026-12-31; 6.0 before that). It is one value for both schedules, because the wall thickness is counted apart. Any other nonmetallic conduit needs `wallRho`.
 
 ## 4. Concrete envelope and earth (Core §5, geometric factor)
 
@@ -236,7 +236,7 @@ Ycs, Ycp, Ysc, Yse in magnetic conduit = 1.7 × the value outside it
 
 The reported values include the 1.7. The B.8 check uses the same `Ycs`, `Ycp` and `Ysc`.
 
-The two 1/C rows equal the IEC 60287-1-1 steel-pipe coefficients as restated by Cableizer (https://www.cableizer.com/documentation/lambda_3/), converted to inches and µΩ/ft; the same page gives the 60 Hz basis and the frequency scaling. All three rows and the 1.7 were checked against a clean copy of the paper on 2026-12-24. IEC 60287-1-1 uses 1.5 where this engine uses 1.7.
+All three rows and the 1.7 were checked against a clean copy of the paper on 2026-12-24. IEC 60287-1-1 uses 1.5 where this engine uses 1.7.
 
 The formulas come from tests on pipe of about 8 in with three-phase cables, so trade-size conduit is an extrapolation and every steel conduit result stays flagged **EXAMPLE DATA**. A finite-element comparison (Grøft Design, 2025, https://docs.groftdesign.net/papers/Verification_Calculation_cables_steel_pipes_270725.pdf) found up to 62% more wall loss than the IEC formula and conductors up to 3.7 °C hotter.
 
@@ -269,7 +269,7 @@ The second line is for a source with a held surface temperature. A source that c
 Wd = 2πf · C · U0² · tan δ,   C = 2π·ε0·ε / ln(D/d)
 ```
 
-with U0 the rated voltage over √3 and D, d the diameters over and under the insulation alone [IEC 60287-1-1]. EPR has ε 3 and tan δ 0.02, XLPE 2.5 and 0.004 [IEC 60287-1-1, as listed by Cableizer; EXAMPLE DATA]. The list has 0.005 and 0.001 above 30 kV; the higher values are used throughout, so the ampacity errs low. With ε = 3 the capacitive reactance on the Southwire EPR sheets is reproduced. A cable printed with two voltage ratings uses the higher one. Unshielded cable gets 0. Shielded cable that is 15 kV or more, or looks it, but has no such values, as in an older file, gives the warning `DIELECTRIC_LOSS`. When a file with such library cable of any voltage is opened, the update of built-in data offers the values. The loss is steady, so the earth and mutual terms carry it with μ = 1. Inside the cable it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
+with U0 the rated voltage over √3 and D, d the diameters over and under the insulation alone [IEC 60287-1-1]. EPR has ε 3 and tan δ 0.02, XLPE 2.5 and 0.004 (usual values for the material, EXAMPLE DATA until they are checked against a source that can be cited). With ε = 3 the capacitive reactance on the Southwire EPR sheets is reproduced. A cable printed with two voltage ratings uses the higher one. Unshielded cable gets 0. Shielded cable that is 15 kV or more, or looks it, but has no such values, as in an older file, gives the warning `DIELECTRIC_LOSS`. When a file with such library cable of any voltage is opened, the update of built-in data offers the values. The loss is steady, so the earth and mutual terms carry it with μ = 1. Inside the cable it drops across half the insulation plus the path outside it. Each cable carries a phase label (`A`, `B`, `C`, or `N`); placements may set `phase` explicitly. Those labels set the sheath-current phasors.
 
 A shield or concentric layer between insulation and jacket is `shield` or `metallicLayer` with `form` `tape` or `wires` (or `concentric-neutral`), `rdc20`, and either a thickness or a wire size (`wireSize` or `wireDiameter`). The mean diameter may be omitted; it then sits one build outside the insulation. The jacket starts at the outside of that layer, which is the mean diameter plus the tape thickness or the wire diameter, so a wire layer given as mean diameter plus wire size does not change the overall diameter by a second, inconsistent build.
 
@@ -288,7 +288,7 @@ Ri = 0.012 · ρi · G
 
 One duct is modeled with one 3/C cable. When a 3/C cable shares its duct with another circuit, all the heat in the duct passes through one filler and one jacket. The run gives a `SHARED_DUCT_3C` warning, and the result is not verified.
 
-The filler value is an assumption, because no cable sheet gives one. Every run with a 3/C cable names its circuits and the value in the assumptions, and not as a warning (Kevin Harbin, 2026-12-31). At 13 K·m/W, the top of the range below, the built-in 3/C cables rate 1% to 4% lower, alone or in six ducts.
+The filler value is an assumption, because no cable sheet gives one. Every run with a 3/C cable names its circuits and the value in the assumptions, and not as a warning (Kevin Harbin, 2026-12-31).
 
 Three round cores touch one another inside the round jacket bore, and the filler is the pocket region between them. `Dunder` is the bore diameter, `Doverall − 2·tjacket`. `Dcore` is the outside of the copper tape on a screened core, and the insulation outside diameter on a belted or unscreened core. The ratio is `ξ = Dunder / Dcore`. The bore meets the cores when `ξ` equals `1 + 2/√3` (about 2.1547); a bore tighter than 2.155 is taken as 2.155, so the pockets stay in the result.
 
@@ -302,7 +302,7 @@ T = −ρf/(2π) · Σ ln|wk| + Σk Σm Am·Re[(a/wk)^m] + Σn dn·Re[(z/B)^n]  
 
 `rFiller` is the resistance from the mean core surface to the mean bore surface. It carries all of the crowding, in the insulation and the jacket as well as the filler, so `Ri` and the jacket keep their plain formulas. `fillerGeometricFactorG2` states the same resistance as `R = ρf/(6π)·G2`. The reported `rFiller` is that resistance in thermal ohm-feet times the phase count, the same convention as `Re`. The overall jacket is its own layer, `Rjacket = 0.012 · ρj · log10(Doverall / Dunder)` per total watt, reported the same way. Per-core `Rj` is zero so the jacket is not counted twice. `Doverall` is `overallDiameter`. The air-gap mean uses the outside of that jacket.
 
-`ρf` is 10 K·m/W, 1000 °C·cm/W, on every assembly. This is engineer direction, Kevin Harbin: issue #9, 2026-12-01, for unscreened and belted cores, and 2026-12-31 for screened cores, which took the insulation resistivity from 2026-12-24 until then. No cable sheet gives a filler value. Cableizer's parameter page for filler resistivity, read 2026-12-31, says IEC 60287-2-1 suggests 10 K·m/W for fibrous polypropylene, in a range of 6 to 13 K·m/W for cables with extruded insulation; the standard itself has not been checked. A cable with a solid rubber-like filler conducts better, and the tool then reads low. The copper tape uses 1/398 K·m/W. The duct air is taken at its starting mean temperature of 60 °C, because the crowding changes little with it.
+`ρf` is 10 K·m/W, 1000 °C·cm/W, on every assembly. This is engineer direction, Kevin Harbin: issue #9, 2026-12-01, for unscreened and belted cores, and 2026-12-31 for screened cores, which took the insulation resistivity from 2026-12-24 until then. No cable sheet gives a filler value. A cable with a solid rubber-like filler conducts better, and the tool then reads low. The copper tape uses 1/398 K·m/W. The duct air is taken at its starting mean temperature of 60 °C, because the crowding changes little with it.
 
 Checks in `tests/filler-g2.test.ts`: isothermal cores in an isothermal bore match the finite-volume solution in `tests/filler-fd.ts` within 0.5%; ten made-up cables match a separate finite-element program within 0.3%; and three line sources in one uniform material match the exact image solution. The earlier model took the bore as one temperature, which left the crowding in the jacket out. Against the same finite-element program it read 1% to 10% high in ampacity, depending on the cable.
 

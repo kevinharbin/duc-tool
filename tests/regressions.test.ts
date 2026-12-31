@@ -278,7 +278,7 @@ describe("steel conduit loss", () => {
   });
 
   it("equals the metric steel-pipe coefficients for 1/C sets", () => {
-    // IEC 60287-1-1 steel-pipe clause as restated by Cableizer: mm and Ω/m, 60 Hz.
+    // IEC 60287-1-1 steel-pipe clause: mm and Ω/m, 60 Hz.
     const metric = (s: number, d: number) => {
       const ohmPerM = 25e-6 / 0.3048;
       return (1e-5 * (s * 1.2 * 25.4 + d * 4 * 25.4)) / ohmPerM;
@@ -292,7 +292,7 @@ describe("steel conduit loss", () => {
     // Three round cores in contact lose the same as three single conductors in a triangle.
     expect(at("threeConductor") / at("triangular")).toBeCloseTo(1, 2);
     expect(at("cradled", { rdc: 50 })).toBeCloseTo(at("cradled") / 2, 12);
-    // Cableizer lists 0.760 at 50 Hz.
+    // (50/60)^1.5 is 0.760.
     expect(at("cradled", { hz: 50 }) / at("cradled")).toBeCloseTo(0.76, 2);
     expect(at("triangular", { spacingIn: 0.4 })).toBe(0);
   });

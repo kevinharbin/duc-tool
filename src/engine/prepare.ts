@@ -541,7 +541,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     const assemblies = [...new Set(multicore.map((circuit) => circuit.coreAssembly ?? "unscreened"))];
     const ids = multicore.map((circuit) => circuit.id).join(", ");
     assumptions.push(
-      `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}. At 1300 °C·cm/W, the top of the published range, the rating would be up to about 4% lower.`,
+      `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}.`,
     );
     assumptions.push(
       `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,

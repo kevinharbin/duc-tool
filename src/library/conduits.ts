@@ -8,16 +8,16 @@
  */
 
 /**
- * PVC conduit wall, 6.0 K·m/W = 600 °C·cm/W. One value for Sch 40 and Sch 80:
+ * PVC conduit wall, 6.5 K·m/W = 650 °C·cm/W. One value for Sch 40 and Sch 80:
  * it is a property of the material, and the wall thickness is counted apart.
  */
-export const PVC_WALL_THERMAL_RESISTIVITY_KM_PER_W = 6;
+export const PVC_WALL_THERMAL_RESISTIVITY_KM_PER_W = 6.5;
 
 export const PVC_WALL_THERMAL_RESISTIVITY_SOURCE =
-  "IEC 60287-2-1, thermal resistivity of PVC duct, as listed by Cableizer (symbol ρd). Chosen by Kevin Harbin, 2026-12-23";
+  "Annex B, thermal resistivity of PVC [N4]";
 
 /** Said once for a bank, however many conduits use the value. */
-export const PVC_WALL_LINE = `PVC conduits with no wall thermal resistivity entered use 6.0 K·m/W (600 °C·cm/W). ${PVC_WALL_THERMAL_RESISTIVITY_SOURCE}.`;
+export const PVC_WALL_LINE = `PVC conduits with no wall thermal resistivity entered use 6.5 K·m/W (650 °C·cm/W). ${PVC_WALL_THERMAL_RESISTIVITY_SOURCE}.`;
 
 export type ConduitMaterial = "sch40-pvc" | "sch80-pvc" | "rgs";
 

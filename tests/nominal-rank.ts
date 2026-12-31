@@ -19,7 +19,7 @@ export function referenceAmps(row: CableRow, ducts = 1, bonding?: string): numbe
     banks: [{
       id: "B", name: "nominal", frequencyHz: 60, ambientEarthC: "20 C", earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", method: "neher-mcgrath", solveMode: "A", installation: "duct-bank",
       envelope: { topDepth: "30 in", width: `${14 + 11 * (ducts - 1)} in`, height: "14 in" },
-      conduits: ids.map((i) => ({ id: `D${i}`, x: `${7 + 11 * i} in`, y: "7 in", innerDiameter: `${outer - 2 * wall} in`, wallThickness: `${wall} in`, wallRho: "600 Ccm/W", metallic: false, magnetic: false })),
+      conduits: ids.map((i) => ({ id: `D${i}`, x: `${7 + 11 * i} in`, y: "7 in", innerDiameter: `${outer - 2 * wall} in`, wallThickness: `${wall} in`, wallRho: "650 Ccm/W", metallic: false, magnetic: false })),
       circuits: ids.map((i) => ({ id: `C${i}`, conduitId: `D${i}`, role: "solve-for", loadFactor: 1, phases: 3, construction, bonding: bonding && shielded ? bonding : shielded ? "single-point" : "none", ...(overallDiameter ? { overallDiameter } : {}), cable })),
     }],
   });

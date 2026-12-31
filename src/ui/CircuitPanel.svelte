@@ -379,7 +379,7 @@
           offer.insulationRho && `insulation ${offer.insulationRho}`,
           offer.jacketRho && `jacket ${offer.jacketRho}`,
         ].filter(Boolean).join(", ")}{#if offer.insulationRho || offer.jacketRho}{" "}{units === "us" ? "C·cm/W" : "K·m/W"} ({OFFERED_RHO_SOURCE}){/if}{#if needsShield && offer.shieldRdc20}; shield {offer.shieldRdc20} {units === "us" ? "µΩ/ft" : "Ω/m"}, the least it can be for its printed size. A real tape is higher, so this gives a lower ampacity{/if}.
-        Marked EXAMPLE DATA.
+        The report lists them as assumptions.
         {#if !taken}<button type="button" disabled={locked} onclick={takeOffer}>Use the offered values</button>{/if}</p>
     {/if}
     {#each planned as plan (plan.conduits.map((item) => item.id).join())}<SizeHelp {bankId} {layout} {plan} {standards} planned {locked} {edit} />{/each}

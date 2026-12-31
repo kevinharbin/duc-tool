@@ -67,6 +67,8 @@
   import { solveApart, solveInWorker, type WorkerSolveHandle, type WorkerSolveOutcome } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
   import ProjectPanel from "./ui/ProjectPanel.svelte";
+  import { builtinCables } from "./library/builtin.ts";
+  import { findRow } from "./library/picker.ts";
   import { originIn, shown } from "./ui/edit-types.ts";
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
   import { keepNewLayout, readNewLayout } from "./ui/layout-choice.ts";
@@ -198,6 +200,7 @@
     runnable: Boolean(selectedBankId) && !readOnly,
     fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
   }));
+  let units = $derived<"us" | "si">(project?.units === "si" ? "si" : "us");
   let view = $derived(
     shellView({
       bank,
@@ -207,6 +210,8 @@
       provenance,
       bankIndex,
       raw: found?.bank ?? null,
+      units,
+      cableRow: (id) => findRow(builtinCables, id),
     }),
   );
   let summary = $derived(shownRun.response?.result ? summarize(shownRun.response.result, shownRun.response.reinforcedResult, view.unvalidatedPaths.length > 0) : null);
@@ -239,7 +244,6 @@
       ? { conduits: ids, circuits: [...new Set(ids.flatMap((id) => layout.conduits.find((item) => item.id === id)?.circuitIds ?? []))] }
       : { conduits: layout.conduits.filter((item) => ids.some((id) => item.circuitIds.includes(id))).map((item) => item.id), circuits: ids };
   });
-  let units = $derived<"us" | "si">(project?.units === "si" ? "si" : "us");
 
   function onFile(event: Event) {
     const input = event.currentTarget as HTMLInputElement;

@@ -9,6 +9,7 @@ import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { ProvenanceEntry } from "../schema/document.ts";
 import { IN_PER_M } from "../engine/units.ts";
+import type { RowLookup } from "../library/offered-values.ts";
 import type { Raw } from "../schema/layout.ts";
 import { exampleFlagsOf, unvalidatedThermalPaths, type ExampleFlag } from "../results/example-data.ts";
 import { loadEntered } from "../results/summary.ts";
@@ -177,9 +178,12 @@ export function shellView(input: {
   bankIndex: number;
   /** The bank as the file has it, for its recorded soil sources. */
   raw?: Raw | null;
+  units?: "us" | "si";
+  /** Finds a built-in cable, to tell an offered value from a typed one. */
+  cableRow?: RowLookup;
 }): ShellView {
   const iec = input.method === "iec-style" || input.bank?.method === "iec-style" || input.report?.method === "iec-style";
-  const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex, input.raw) : [];
+  const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex, input.raw, input.units, input.cableRow) : [];
   const exampleFlags = exampleFlagsOf(input.report, input.reinforced);
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {

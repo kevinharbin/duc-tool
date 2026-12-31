@@ -12,6 +12,7 @@ import { edgeDistanceM } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_FT } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ABOUT, BONDING } from "../library/help.ts";
+import { offeredAssumptions } from "../library/offered-values.ts";
 import { nominalAssumptions } from "../library/nominal.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
 import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
@@ -369,10 +370,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   }
 
   // ---- end matter
-  const everything = [...sections, ...appendix].join("");
-  const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
-  section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
-  section("Assumptions and limitations", list([
+  const assumptions = list([
     ...(iec ? [] : ["Steady state, with daily load variation by the load-factor method."]),
     `One soil thermal resistivity for the whole site${bank.envelope && !inEarth ? ", plus the concrete envelope" : ""}.`,
     ...(circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
@@ -383,8 +381,13 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...(conduits.some((conduit) => conduit.metallic === false && pvcWallRho(conduit.typeId) != null && conduit.wallRho == null && conduit.wallThermalResistivity == null) ? [PVC_WALL_LINE] : []),
     ...soilAssumptions(raw),
     ...nominalAssumptions(circuits),
+    ...offeredAssumptions(circuits, units, input.library?.row),
     ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
-  ]));
+  ]);
+  const everything = [...sections, ...appendix, assumptions].join("");
+  const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
+  section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
+  section("Assumptions and limitations", assumptions);
   section("Record", `<table class="head"><tbody>${[
     ["Code edition", project.codeEdition],
     ["Standards data", `${STANDARDS_MODULE} ${STANDARDS_MODULE_VERSION}${input.override ? `, replaced in part by ${input.override.name} (${input.override.source}): ${overrideLines(input.override).join("; ") || "values equal the built-in ones"}` : ""}`],

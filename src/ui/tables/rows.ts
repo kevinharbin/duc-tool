@@ -102,7 +102,7 @@ export function rowsFor(
   if (kind === "positions" || kind === "conduits") {
     return input.conduits.map((conduit, index) => conduitRow(kind, conduit, index, input));
   }
-  return input.circuits.map((circuit) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, input.unvalidatedPaths, input.units, input.ownCables ?? [])));
+  return input.circuits.map((circuit, index) => (kind === "circuits" ? circuitRow(circuit) : cableRow(circuit, index, input.unvalidatedPaths, input.units, input.ownCables ?? [])));
 }
 
 function conduitRow(
@@ -170,7 +170,7 @@ function circuitRow(circuit: Raw): SheetRow {
   };
 }
 
-function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", ownCables: OwnCable[]): SheetRow {
+function cableRow(circuit: Raw, index: number, unvalidatedPaths: string[], units: "us" | "si", ownCables: OwnCable[]): SheetRow {
   const id = shown(circuit.id);
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const libraryId = shown(cable.libraryId);
@@ -178,7 +178,7 @@ function cableRow(circuit: Raw, unvalidatedPaths: string[], units: "us" | "si", 
   const row = libraryId ? findRow(builtinCables, libraryId) ?? own?.row : undefined;
   const selection = cableSelectionOf(row);
   const shield = isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null;
-  const example = unvalidatedPaths.some((path) => path.includes(`circuits`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
+  const example = unvalidatedPaths.some((path) => path.includes(`circuits[${index}].`) && (path.endsWith(".insulationRho") || path.endsWith(".jacketRho")))
     || (libraryId !== "" && !checkedCableIds.has(libraryId) && own?.approved !== true);
   return {
     id,

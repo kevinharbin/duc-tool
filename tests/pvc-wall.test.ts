@@ -27,10 +27,10 @@ const amps = (session: ReturnType<typeof bank>) => {
 const wall = (session: ReturnType<typeof bank>) => session.parsed!.banks[0]!.conduits.map((item) => item.wallRhoKmPerW);
 
 describe("PVC wall thermal resistivity", () => {
-  it.each(["sch40-pvc-4", "sch80-pvc-4"])("is 600 °C·cm/W for a blank %s, the same as when it is entered", (typeId) => {
+  it.each(["sch40-pvc-4", "sch80-pvc-4"])("is 650 °C·cm/W for a blank %s, the same as when it is entered", (typeId) => {
     const blank = bank(typeId);
-    expect(wall(blank)).toEqual([6, 6]);
-    expect(amps(blank).normal!.circuits).toEqual(amps(bank(typeId, "600 Ccm/W")).normal!.circuits);
+    expect(wall(blank)).toEqual([6.5, 6.5]);
+    expect(amps(blank).normal!.circuits).toEqual(amps(bank(typeId, "650 Ccm/W")).normal!.circuits);
   });
 
   it("keeps an entered value", () => {
@@ -42,10 +42,10 @@ describe("PVC wall thermal resistivity", () => {
     const done = executeCommand(session, { command: "calc.run" });
     expect(done.assumptions!.filter((line) => line === PVC_WALL_LINE)).toHaveLength(1);
     const html = (from: typeof session) => executeCommand(from, { command: "report.export" }).report!.html;
-    expect(html(session).split("IEC 60287-2-1, thermal resistivity of PVC duct")).toHaveLength(2);
-    const entered = bank("sch40-pvc-4", "600 Ccm/W");
+    expect(html(session).split("Annex B, thermal resistivity of PVC")).toHaveLength(2);
+    const entered = bank("sch40-pvc-4", "650 Ccm/W");
     amps(entered);
-    expect(html(entered)).not.toContain("IEC 60287-2-1");
+    expect(html(entered)).not.toContain("Annex B, thermal resistivity of PVC");
     expect(unvalidatedThermalPaths(session.document!.provenance, 0, null).filter((path) => path.includes("wallRho"))).toEqual([]);
   });
 
@@ -60,17 +60,17 @@ describe("PVC wall thermal resistivity", () => {
     const session = bank("sch40-pvc-4", "480 Ccm/W");
     const update = (conduit: Record<string, unknown>) => expect(executeCommand(session, { command: "conduit.update", bankId: "B", id: "D1", conduit }).errors).toEqual([]);
     update({ wallRho: "" });
-    expect(wall(session)[0]).toBe(6);
+    expect(wall(session)[0]).toBe(6.5);
     update({ typeId: "rgs-4" });
     expect(wall(session)[0]).toBe(0.02);
     update({ typeId: "sch80-pvc-4" });
-    expect(wall(session)[0]).toBe(6);
+    expect(wall(session)[0]).toBe(6.5);
   });
 
   it("shows in the conduit table in project units", () => {
     const conduits = [{ id: "D1", typeId: "sch40-pvc-4" }, { id: "D2", typeId: "rgs-4" }, { id: "D3", typeId: "sch40-pvc-4", wallRho: "480 Ccm/W" }];
     const shown = (units: "us" | "si") => rowsFor("conduits", { conduits, circuits: [], layout: null, units, unvalidatedPaths: [] }).map((row) => row.values.wallRho);
-    expect(shown("us")).toEqual(["600", "", "480"]);
-    expect(shown("si")[0]).toBe("6");
+    expect(shown("us")).toEqual(["650", "", "480"]);
+    expect(shown("si")[0]).toBe("6.5");
   });
 });
