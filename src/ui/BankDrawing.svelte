@@ -58,7 +58,9 @@
     top: Math.max(0, ...conduits.map((c) => -(c.yM - c.outerDiameterM / 2) * IN_PER_M)),
     low: Math.max(0, ...conduits.map((c) => (c.yM + c.outerDiameterM / 2) * IN_PER_M - height)),
   });
-  let noteLines = $derived((layout.heatNotes?.length ?? 0) * 1.1);
+  let notes = $derived([...(layout.drawingNotes ? [layout.drawingNotes] : []), ...(layout.heatNotes ?? [])]);
+  /** End of the lines to the conduit spacings, under the concrete. Notes and the lower margin follow it. */
+  let under = $derived(height + out.low + pad * 0.62);
   let tapeY = $derived(layout.warningTape?.shown && layout.envelope ? -text * 2.4 : null);
   let viewTop = $derived(Math.min(-pad * 0.7 - out.top, (tapeY ?? 0) - text * 1.8));
   let viewRight = $derived(pad * ((layout.warningTape?.shown || (layout.bareGrounds?.length ?? 0) > 0 || out.right > 0) ? 1.8 : 1));
@@ -202,7 +204,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svg
   bind:this={svg}
-  viewBox={`${-pad - out.left} ${viewTop} ${width + pad + viewRight + out.left + out.right} ${height + out.low + pad * 1.9 + noteLines * text - viewTop}`}
+  viewBox={`${-pad - out.left} ${viewTop} ${width + pad + viewRight + out.left + out.right} ${under + text * (1 + 1.1 * notes.length) - viewTop}`}
   class:placing={placingM != null}
   aria-label={`Cross-section of ${layout.name}. The arrow keys move between conduits.`}
   onpointermove={move}
@@ -226,7 +228,7 @@
   {/if}
 
   {#each columns as x, i (x)}
-    <line x1={x} x2={x} y1={height * 0.98} y2={height + out.low + pad * 0.62} class="extension" />
+    <line x1={x} x2={x} y1={height * 0.98} y2={under} class="extension" />
     {#if i > 0}
       <line x1={columns[i - 1]} x2={x} y1={height + out.low + pad * 0.5} y2={height + out.low + pad * 0.5} class="dimension" />
       <text x={(columns[i - 1]! + x) / 2} y={height + out.low + pad * 0.5 - text * 0.35} font-size={text} text-anchor="middle">{show(x - columns[i - 1]!)}</text>
@@ -327,12 +329,9 @@
     <line x1="0" x2={width} y1={tapeY} y2={tapeY} class="tape" />
     <text x="0" y={tapeY - text * 0.35} font-size={text * 0.75}>Warning tape {show((layout.warningTape?.depthM ?? 0) * IN_PER_M)} {units === "us" ? "in" : "mm"} below grade</text>
   {/if}
-  {#each layout.heatNotes ?? [] as note, i (i)}
-    <text x="0" y={height + out.low + pad * 1.55 + text * 1.1 * (i + (layout.drawingNotes ? 1 : 0))} font-size={text * 0.8}>{note}</text>
+  {#each notes as note, i (i)}
+    <text x="0" y={under + text * (1.4 + 1.1 * i)} font-size={text * 0.8}>{note}</text>
   {/each}
-  {#if layout.drawingNotes}
-    <text x="0" y={height + out.low + pad * 1.55} font-size={text * 0.8}>{layout.drawingNotes}</text>
-  {/if}
   {#if carry?.moved}
     <circle cx={carry.x * IN_PER_M} cy={carry.y * IN_PER_M} r={(carry.cable.diameterM / 2) * IN_PER_M} class="ghost" />
   {/if}
