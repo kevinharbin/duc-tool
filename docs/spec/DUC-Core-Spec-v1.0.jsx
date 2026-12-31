@@ -233,7 +233,7 @@ export default function App() {
           <BulletList
             items={[
               "ρ is a required user input for earth and concrete; the tool never infers it.",
-              "Offered default: 90 °C·cm/W for earth [N4], grayed until accepted or overwritten.",
+              "Offered default: 90 °C·cm/W for earth and 55 for concrete [N4], grayed until accepted or overwritten.",
               "Hints: moist soil 60–90, dry or sandy soil 120 and up, concrete 55–85 °C·cm/W; warning outside 30–300.",
               "Each ρ and the ambient temperature record their source (IEEE 442 field test or field measurement, lab test, geotech report, published soil temperatures, assumed). A value with no recorded source is marked EXAMPLE DATA; an assumed one is listed with the assumptions (Kevin, 2026-12-31). Earth ρ, concrete ρ and ambient temperature are definite numbers only (Kevin, 2026-12-01).",
               "There is no ± input and no uncertainty band. Results use the entered numbers.",

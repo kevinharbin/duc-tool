@@ -15,7 +15,7 @@ export interface StandardsValues {
   /** Jam ratio band for three equal cables, ends included. */
   N12: { low: number; high: number };
   /** Defaults offered for a blank soil entry. */
-  N4: { earthRhoCcmPerW: number; ambientEarthC: number };
+  N4: { earthRhoCcmPerW: number; concreteRhoCcmPerW: number; ambientEarthC: number };
 }
 
 export const BUILTIN_VALUES: Readonly<StandardsValues> = {
@@ -27,7 +27,7 @@ export const BUILTIN_VALUES: Readonly<StandardsValues> = {
 const ALLOWED: { [K in keyof StandardsValues]: Record<string, [low: number, high: number]> } = {
   N11: { one: [1, 100], two: [1, 100], more: [1, 100] },
   N12: { low: [1, 10], high: [1, 10] },
-  N4: { earthRhoCcmPerW: [1, 2000], ambientEarthC: [-50, 60] },
+  N4: { earthRhoCcmPerW: [1, 2000], concreteRhoCcmPerW: [1, 2000], ambientEarthC: [-50, 60] },
 };
 
 export const STANDARDS_FILE_TYPE = "duc.standards";

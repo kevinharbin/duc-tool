@@ -34,11 +34,11 @@
   /** Set while the entered-value box is open but still empty. */
   let entering = $state(false);
 
-  let earthDefault = $derived(units === "us" ? `${defaults.earthRhoCcmPerW} Ccm/W` : `${defaults.earthRhoCcmPerW / 100} K·m/W`);
+  const rhoText = (ccmPerW: number) => (units === "us" ? `${ccmPerW} Ccm/W` : `${ccmPerW / 100} K·m/W`);
   let inEarth = $derived(bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable");
   let values = $derived(([
-    { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: earthDefault },
-    { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: "" },
+    { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: rhoText(defaults.earthRhoCcmPerW) },
+    { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: rhoText(defaults.concreteRhoCcmPerW) },
     { key: "ambientEarthC", tip: "ambientEarth", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
   ] as const).filter((item) => item.key !== "concreteRho" || !inEarth).map((item) => {
     const key = bank[item.key] == null && bank[item.alias] != null ? item.alias : item.key;
@@ -87,7 +87,7 @@
   const removeSource = (index: number) => (problem = update({ heatSources: sources.filter((_, i) => i !== index).map(plain) }) ?? "");
 
   function useCautious() {
-    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} Ccm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`, concreteRhoSource: ASSUMED } }) ?? "";
+    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: rhoText(CAUTIOUS_CONCRETE_CCM_PER_W), concreteRhoSource: ASSUMED } }) ?? "";
   }
 
   function chooseSource(event: Event, key: string) {
@@ -132,7 +132,7 @@
       <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} [N4]</button></p>
     {/if}
     {#if item.key === "concreteRho" && !item.value}
-      <p class="offer">Not set. {units === "us" ? `${CAUTIOUS_CONCRETE_CCM_PER_W} C·cm/W` : `${CAUTIOUS_CONCRETE_CCM_PER_W / 100} K·m/W`} is the cautious end of the usual range. <button type="button" disabled={locked} onclick={useCautious}>Use it as an assumption</button></p>
+      <p class="offer">{rhoText(CAUTIOUS_CONCRETE_CCM_PER_W)} is the cautious end of the usual range. <button type="button" disabled={locked} onclick={useCautious}>Use it as an assumption</button></p>
     {/if}
     {#if item.range}<p class="hint" role="status">{item.range}</p>{/if}
   </div>
