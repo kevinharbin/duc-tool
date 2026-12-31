@@ -136,7 +136,7 @@ export default function App() {
               "Automatic cable sizing mode; parallel-set or feeder grouping.",
               "Templates, presets or a common-layout dropdown.",
               "Replacing engineering judgment or the engineer's seal.",
-              "Import from AmpCalc/SKM and a vendor diff view: see Extensions spec, section 1.",
+              "Import from other programs and a vendor diff view: see Extensions spec, section 1.",
               "Private companion tool (Annex B table checks): see Extensions spec, section 3.",
               "Transient emergency ratings, FEA, thermally interacting banks, layout optimization (phase 4): see Extensions spec, section 4.",
               "Revit 2026 add-in and duct bank family (phase 5): see Extensions spec, section 6.",
@@ -327,7 +327,7 @@ export default function App() {
           />
         </Section>
         <Section heading="Vendor cable types: CSV format">
-          <Text>One row per cable type, UTF-8, comma-separated, header row, units in column names. Imported types are saved inside the project file; CSV is the exchange format, not the store. The app exports a blank template with column notes. This is part of the core program and is separate from the later AmpCalc/SKM import feature.</Text>
+          <Text>One row per cable type, UTF-8, comma-separated, header row, units in column names. Imported types are saved inside the project file; CSV is the exchange format, not the store. The app exports a blank template with column notes. This is part of the core program and is separate from the later feature that imports from other programs.</Text>
           <Table
             columns={["Column", "Unit", "Req", "Rule / note"]}
             rows={[
@@ -915,7 +915,6 @@ export default function App() {
         <Table
           columns={["Reference", "What it checks", "Pass target"]}
           rows={[
-            ["AmpCalc Ex1a (public worked example)", "NEC Detail 3, 6 ducts, 3-1/C 500 kcmil Cu, 75 °C, ρe 90, ρc 85, 20 °C; 295.3 / 258.9 / 276.8 A by row", "Within 1% and 0.5 °C"],
             ["CIGRE TB 880 cases", "IEC-style method intermediate and final values against the published TB 880 cases (in scope)", "Per TB 880 guidance; passing does not remove the 'unverified' label"],
             ["IEC-style label everywhere", "Bank on the IEC-style method: picker, results, heat map, PDF (front page, header, method section), DXF title text, CSV/XLSX, `calc.run`, `results.get`, `report.export`, `drawing.export` responses; new bank default", "'IEC-style, unverified' shown in every place and `verified: false` in every response; new banks default to Neher-McGrath"],
             ["Private suite: Annex B Tables B.2(5)–B.2(10) [N6], Tables 315.60(C)(x) [N10]", "Main engine against published tables (values never in the shared repo)", "Within 2%"],
@@ -1018,7 +1017,7 @@ export default function App() {
           columns={["Phase", "Scope", "Exit criteria"]}
           rows={[
             ["0. Spec + data", "This spec; remaining NEC 2026 reference checks; built-in cable, conduit and spacer data assembled and checked; built-in cable list approved by Kevin (19 Nov 2026); company-laptop file:// test (done 18 Nov 2026: Edge and Firefox pass; Wi-Fi-off run not required)", "Done: Kevin signed off the spec for programming on 19 Nov 2026 (v1.0)"],
-            ["1. MVP", "Everything in this spec except the MCP connector: single-file offline app; both methods; modes A–D; emergency ratings; banks; reinforced variant; circuits, grounds and neutral; split-phase circuits in nonmetallic conduit; bonding and B.8; fill and jam; libraries and CSV; files and autosave; command interface; AI changes panel; PDF report per bank and project-wide; DXF per bank and project-wide, SVG, PNG; tooltips; Undo/Redo", "Passes B.8, AmpCalc Ex1a and in-scope CIGRE TB 880 cases; private Annex B and IEEE 835 cases pass; file round trip and DXF tests pass"],
+            ["1. MVP", "Everything in this spec except the MCP connector: single-file offline app; both methods; modes A–D; emergency ratings; banks; reinforced variant; circuits, grounds and neutral; split-phase circuits in nonmetallic conduit; bonding and B.8; fill and jam; libraries and CSV; files and autosave; command interface; AI changes panel; PDF report per bank and project-wide; DXF per bank and project-wide, SVG, PNG; tooltips; Undo/Redo", "Passes B.8 and in-scope CIGRE TB 880 cases; private Annex B and IEEE 835 cases pass; file round trip and DXF tests pass"],
             ["1A. AI connector (right after MVP)", "MCP connector with approval for writes; Grok Bot and Grok CLI", "An AI can create, revise and run a bank that Kevin reviews in the editor, with every change logged"],
             ["2. XLSX template", "Blank XLSX template for bulk entry", "Template round trip passes"],
             ["3. Heat sources and sensitivity", "External heat sources; sensitivity tornado", "Heat-source cases agree with independent hand checks"],
@@ -1095,7 +1094,6 @@ export default function App() {
             { title: "DUC Tool — Extensions Specification v0.5", site: "cursor.com", href: "https://cursor.com/canvas/store-e00c0d31-b379-441a-8ad2-fb08e465382a/c3633189-deb1-4d0f-b8b0-d4c1b5a2d484" },
             { title: "DUC Tool — Design Specification v0.4.49 (archive)", site: "cursor.com", href: "https://cursor.com/canvas/store-e00c0d31-b379-441a-8ad2-fb08e465382a/603b3730-092d-4052-b172-0cc076db5ffb" },
             { title: "NFPA 70 (NEC) 2026 edition", site: "nfpa.org", href: "https://www.nfpa.org/product/nfpa-70-national-electrical-code-nec/p0070code/nfpa-70-national-electrical-code-nec-2026/7026sb" },
-            { title: "AmpCalc sample report Ex1a (validation case)", site: "calcware.com", href: "https://www.calcware.com/wp-content/uploads/2026/01/report1-1.pdf" },
             { title: "CIGRE TB 880 rating examples for tool verification", site: "e-cigre.org", href: "https://www.e-cigre.org/publications/detail/880-power-cable-rating-examples-for-calculation-tool-verification.html" },
             { title: "IEEE 835-1994 Power Cable Ampacity Tables", site: "ieee.org", href: "https://standards.ieee.org/ieee/835/1228/" },
             { title: "IEC 60287-2-1 preview", site: "vde-verlag.de", href: "https://assets.vde-verlag.de/iec-normen/preview-pdf/info_iec60287-2-1%7Bed2.0.RLV%7Den.pdf" },

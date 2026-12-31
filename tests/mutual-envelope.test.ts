@@ -2,7 +2,7 @@
 /**
  * Mutual heating inside a concrete envelope, checked against an independent
  * conduction solution at earth and concrete resistivities that differ widely.
- * AmpCalc Ex1a is at 90/85, where a missing concrete term does not show.
+ * At close values, such as 90/85, a missing concrete term does not show.
  * Every input here is made up for the test.
  */
 import { describe, expect, it } from "vitest";

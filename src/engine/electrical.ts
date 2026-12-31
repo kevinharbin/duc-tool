@@ -3,18 +3,17 @@
  * DC resistance, temperature scaling, skin effect and proximity effect.
  *
  * Copper 10.371 Ω·cmil/ft at 20 °C is 100% IACS. The aluminum companion
- * 17.002 Ω·cmil/ft is the figure printed with it in the public AmpCalc Ex1a
- * library data (CalcWare, report Ex1a). Temperature coefficients are the
+ * 17.002 Ω·cmil/ft is 61.0% IACS. Temperature coefficients are the
  * usual 20 °C values for annealed copper and aluminum.
  *
  * The skin argument is the Bessel argument
  *   x = sqrt(8 π f k 1e-7 / Rdc)
  * with Rdc in Ω/m. For x ≤ 2.8 the loss fraction is x^4 / (192 + 0.8 x^4);
- * above that, -0.136 - 0.0177 x + 0.0563 x^2. Both the public AmpCalc Ex1a
- * skin factor and the Linenbrink 2014 worked example land on this polynomial.
+ * above that, -0.136 - 0.0177 x + 0.0563 x^2. The Linenbrink
+ * 2014 worked example lands on this polynomial.
  *
  * Proximity for two or three single conductors (equilateral / trefoil),
- * written in our notation and checked against those same two public examples:
+ * written in our notation and checked against that same example:
  *   Ycp = F(x) (dc/S)^2 [ 0.312 (dc/S)^2 + 1.18 / (F(x) + 0.27) ]
  * where S is the center-to-center spacing of the phase conductors.
  */

@@ -4,15 +4,14 @@
  * Multiply a thermal-ohm-foot value by watts per foot to get a temperature rise.
  *
  * The 0.012 factor is Neher's rounded inch/log10 constant. The exact
- * conversion ln(10)/(2 π × 30.48) is 0.012023. The rounded factor is what
- * the public AmpCalc Ex1a intermediates reproduce, so the engine uses it.
+ * conversion ln(10)/(2 π × 30.48) is 0.012023. The engine uses
+ * the rounded factor, as the 1957 paper does.
  *
  * Sources for the structure (equations are in our notation in docs/ENGINE.md):
  * - J. H. Neher and M. H. McGrath, AIEE 57-660 (1957), by section, no text copied.
  * - T. L. Linenbrink, "Carefully use the Neher-McGrath formula", CSE July 2014, errata.
  * - G. C. Newton, "Understanding the Neher-McGrath Calculation" (2000), for the
  *   three duct-gap coefficient sets and the circumscribing-diameter factors.
- * - Public AmpCalc Ex1a report (CalcWare), used as the numeric check.
  */
 
 /** Gap coefficients. A is thermal-ohm-foot; B and C are per inch and per inch-°C. */
@@ -89,7 +88,7 @@ export function cylindricalResistance(rhoCcmPerW: number, outerIn: number, inner
 
 /**
  * Air-gap resistance per total watt in the conduit (all conductors together).
- * Thermal ohm-foot. AmpCalc's Rsd equals this value times the conductor count
+ * Thermal ohm-foot. The reported Rsd equals this value times the conductor count
  * when every conductor carries the same loss.
  */
 export function gapResistancePerTotalWatt(
@@ -143,7 +142,7 @@ export function steelDuctWallPerTotalWatt(rhoCcmPerW: number, outerIn: number, i
 
 /**
  * Equivalent radius of a rectangular envelope, inches.
- * x1 is the shorter side. Checked against AmpCalc Ex1a (Gb = 0.857).
+ * x1 is the shorter side.
  */
 export function equivalentRadiusIn(widthIn: number, heightIn: number): number {
   const x1 = Math.min(widthIn, heightIn);
@@ -194,7 +193,6 @@ export interface EarthResistanceInput {
  *
  * At μ = 1 with a concrete envelope this is
  *   0.012 [ ρc log10(4 L / De) + (ρe − ρc) Gb ]
- * which reproduces the external part of AmpCalc Ex1a's Rcap on every row.
  */
 export function earthResistancePerTotalWatt(input: EarthResistanceInput): number {
   const De = input.outerDiameterIn;
