@@ -58,7 +58,7 @@ export interface BankReportInput {
   unvalidatedPaths: string[];
   ownCables: { row: CableRow; approved: boolean }[];
   /** The built-in cable library, or null where it is not loaded, as in the headless solver. */
-  library: { row(id: string): CableRow | undefined; checked: ReadonlySet<string> } | null;
+  library: { row(id: string): CableRow | undefined; checked: ReadonlySet<string>; nominal: ReadonlySet<string> } | null;
   conduitTypes: readonly ConduitType[];
   override: StandardsOverride | null;
   /** The Reinforced variant for the appendix. Null when the bank has none. */
@@ -384,7 +384,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     "Data marked Generic or EXAMPLE DATA has no cited source. The inputs and the thermal resistivities are the user's responsibility.",
     ...(conduits.some((conduit) => conduit.metallic === false && pvcWallRho(conduit.typeId) != null && conduit.wallRho == null && conduit.wallThermalResistivity == null) ? [PVC_WALL_LINE] : []),
     ...soilAssumptions(raw),
-    ...nominalAssumptions(circuits),
+    ...nominalAssumptions(circuits, units, input.library),
     ...offeredAssumptions(circuits, units, input.library?.row),
     ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
   ]);

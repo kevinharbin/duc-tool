@@ -21,14 +21,15 @@
     unvalidatedPaths: string[];
     /** The N4 values in use, built in or from the project's dataset. */
     defaults: StandardsValues["N4"];
-    /** Name of the dataset that replaces them, or null. */
-    defaultsFrom: string | null;
+    /** Name of the project's standards dataset, and which of these values it replaces. The others keep their own source. */
+    defaultsFrom: string;
+    replaced: string[];
     origin: Origin;
     /** The project's other banks, and whether each has soil values to give. */
     others: { id: string; name: string; has: boolean }[];
     edit: Edit;
   }
-  let { folds = false, bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, origin, others, edit }: Props = $props();
+  let { folds = false, bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, replaced, origin, others, edit }: Props = $props();
 
   let problem = $state("");
   /** Set while the entered-value box is open but still empty. */
@@ -36,13 +37,13 @@
 
   const rhoText = (ccmPerW: number) => (units === "us" ? `${ccmPerW} Ccm/W` : `${ccmPerW / 100} K·m/W`);
   interface Choice { source: string; value: string }
-  /** The sources that have a value. A standards dataset of the project replaces the built-in ones. */
+  /** The sources that have a value. A standards dataset of the project replaces the ones it has a value for. */
   let fills = $derived.by((): Record<"earthRho" | "concreteRho" | "ambientEarthC", Choice[]> => {
-    const own = (source: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : source);
+    const own = (key: keyof StandardsValues["N4"], source: string) => (replaced.includes(key) ? `${defaultsFrom} [N4]` : source);
     return {
-      earthRho: EARTH_SOURCES.map((item, i) => (i === 0 ? { source: own(item.source), value: rhoText(defaults.earthRhoCcmPerW) } : { source: item.source, value: rhoText(item.ccmPerW) })),
-      concreteRho: [{ source: own(N4_SOURCE), value: rhoText(defaults.concreteRhoCcmPerW) }],
-      ambientEarthC: [{ source: own(COMMON_USE), value: String(defaults.ambientEarthC) }],
+      earthRho: EARTH_SOURCES.map((item, i) => (i === 0 ? { source: own("earthRhoCcmPerW", item.source), value: rhoText(defaults.earthRhoCcmPerW) } : { source: item.source, value: rhoText(item.ccmPerW) })),
+      concreteRho: [{ source: own("concreteRhoCcmPerW", N4_SOURCE), value: rhoText(defaults.concreteRhoCcmPerW) }],
+      ambientEarthC: [{ source: own("ambientEarthC", COMMON_USE), value: String(defaults.ambientEarthC) }],
     };
   });
   let inEarth = $derived(bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable");

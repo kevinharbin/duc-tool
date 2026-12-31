@@ -234,7 +234,7 @@
   {#if drawn}
     {#if check && check.cableCount > 0}
       <p><Term tip="fill">Fill</Term> {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
-        <Term tip="jamRatio">Jam ratio</Term> {check.jamRatio == null ? "n/a (only for three equal cables, with any others under half their diameter)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
+        <Term tip="jamRatio">Jam ratio</Term> {check.jamRatio == null ? "n/a (only for three equal cables, with any others under half their diameter)" : `${check.jamRatio.toFixed(2)}, avoid ${standards.N12.low} to ${standards.N12.high} [N12]`}.</p>
       {#if !circuitPanel}{@render sizeHelp(drawn)}{/if}
     {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}

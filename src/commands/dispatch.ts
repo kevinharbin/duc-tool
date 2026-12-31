@@ -680,7 +680,7 @@ export function packCalcRun(
     units: "si",
     warnings: [...(session.parsed?.warnings ?? []), ...geometryWarnings, ...result.warnings, ...reinforcedLabel(reinforcedResult?.warnings ?? [])],
     errors: [...(session.parsed?.errors ?? []), ...result.errors, ...reinforcedLabel(reinforcedResult?.errors ?? [])],
-    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions, ...nominalAssumptions(rawList(inputs?.bank.circuits)), ...offeredAssumptions(rawList(inputs?.bank.circuits), unitsOf(session.document?.raw), editorLibrary()?.row)],
+    assumptions: [...(session.parsed?.assumptions ?? []), ...result.assumptions, ...nominalAssumptions(rawList(inputs?.bank.circuits), unitsOf(session.document?.raw), editorLibrary()), ...offeredAssumptions(rawList(inputs?.bank.circuits), unitsOf(session.document?.raw), editorLibrary()?.row)],
     result,
     reinforcedResult,
     method: result.method,
