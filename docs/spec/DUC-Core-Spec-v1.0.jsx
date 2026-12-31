@@ -758,7 +758,7 @@ export default function App() {
             columns={["Action", "Edge, primary (Chromium; File System Access API available)", "Firefox, supported (no File System Access API; also any other browser without it)"]}
             rows={[
               ["Open", "File System Access picker (showOpenFilePicker); file handle kept", "File input picker or drag and drop"],
-              ["Save", "Writes back to the same file through the kept handle", "Plain download of the `.dbank.json` to the Downloads folder (or wherever the browser's download setting puts it)"],
+              ["Save", "Writes back to the same file through the kept handle", "Plain download of the `.dbank.json` to the Downloads folder (or wherever the browser's download setting puts it). The browser does not tell the page whether a download was kept or canceled, so the header asks, and the project counts as unsaved until the user says it was saved"],
               ["Save As", "Save dialog (showSaveFilePicker): choose folder and name", "Plain download with the new name to the Downloads folder; the menu item says 'Download copy' and a one-time note explains why"],
               ["Recent files", "Handles in IndexedDB; one-click reopen", "Names listed; re-select the file or restore from autosave"],
               ["Print / PDF", "Browser print dialog", "Browser print dialog"],

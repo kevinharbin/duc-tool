@@ -142,6 +142,9 @@
   let release = () => undefined as void;
 
   let unsaved = $derived(raw != null && !readOnly && JSON.stringify(raw) !== savedText);
+  /** A save sent as a download. The browser does not say whether it was kept or canceled, so the user does. */
+  let sent = $state.raw<{ name: string; at: string; text: string } | null>(null);
+  let asking = $derived(sent != null && raw != null && sent.at === JSON.stringify(raw));
   let found = $derived(rawBanks(raw).find((item) => item.id === selectedBankId) ?? null);
   let review = $derived(readOnly ? [] : reviewList(raw));
   let changed = $derived(changedIds(review, found?.id ?? ""));
@@ -388,13 +391,31 @@
       status = outcome.message;
       return;
     }
-    fileName = outcome.name;
-    if (outcome.status === "saved") handle = outcome.handle;
+    if (outcome.status === "downloaded") {
+      sent = { name: outcome.name, at, text };
+      status = `${outcome.name} was sent to the browser as a download. The browser does not say whether it was saved, so confirm it at the top of the page.`;
+      return;
+    }
+    handle = outcome.handle;
+    await settle(outcome.name, at, text, outcome.handle);
+  }
+
+  async function settle(name: string, at: string, text: string, kept: FileHandle | null) {
+    sent = null;
+    fileName = name;
     savedText = at;
-    source = { name: outcome.name, text };
-    void autosaver.settled({ fileName: outcome.name, savedText: text, handle });
-    status = outcome.status === "saved" ? `Saved ${outcome.name}.` : `Downloaded ${outcome.name}. This browser cannot write over the open file.`;
-    await remember(outcome.name, outcome.status === "saved" ? outcome.handle : null);
+    source = { name, text };
+    void autosaver.settled({ fileName: name, savedText: text, handle });
+    status = `Saved ${name}.`;
+    await remember(name, kept);
+  }
+
+  function answerSent(saved: boolean) {
+    const given = sent;
+    sent = null;
+    if (!given) return;
+    if (saved) void settle(given.name, given.at, given.text, null);
+    else status = `${given.name} was not saved.`;
   }
 
   function revert() {
@@ -1217,7 +1238,7 @@
     <dl>
       <div><dt>Spec</dt><dd>{ABOUT.specVersion}</dd></div>
       <div><dt>License</dt><dd>{ABOUT.license}</dd></div>
-      <div><dt>File</dt><dd>{fileName || (project ? "Not saved yet" : "No file open")}{#if unsaved}<span class="unsaved">Unsaved changes</span>{/if}{#if readOnly}<span class="unsaved">Read-only</span>{/if}</dd></div>
+      <div><dt>File</dt><dd>{fileName || (project ? "Not saved yet" : "No file open")}{#if asking}<span class="unsaved" role="status">Did it save?</span> <span class="answers"><button type="button" onclick={() => answerSent(true)}>Yes</button> <button type="button" onclick={() => answerSent(false)}>No</button></span>{:else if unsaved}<span class="unsaved">Unsaved changes</span>{/if}{#if readOnly}<span class="unsaved">Read-only</span>{/if}</dd></div>
     </dl>
     <input class="file-input" type="file" accept=".json,application/json" aria-label="Open .dbank.json" tabindex="-1" bind:this={fileInput} onchange={onFile} />
     <div class="history">
@@ -1446,8 +1467,8 @@
           <AllBanks {units} banks={banks.map(({ id, name }) => ({ id, name, result: heldByBank[id]?.response.result ?? null, stale: heldByBank[id]?.stale ?? false, cables: Object.fromEntries(rawList(rawBanks(raw).find((item) => item.id === id)?.bank.circuits).map((item) => [shown(item.id), isRaw(item.cable) ? `${shown(item.cable.libraryId)}|${shown(item.cable.rdc20)}` : ""])) }))} />
         {:else}
           <h2>Save / open</h2>
-          <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy."}</p>
-          {#if project}<p>{unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>
+          <p>The File menu opens and saves projects. {canSaveInPlace(host) ? "Save writes back to the open file." : "This browser cannot write to a file, so Save downloads a copy and asks whether it was saved."}</p>
+          {#if project}<p>{asking ? "Confirm at the top of the page whether the download was saved." : unsaved ? "There are unsaved changes." : "There are no unsaved changes."}</p>
             <DataPanel {raw} {locked} {edit} />{/if}
         {/if}
       </div>
@@ -1626,6 +1647,7 @@
   .file-input {
     display: none;
   }
+  .answers button { font-size: 0.8rem; padding: 0.1rem 0.5rem; }
   .unsaved {
     display: inline-block;
     margin-left: 0.5rem;
