@@ -1,15 +1,17 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
   import { CONDUIT_MATERIALS, findConduitType, pvcWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
-  import type { BankLayout, Raw } from "../schema/layout.ts";
+  import type { BankLayout, LayoutConduit, Raw } from "../schema/layout.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import CommentBox from "./CommentBox.svelte";
   import SizeHelp from "./SizeHelp.svelte";
   import { planOf } from "./size-plan.ts";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
+  import Fold from "./Fold.svelte";
   import { shownIn } from "../schema/unit-fields.ts";
   import { entryLength, shown, type Edit, type Origin } from "./edit-types.ts";
 
@@ -37,8 +39,10 @@
     onplacing: (fields: Raw | null) => void;
     /** Opens the Geometry step, where the spacers are. */
     ongeometry: () => void;
+    /** The circuits of the conduit, for the new layout. It leaves out the list, which the tables have, and puts the chosen conduit first. */
+    circuitPanel?: Snippet;
   }
-  let { bankId, conduits, circuits, layout, standards, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry }: Props = $props();
+  let { bankId, conduits, circuits, layout, standards, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry, circuitPanel }: Props = $props();
 
   let material = $state<ConduitMaterial | "project" | "other" | "none">("sch40-pvc");
   let beside = $state(false);
@@ -56,6 +60,7 @@
   let sizes = $derived(types.filter((type) => type.material === material));
   let unit = $derived(units === "us" ? "in" : "mm");
   let selected = $derived(conduits.find((item) => item.id === selectedId) ?? null);
+  let addTitle = $derived(fixed ? "Add a conduit beside the concrete" : "Add a conduit");
   let check = $derived(checks.find((item) => item.conduitId === selectedId) ?? null);
   let drawn = $derived(layout.conduits.find((item) => item.id === selectedId) ?? null);
 
@@ -138,6 +143,27 @@
   });
 </script>
 
+{#if circuitPanel}
+  {#if conduits.length > 0}
+    <label class="which" data-tip="conduitId"><span class="tip">Conduit</span>
+      <select value={selected ? selectedId : ""} onchange={(event) => onselect(event.currentTarget.value || null)}>
+        <option value="">Choose, or click one on the drawing</option>
+        {#each rows as { conduit, id } (id)}<option value={id}>{id}, {typeLabel(conduit)}{changed.includes(id) ? ", AI change" : ""}</option>{/each}
+      </select>
+    </label>
+  {/if}
+  {#if selected && selectedId}
+    {@render fillCheck()}
+    <Fold title="Conduit {selectedId}: size, position, and name" folds>
+      {#if drawn && check && check.cableCount > 0}{@render sizeHelp(drawn)}{/if}
+      {@render settingsTop(selected, selectedId)}
+      {@render settingsRest(selected, selectedId)}
+    </Fold>
+  {/if}
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {@render circuitPanel()}
+  <Fold title={addTitle} folds inUse={conduits.length === 0}>{@render addForm()}</Fold>
+{:else}
 <h2>Conduits</h2>
 {#if conduits.length > 0}
   <div class="table-wrap">
@@ -170,31 +196,56 @@
 
 {#if selected && selectedId}
   <h3>Conduit {selectedId}</h3>
+  {@render settingsTop(selected, selectedId)}
+  {@render fillCheck()}
+  {@render settingsRest(selected, selectedId)}
+{/if}
+
+<h3>{addTitle}</h3>
+{@render addForm()}
+{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+{/if}
+
+{#snippet settingsTop(selected: Raw, selectedId: string)}
   {#if selected.typeId}<p class="note">Source: {findConduitType(shown(selected.typeId), types)?.source || "EXAMPLE DATA, no source recorded"}</p>{/if}
   <div class="grid">
     <Field label="Id" tip="conduitId" numeric={false} value={selectedId} disabled={locked} oncommit={set(selectedId, "id")} />
+    {#if circuitPanel}
+      <Field label="x ({unit})" tip="conduitX" value={drawn ? entryLength(drawn.xM, units) : shown(selected.x)} disabled={locked || (fixed && selected.beside !== true)} oncommit={set(selectedId, "x")} />
+      <Field label="y ({unit})" tip="conduitY" value={drawn ? entryLength(drawn.yM, units) : shown(selected.y)} disabled={locked || (fixed && selected.beside !== true)} oncommit={set(selectedId, "y")} />
+    {/if}
     {#if selected.directBuried !== true}<Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
       placeholder={pvcWallText(selected.typeId, units)}
       hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (IEC 60287-2-1)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
   </div>
   <p class="note">{selected.directBuried === true ? "Cables laid in the earth with no conduit. The dashed circle goes round them." : selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
+{/snippet}
+
+{#snippet fillCheck()}
   {#if drawn}
     {#if check && check.cableCount > 0}
       <p><Term tip="fill">Fill</Term> {check.fillPercent.toFixed(1)}%, {check.fillLimitPercent == null ? "not checked: a cable has no diameter yet" : `limit ${check.fillLimitPercent}% for ${check.cableCount === 1 ? "1 cable" : `${check.cableCount} cables`} [N11]`}.
         <Term tip="jamRatio">Jam ratio</Term> {check.jamRatio == null ? "n/a (only for exactly three equal cables)" : `${check.jamRatio.toFixed(2)}, avoid 2.8 to 3.2 [N12]`}.</p>
-      <SizeHelp {bankId} {layout} plan={planOf(drawn, circuits)} {standards} {locked} {edit} />
+      {#if !circuitPanel}{@render sizeHelp(drawn)}{/if}
     {/if}
     {#each drawn.hints as hint (hint)}<p class="hint" role="status">{hint}</p>{/each}
   {/if}
+{/snippet}
+
+{#snippet settingsRest(selected: Raw, selectedId: string)}
   <Field label="Reserved for" tip="conduitPurpose" numeric={false} value={shown(selected.purpose)} placeholder="such as Fiber spare" hint="Shown on the drawing while the conduit is empty" disabled={locked} oncommit={set(selectedId, "purpose")} />
   <CommentBox label="Conduit comment" tip="conduitComment" value={shown(selected.comment)} limit={COMMENT_LIMIT} disabled={locked} oncommit={set(selectedId, "comment")} />
   <button type="button" disabled={locked} onclick={() => remove(selectedId, drawn?.circuitIds ?? [])}>
     {confirming === selectedId ? `Delete with ${drawn?.circuitIds.join(", ")}` : "Delete conduit"}
   </button>
   {#if confirming === selectedId}<button type="button" onclick={() => (confirming = "")}>Keep</button>{/if}
-{/if}
+{/snippet}
 
-<h3>{fixed ? "Add a conduit beside the concrete" : "Add a conduit"}</h3>
+{#snippet sizeHelp(drawn: LayoutConduit)}
+  <SizeHelp {bankId} {layout} plan={planOf(drawn, circuits)} {standards} {locked} {edit} />
+{/snippet}
+
+{#snippet addForm()}
 {#if !fixed && !layout.noConcrete}<label class="check" data-tip="besideConcrete"><input type="checkbox" bind:checked={beside} disabled={locked} /> <span class="tip">Beside the concrete, in the earth</span></label>{/if}
 <div class="grid">
   <label data-tip="conduitType"><span class="tip">Type</span>
@@ -228,13 +279,14 @@
   {placing ? "Stop placing" : "Place on drawing"}
 </button>
 {/if}
-{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+{/snippet}
 
 <style>
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.6rem; margin: 0.4rem 0 0.8rem; align-items: start; }
   td :global(.field) { width: 5.2rem; }
   td { white-space: normal; }
   .sort { font: inherit; font-weight: 650; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; }
+  .which { margin-bottom: 0.6rem; }
   .link { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .sort:hover { text-decoration: underline; }
 </style>

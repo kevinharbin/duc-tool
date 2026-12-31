@@ -803,7 +803,7 @@ export default function App() {
         <Section heading="Layout">
           <BulletList
             items={[
-              "The duct bank cross-section is the main canvas and is always visible. Steps (Project, Geometry, Conduits & cables, Soil / thermal, Run, Results, Save / open) sit in a side panel; a step changes the editable fields and the canvas overlay, never the drawing itself.",
+              "The duct bank cross-section is the main canvas and is always visible. Steps (Project, Geometry, Conduits & cables, Soil / thermal, Run, Results, Save / open) sit in a side panel; a step changes the editable fields and the canvas overlay, never the drawing itself. A header button switches to a new layout on trial, with the steps in a row above the drawing and the banks in a menu. The classic layout is the default, both have the same functions, and the choice stays in the browser, not in the project file.",
               "Overlays: Project shows units; Geometry shows dimensions, spacer labels and gaps; Conduits & cables shows circuit labels and cables with the selected conduit highlighted; Soil / thermal shows ρ values; Run shows progress; Results shows the conductor-temperature heat map with temperatures per duct in modes A, C and D, and in mode B the drawing with the ampacity per duct (no heat map, no toggle); Save / open shows file status.",
               "Selection is shared across the drawing, tables and steps.",
               "Bank list beside the step panel: every bank by name, with Add (blank), Copy (with conduits and circuits, new name), Rename (unique) and Delete (confirm naming the conduits and circuits removed; undoable in the session). Selecting a bank shows it on the drawing.",
