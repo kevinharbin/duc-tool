@@ -220,7 +220,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     if (circuit.construction === "1/C" && asDrawn(bank, circuit).arrangementEntered === false && steelIds.length > 0) {
       warnings.push({
         code: "STEEL_ARRANGEMENT",
-        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered, and it shares the conduit or is split. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Choose the cable arrangement on the circuit, under Conduits & cables.`,
+        message: `Circuit ${circuit.id} is in steel conduit (${steelIds.join(", ")}) with no cable arrangement entered, and it shares the conduit or its phases are split. Conduit wall loss uses the cradled formula; the rest of the calculation assumes a triangle. Choose the cable arrangement on the circuit, under Conduits & cables.`,
         path: circuit.id,
       });
     }
@@ -317,15 +317,25 @@ function threeCoreGeometry(circuit: NormalizedCircuit, core: NormalizedConductor
 
 /**
  * A circuit with no arrangement entered lies as the drawing shows it. That is
- * known where its three phase cables have one conduit to themselves.
+ * known where its three phase cables, or those of each parallel set, have one
+ * conduit to themselves.
  */
 function asDrawn(bank: NormalizedBank, circuit: NormalizedCircuit): NormalizedCircuit {
   if (circuit.arrangementEntered !== false || circuit.construction !== "1/C") return circuit;
   const phases = bank.conductors.filter((item) => item.circuitId === circuit.id && item.kind === "phase");
-  const conduit = bank.conduits.find((item) => item.id === phases[0]?.conduitId);
-  if (!conduit || conduit.directBuried || phases.length !== 3 || phases.some((item) => item.conduitId !== conduit.id)) return circuit;
-  if (bank.conductors.some((item) => item.conduitId === conduit.id && item.circuitId !== circuit.id && item.kind !== "ground")) return circuit;
-  return { ...circuit, arrangement: restingArrangement(conduit.innerDiameterM, phases[0]!.jacketOuterDiameterM), arrangementEntered: true };
+  const homes = [...new Set(phases.map((item) => item.conduitId))];
+  const rests: NormalizedCircuit["arrangement"][] = [];
+  for (const id of homes) {
+    const conduit = bank.conduits.find((item) => item.id === id);
+    const here = phases.filter((item) => item.conduitId === id);
+    // One whole parallel set, and nothing of another circuit.
+    if (!conduit || conduit.directBuried || here.length !== 3 || here.some((item) => item.set !== here[0]!.set)) return circuit;
+    if (bank.conductors.some((item) => item.conduitId === id && item.circuitId !== circuit.id && item.kind !== "ground")) return circuit;
+    rests.push(restingArrangement(conduit.innerDiameterM, here[0]!.jacketOuterDiameterM));
+  }
+  if (rests.length === 0) return circuit;
+  // A circuit has one arrangement. In conduits of unlike size, the one with the larger shield loss is used.
+  return { ...circuit, arrangement: rests.includes("cradled") ? "cradled" : rests[0]!, arrangementEntered: true };
 }
 
 export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
