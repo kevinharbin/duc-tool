@@ -21,6 +21,7 @@
   import BankDrawing from "./ui/BankDrawing.svelte";
   import { pickerCables } from "./library/vendor-csv.ts";
   import CableLibrary from "./ui/CableLibrary.svelte";
+  import BankMenu from "./ui/BankMenu.svelte";
   import BankTables from "./ui/BankTables.svelte";
   import CircuitPanel from "./ui/CircuitPanel.svelte";
   import ConduitPanel from "./ui/ConduitPanel.svelte";
@@ -30,6 +31,7 @@
   import { groupMessages } from "./results/group-messages.ts";
   import { issueText } from "./ui/issue-text.ts";
   import CommandPalette from "./ui/CommandPalette.svelte";
+  import Fold from "./ui/Fold.svelte";
   import FileMenu from "./ui/FileMenu.svelte";
   import type { PageCommand } from "./ui/page-commands.ts";
   import DrawingItemsPanel from "./ui/DrawingItemsPanel.svelte";
@@ -67,6 +69,7 @@
   import ProjectPanel from "./ui/ProjectPanel.svelte";
   import { originIn, shown } from "./ui/edit-types.ts";
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
+  import { keepNewLayout, readNewLayout } from "./ui/layout-choice.ts";
   import { createStepNotes, historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
     circuitRows,
@@ -931,6 +934,20 @@
 
   let paletteOpen = $state(false);
   let sidePanel = $state<HTMLElement | null>(null);
+  /** The new layout is on trial. The classic one stays the default. */
+  let newLayout = $state(readNewLayout());
+  let bankMenuOpen = $state(false);
+
+  function switchLayout() {
+    newLayout = !newLayout;
+    keepNewLayout(newLayout);
+  }
+
+  async function focusNewBank() {
+    bankMenuOpen = true;
+    await tick();
+    document.querySelector<HTMLInputElement>(".new-bank input")?.focus();
+  }
 
   /** The File menu, in its order. The palette shows these too. */
   let fileCommands = $derived.by((): PageCommand[] => {
@@ -964,7 +981,8 @@
         : { id: "run", group: "Run", label: "Run this bank", disabled: !selectedBankId || locked, run: () => void runBank() },
       ...STEPS.map((item): PageCommand => ({ id: `step-${item.id}`, group: "Go to", label: item.label, run: () => void goToStep(item.id) })),
       ...banks.filter((item) => item.id !== selectedBankId).map((item): PageCommand => ({ id: `bank-${item.id}`, group: "Bank", label: `Open ${item.name}`, run: () => selectBank(item.id) })),
-      { id: "add-bank", group: "Bank", label: "Add a bank", disabled: !project || readOnly, run: () => sidePanel?.querySelector<HTMLInputElement>(".new-bank input")?.focus() },
+      { id: "add-bank", group: "Bank", label: "Add a bank", disabled: !project || readOnly, run: () => void focusNewBank() },
+      { id: "layout", group: "Go to", label: newLayout ? "Use the classic layout" : "Try the new layout", run: switchLayout },
       ...fileCommands,
       { id: "svg", group: "File", label: "Export drawing (this bank, SVG)", disabled: noDrawing, run: () => void exportDrawing("svg") },
       { id: "png", group: "File", label: "Export drawing (this bank, PNG)", disabled: noDrawing, run: () => void exportDrawing("png") },
@@ -1104,8 +1122,92 @@
   {/if}
 {/snippet}
 
+{#snippet stepButtons()}
+  <nav aria-label="Steps">
+    {#each STEPS as item (item.id)}
+      <button type="button" class:pressed={step === item.id} use:markPressed={step === item.id} onclick={() => (step = item.id)}>
+        {item.label}
+      </button>
+    {/each}
+  </nav>
+{/snippet}
+
+{#snippet bankList()}
+  <section aria-label="Banks">
+    <h2>Banks</h2>
+    {#if banks.length === 0}
+      <p>{project ? "No banks yet." : "No project open."}</p>
+    {:else}
+      <ul class="plain">
+        {#each banks as item (item.id)}
+          <li>
+            <button type="button" class:pressed={item.id === selectedBankId} use:markPressed={item.id === selectedBankId} onclick={() => selectBank(item.id)}>
+              {item.name}
+            </button>
+            <span class="meta">{item.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath"}, mode {item.solveMode}, {item.conduitCount} {item.conduitCount === 1 ? "conduit" : "conduits"}, {item.circuitCount} {item.circuitCount === 1 ? "circuit" : "circuits"}</span>
+            {#if review.some((entry) => entry.changes?.some((change) => change.target.bank === item.id && change.state !== "reverted" && change.state !== "gone"))}<span class="ai">AI change</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if found && layout && !readOnly}
+      <p class="bank-actions">
+        <button type="button" onclick={() => openBankAction("rename")}>Rename</button>
+        <button type="button" onclick={() => openBankAction("copy")}>Copy</button>
+        <button type="button" onclick={() => openBankAction("delete")}>Delete</button>
+      </p>
+      {#if bankAction}
+        <form class="bank-form" onsubmit={applyBankAction}>
+          {#if bankAction.kind === "delete"}
+            {@const conduitIds = rawList(found.bank.conduits).map((item) => shown(item.id))}
+            {@const circuitIds = rawList(found.bank.circuits).map((item) => shown(item.id))}
+            <p>Delete {found.name}? This also removes {conduitIds.length ? `conduits ${conduitIds.join(", ")}` : "no conduits"} and {circuitIds.length ? `circuits ${circuitIds.join(", ")}` : "no circuits"}. Undo brings it back.</p>
+          {:else}
+            <label data-tip="bankName"><span class="tip">{bankAction.kind === "copy" ? `Name for the copy of ${found.name}` : `New name for ${found.name}`}</span> <input bind:value={bankAction.name} /></label>
+          {/if}
+          <button type="submit">{bankAction.kind === "copy" ? "Make copy" : bankAction.kind === "rename" ? "Save name" : "Delete bank"}</button>
+          <button type="button" onclick={() => (bankAction = null)}>Cancel</button>
+          {#if bankAction.problem}<p class="problem" role="alert">{bankAction.problem}</p>{/if}
+        </form>
+      {/if}
+    {/if}
+    {#if project && !readOnly}
+      <form class="new-bank" onsubmit={createBank}>
+        <h3>Add a bank</h3>
+        <label data-tip="bankName"><span class="tip">Name</span> <input bind:value={newBank.name} /></label>
+        <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" placeholder={startSize?.width} /></label>
+        <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" placeholder={startSize?.height} /></label>
+        <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" placeholder={startSize?.topDepth} /></label>
+        {#if startSize}<p class="note">Leave the sizes blank to start with room for {FIRST_BANK.rows} × {FIRST_BANK.columns} conduits of {FIRST_BANK.tradeSize} in, {FIRST_BANK.separationIn} in apart. You can change them in the Geometry step.</p>{/if}
+        <button type="submit">Add bank</button>
+        {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
+      </form>
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet circuitPanel()}
+  {#if layout && found}
+    <CircuitPanel
+      bankId={found.id}
+      circuits={rawList(found.bank.circuits)}
+      {layout}
+      {standards}
+      conduits={layout.conduits}
+      conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
+      report={shownRun.showNumbers ? shownRun.response?.result ?? null : null}
+      {units}
+      {locked}
+      changed={changed.circuits}
+      {edit}
+      {session}
+      {raw}
+    />
+  {/if}
+{/snippet}
+
 <Tooltips />
-<main>
+<main class:new-layout={newLayout}>
   <button type="button" class="skip" onclick={() => void goToStep(step)}>Skip to the steps</button>
   <header>
     <div>
@@ -1123,6 +1225,7 @@
       <button type="button" onclick={undoEdit} disabled={controls.undoDisabled}>Undo</button>
       <button type="button" onclick={redoEdit} disabled={controls.redoDisabled}>Redo</button>
       <button type="button" title="Ctrl+K" onclick={() => (paletteOpen = true)}>Commands</button>
+      <button type="button" title="Both layouts have the same functions. The choice is kept in this browser." onclick={switchLayout}>{newLayout ? "Classic layout" : "Try new layout"}</button>
       <About />
     </div>
   </header>
@@ -1165,6 +1268,12 @@
     </section>
   {/if}
 
+  {#if newLayout}
+    <div class="step-bar">
+      {@render stepButtons()}
+      {#if banks.length > 0}<BankMenu name={found?.name ?? ""} bind:open={bankMenuOpen}>{@render bankList()}</BankMenu>{/if}
+    </div>
+  {/if}
   <div class="workspace">
     <section class="canvas" aria-label="Duct bank cross-section">
       <div class="drawing">
@@ -1249,13 +1358,7 @@
 
     <aside class="side" bind:this={sidePanel}>
       <p class="note">Point at or tap an underlined label to see what it means.</p>
-      <nav aria-label="Steps">
-        {#each STEPS as item (item.id)}
-          <button type="button" class:pressed={step === item.id} use:markPressed={step === item.id} onclick={() => (step = item.id)}>
-            {item.label}
-          </button>
-        {/each}
-      </nav>
+      {#if !newLayout}{@render stepButtons()}{/if}
 
       <div class="step" tabindex="-1">
         {#if step === "project"}
@@ -1269,8 +1372,8 @@
           {#if layout && found}
             <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} spacers={onSpacer} {units} {locked} {origin} {edit} />
             {#key found.id}<ArrayPanel {raw} bank={found.bank} bankId={found.id} types={conduitTypes} {units} {locked} {edit} />{/key}
-            {#if !layout.noConcrete}<ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />{/if}
-            <DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} />
+            {#if !layout.noConcrete}<Fold title="Reinforced (road crossing)" folds={newLayout} inUse={isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true}><ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} /></Fold>{/if}
+            <Fold title="Drawing-only items" folds={newLayout} inUse={rawList(found.bank.bareGrounds).length > 0 || (isRaw(found.bank.warningTape) && found.bank.warningTape.shown === true) || shown(found.bank.drawingNotes) !== ""}><DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} /></Fold>
           {:else}
             <h2>Geometry</h2>
             <p>Add or open a bank first.</p>
@@ -1296,22 +1399,9 @@
               onselect={(id) => (picked = id ? { kind: "conduit", id } : null)}
               onplacing={(fields) => (placing = fields)}
               ongeometry={() => { placing = null; step = "geometry"; }}
+              circuitPanel={newLayout ? circuitPanel : undefined}
             />
-            <CircuitPanel
-              bankId={found.id}
-              circuits={rawList(found.bank.circuits)}
-              {layout}
-              {standards}
-              conduits={layout.conduits}
-              conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
-              report={shownRun.showNumbers ? shownRun.response?.result ?? null : null}
-              {units}
-              {locked}
-              changed={changed.circuits}
-              {edit}
-              {session}
-              {raw}
-            />
+            {#if !newLayout}{@render circuitPanel()}{/if}
           {:else}
             <h2>Conduits and cables</h2>
             <p>Add or open a bank first.</p>
@@ -1321,7 +1411,7 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit}
+              <SoilPanel folds={newLayout} defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit}
                 others={rawBanks(raw).filter((item) => item.id !== found!.id).map(({ id, name, bank: other }) => ({ id, name, has: (other.earthRho ?? other.earthRhoKmPerW) != null && (other.concreteRho ?? other.concreteRhoKmPerW) != null && (other.ambientEarthC ?? other.ambientC) != null }))} />
             {/key}
           {:else}
@@ -1362,57 +1452,7 @@
         {/if}
       </div>
 
-      <section aria-label="Banks">
-        <h2>Banks</h2>
-        {#if banks.length === 0}
-          <p>{project ? "No banks yet." : "No project open."}</p>
-        {:else}
-          <ul class="plain">
-            {#each banks as item (item.id)}
-              <li>
-                <button type="button" class:pressed={item.id === selectedBankId} use:markPressed={item.id === selectedBankId} onclick={() => selectBank(item.id)}>
-                  {item.name}
-                </button>
-                <span class="meta">{item.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath"}, mode {item.solveMode}, {item.conduitCount} {item.conduitCount === 1 ? "conduit" : "conduits"}, {item.circuitCount} {item.circuitCount === 1 ? "circuit" : "circuits"}</span>
-                {#if review.some((entry) => entry.changes?.some((change) => change.target.bank === item.id && change.state !== "reverted" && change.state !== "gone"))}<span class="ai">AI change</span>{/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if found && layout && !readOnly}
-          <p class="bank-actions">
-            <button type="button" onclick={() => openBankAction("rename")}>Rename</button>
-            <button type="button" onclick={() => openBankAction("copy")}>Copy</button>
-            <button type="button" onclick={() => openBankAction("delete")}>Delete</button>
-          </p>
-          {#if bankAction}
-            <form class="bank-form" onsubmit={applyBankAction}>
-              {#if bankAction.kind === "delete"}
-                {@const conduitIds = rawList(found.bank.conduits).map((item) => shown(item.id))}
-                {@const circuitIds = rawList(found.bank.circuits).map((item) => shown(item.id))}
-                <p>Delete {found.name}? This also removes {conduitIds.length ? `conduits ${conduitIds.join(", ")}` : "no conduits"} and {circuitIds.length ? `circuits ${circuitIds.join(", ")}` : "no circuits"}. Undo brings it back.</p>
-              {:else}
-                <label data-tip="bankName"><span class="tip">{bankAction.kind === "copy" ? `Name for the copy of ${found.name}` : `New name for ${found.name}`}</span> <input bind:value={bankAction.name} /></label>
-              {/if}
-              <button type="submit">{bankAction.kind === "copy" ? "Make copy" : bankAction.kind === "rename" ? "Save name" : "Delete bank"}</button>
-              <button type="button" onclick={() => (bankAction = null)}>Cancel</button>
-              {#if bankAction.problem}<p class="problem" role="alert">{bankAction.problem}</p>{/if}
-            </form>
-          {/if}
-        {/if}
-        {#if project && !readOnly}
-          <form class="new-bank" onsubmit={createBank}>
-            <h3>Add a bank</h3>
-            <label data-tip="bankName"><span class="tip">Name</span> <input bind:value={newBank.name} /></label>
-            <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" placeholder={startSize?.width} /></label>
-            <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" placeholder={startSize?.height} /></label>
-            <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" placeholder={startSize?.topDepth} /></label>
-            {#if startSize}<p class="note">Leave the sizes blank to start with room for {FIRST_BANK.rows} × {FIRST_BANK.columns} conduits of {FIRST_BANK.tradeSize} in, {FIRST_BANK.separationIn} in apart. You can change them in the Geometry step.</p>{/if}
-            <button type="submit">Add bank</button>
-            {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
-          </form>
-        {/if}
-      </section>
+      {#if !newLayout || banks.length === 0}{@render bankList()}{/if}
     </aside>
 
     <section class="results" aria-label="Results">
@@ -1621,27 +1661,27 @@
   .new-bank p {
     grid-column: 1 / -1;
   }
-  :global(.side h3) {
+  :global(:is(.side, .bank-pop) h3) {
     font-size: 1rem;
     margin: 1rem 0 0.35rem;
   }
-  :global(.side h4) {
+  :global(:is(.side, .bank-pop) h4) {
     font-size: 0.92rem;
     margin: 0.7rem 0 0.25rem;
   }
-  :global(.side label:not(.check)) {
+  :global(:is(.side, .bank-pop) label:not(.check)) {
     display: grid;
     gap: 0.15rem;
     font-size: 0.9rem;
   }
-  :global(.side label.check) {
+  :global(:is(.side, .bank-pop) label.check) {
     display: flex;
     gap: 0.4rem;
     align-items: center;
     margin: 0.35rem 0;
   }
-  :global(.side input:not([type="checkbox"])),
-  :global(.side select) {
+  :global(:is(.side, .bank-pop) input:not([type="checkbox"])),
+  :global(:is(.side, .bank-pop) select) {
     font: inherit;
     width: 100%;
     min-width: 0;
@@ -1651,7 +1691,7 @@
     background: #fff;
     color: inherit;
   }
-  :global(.side .note) {
+  :global(:is(.side, .bank-pop) .note) {
     font-size: 0.88rem;
     color: #57514a;
     margin: 0.35rem 0;
@@ -1709,7 +1749,7 @@
   .results {
     background: transparent;
   }
-  :global(.side button),
+  :global(:is(.side, .bank-pop) button),
   button {
     font: inherit;
     color: inherit;
@@ -1718,13 +1758,13 @@
     border-radius: 0.35rem;
     padding: 0.3rem 0.55rem;
   }
-  :global(.side button.pressed),
+  :global(:is(.side, .bank-pop) button.pressed),
   button.pressed {
     background: #1c1915;
     color: #f4f1ea;
     border-color: #1c1915;
   }
-  :global(.side button:disabled),
+  :global(:is(.side, .bank-pop) button:disabled),
   button:disabled {
     opacity: 0.55;
   }
@@ -1773,7 +1813,7 @@
     padding-bottom: 1.1rem;
     max-width: 100%;
   }
-  :global(.side table),
+  :global(:is(.side, .bank-pop) table),
   table {
     width: max-content;
     min-width: 100%;
@@ -1785,8 +1825,8 @@
     font-weight: 650;
     padding: 0.4rem 0;
   }
-  :global(.side th),
-  :global(.side td),
+  :global(:is(.side, .bank-pop) th),
+  :global(:is(.side, .bank-pop) td),
   th,
   td {
     border-bottom: 1px solid #e4ddd2;
@@ -1798,7 +1838,7 @@
     white-space: nowrap;
     min-width: 6.5rem;
   }
-  :global(.side tr.selected),
+  :global(:is(.side, .bank-pop) tr.selected),
   tr.selected {
     background: #f3e2d4;
   }
@@ -1840,6 +1880,13 @@
   /* The panel scrolls by itself, so the drawing stays in view beside it. */
   @media (min-width: 901px) {
     .side { position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); overflow-y: auto; padding: 0 0.4rem 0.5rem 0.2rem; }
+  }
+  .step-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; margin: 0.75rem 0; padding: 0.4rem 0; background: #f4f1ea; border-bottom: 1px solid #c9c0b2; }
+  .step-bar nav { flex-direction: row; flex-wrap: wrap; }
+  @media (min-width: 901px) {
+    /* The steps stay in reach while the page scrolls. */
+    .step-bar { position: sticky; top: 0; z-index: 4; }
+    .new-layout .side { top: 3.6rem; max-height: calc(100vh - 4.1rem); }
   }
   .step:focus { outline: none; }
   .skip { position: absolute; left: 1rem; top: 0.3rem; z-index: 6; }

@@ -6,11 +6,14 @@
   import { readRho } from "../schema/parse.ts";
   import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
+  import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
   import { shownIn } from "../schema/unit-fields.ts";
   import { shown, type Edit, type Origin } from "./edit-types.ts";
 
   interface Props {
+    /** The new layout folds the sections that most banks do not need. */
+    folds?: boolean;
     bankId: string;
     bank: Raw;
     units: "us" | "si";
@@ -25,7 +28,7 @@
     others: { id: string; name: string; has: boolean }[];
     edit: Edit;
   }
-  let { bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, origin, others, edit }: Props = $props();
+  let { folds = false, bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, origin, others, edit }: Props = $props();
 
   let problem = $state("");
   /** Set while the entered-value box is open but still empty. */
@@ -156,6 +159,7 @@
 <p class="note">Diffusivity only matters when a load factor is below 100%.</p>
 <p class="note">For special backfill in place of concrete, enter the size of the backfill as the concrete size and its thermal resistivity as the concrete ρ.</p>
 
+<Fold title="Outside heat sources" {folds} inUse={sources.length > 0}>
 <h3>Outside heat sources</h3>
 <p class="note">A steam line, or another duct bank beside or across this one. A crossing is calculated as if it ran alongside, which is on the safe side. For another bank, use the heat shown for it under Results, All banks.</p>
 {#each sources as source, i (i)}
@@ -187,6 +191,7 @@
   </div>
   <button type="button" disabled={locked} onclick={addSource}>Add heat source</button>
 </details>
+</Fold>
 
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
