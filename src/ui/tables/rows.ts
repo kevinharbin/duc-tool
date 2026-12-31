@@ -15,6 +15,7 @@ import { numberIn, type UnitKind } from "../../schema/unit-fields.ts";
 import { isSplit, placesText } from "../../schema/split.ts";
 import { entryLength, shown } from "../edit-types.ts";
 import { cableSelectionOf, conduitTypeParts, ENTERED_SIZE } from "./cascade.ts";
+import { hasNoJacket } from "../../library/to-cable.ts";
 
 export type TableKind = "positions" | "conduits" | "circuits" | "cables";
 
@@ -31,6 +32,8 @@ export interface SheetRow {
   values: Record<string, string>;
   /** Columns whose value comes from Annex B. They carry the mark of the footnote. */
   marked?: string[];
+  /** What an empty cell of the column says in place of the dash. */
+  empty?: Record<string, string>;
 }
 
 export const TABLE_KINDS: { id: TableKind; label: string }[] = [
@@ -216,6 +219,7 @@ function cableRow(circuit: Raw, index: number, unvalidatedPaths: string[], units
       example: example ? "EXAMPLE DATA" : offered.insulationRho || offered.jacketRho ? `Annex B ${ANNEX_MARK}` : "",
     },
     marked: (["insulationRho", "jacketRho"] as const).filter((key) => offered[key]),
+    ...(Object.keys(cable).length > 0 && hasNoJacket(cable, row) ? { empty: { jacketRho: "No jacket" } } : {}),
   };
 }
 

@@ -138,7 +138,7 @@ function entryTable(kind: TableKind, label: string, input: BankTablesInput): Exp
     caption: [raw.method === "iec-style" ? `${label}. IEC-style, unverified` : label, footnoteFor(kind, conduits, rawList(raw.circuits), project.units)].filter(Boolean).join(". "),
     head: [...columns.map((column) => column.header), ...(kind === "conduits" ? ["Thermal"] : [])],
     rows: rows.map((row, index) => [
-      ...columns.map(({ id }) => (PLAIN.has(id) || WITH_UNIT[id] ? quantity(row.values[id] ?? "", WITH_UNIT[id], project.units) : text(id, row.values[id] ?? ""))),
+      ...columns.map(({ id }) => (PLAIN.has(id) || WITH_UNIT[id] ? quantity(row.values[id] || row.empty?.[id] || "", WITH_UNIT[id], project.units) : text(id, row.values[id] ?? ""))),
       ...(kind === "conduits" ? [wall(index) ? EXAMPLE : usesPvcWall(conduits[index]!) ? `Annex B ${ANNEX_MARK}` : null] : []),
     ]),
   };

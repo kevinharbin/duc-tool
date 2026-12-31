@@ -338,3 +338,17 @@ describe("spreadsheet tables", () => {
     expect(planned.ok && planned.commands[0]!.cableRow).toMatchObject({ id: size.libraryId, insulationRho: "350 Ccm/W" });
   });
 });
+
+it("says No jacket for a cable that has none, and keeps the dash for a jacket with no value", () => {
+  const cell = (cable: Raw) => {
+    const row = rowsFor("cables", { conduits: [], circuits: [{ id: "C1", cable }], layout: null, units: "us", unvalidatedPaths: [] })[0]!;
+    return [row.values.jacketRho, row.empty?.jacketRho];
+  };
+  expect(cell({ libraryId: "SW-10010-500" })).toEqual(["", "No jacket"]);
+  // Nylon outside the insulation is a jacket. Armor alone is not.
+  expect(cell({ libraryId: "ENC-ALTHHN-8" })).toEqual(["", undefined]);
+  expect(cell({ libraryId: "PRY-7500A-6-6-6-6" })).toEqual(["", "No jacket"]);
+  expect(cell({ insulationThickness: "0.1 in" })).toEqual(["", "No jacket"]);
+  expect(cell({ insulationThickness: "0.1 in", jacketThickness: "0.05 in" })).toEqual(["", undefined]);
+  expect(cell({})).toEqual(["", undefined]);
+});

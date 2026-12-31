@@ -404,7 +404,7 @@
                     onblur={finishEdit}
                   />
                 {:else}
-                  <span>{valueOf(row, column.id) || "—"}</span>{#if row.marked?.includes(column.id) && pending[row.id] == null}<sup>{ANNEX_MARK}</sup>{/if}{#if column === columns[0] && changed.includes(row.id)}<span class="ai">AI change</span>{/if}
+                  <span>{valueOf(row, column.id) || row.empty?.[column.id] || "—"}</span>{#if row.marked?.includes(column.id) && pending[row.id] == null}<sup>{ANNEX_MARK}</sup>{/if}{#if column === columns[0] && changed.includes(row.id)}<span class="ai">AI change</span>{/if}
                 {/if}
                 {#if active && !locked}
                   <button type="button" class="fill" tabindex="-1" aria-label="Fill down" onpointerdown={(event) => beginFill(event, row.id)}></button>
