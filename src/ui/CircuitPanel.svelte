@@ -26,6 +26,7 @@
   import { carryValues, fillValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank, sourceTag } from "../library/picker.ts";
   import { diametersWith } from "../library/duct-checks.ts";
+  import { parallelSizeWarnings } from "../library/parallel-size.ts";
   import { nominalKind } from "../library/nominal.ts";
   import type { CableRow } from "../library/types.ts";
   import { M_PER_IN } from "../engine/units.ts";
@@ -417,6 +418,7 @@
         <p class="note">Nominal cable{base ? `, based on ${sourceTag(base, "vendor")}` : ""}. For the final design, use Change cable to choose the exact one.</p>
       {/if}
       {#each builtinCables.find((item) => isRaw(circuit.cable) && item.id === circuit.cable.libraryId)?.data_warnings ?? [] as item (item)}<p class="data-warning">{item}</p>{/each}
+      {#each parallelSizeWarnings(circuit, units, (key) => rowOf(key) ?? undefined) as issue (issue.message)}<p class="data-warning" role="status"><strong>{issue.message}</strong></p>{/each}
       {#if picking?.circuitId === id}{@render cableForm()}{/if}
       {#if !single}<CableSectionView {circuit} {units} />{/if}
       <details>

@@ -31,6 +31,7 @@ import { conduitTemplate, readConduitCsv, writeConduitCsv } from "../library/con
 import { listSpacers, SPACER_LIBRARY_VERSION, type SpacerRow } from "../library/spacers.ts";
 import { spacerIssues, spacerPlacements, type SpacerPlacement } from "../library/array-layout.ts";
 import { checkVendorRow, pickerCables, projectCables, readVendorCsv, vendorTemplate, writeVendorCsv, type CellIssue } from "../library/vendor-csv.ts";
+import { bankParallelWarnings } from "../library/parallel-size.ts";
 import { cableRhoWarnings, soilWarnings } from "../schema/soil.ts";
 import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
@@ -348,6 +349,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout, valuesFor(session.document?.raw)) : [];
     geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank), ...cableRhoWarnings(bank));
     if (rawBank) {
+      geometry.warnings.push(...bankParallelWarnings(rawBank.bank, unitsOf(session.document?.raw), editorLibrary()?.row));
       const size = rawBankSize(rawBank.bank);
       if (largeModel(size)) geometry.warnings.push({ code: "LARGE_MODEL", message: largeModelMessage(size) });
     }

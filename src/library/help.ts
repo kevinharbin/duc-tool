@@ -106,7 +106,7 @@ export const HELP = {
 
   // Circuits
   circuitId: "A short name for the circuit, such as C1. It names the circuit in the drawing and the results.",
-  sets: "Number of parallel cables per phase. Two sets means two cables on each phase that share the current equally. They start in one conduit; use One set per conduit to spread them out. After that, a new set takes the next empty conduit.",
+  sets: "Number of parallel cables per phase. The NEC allows this only in 1/0 AWG and larger, apart from a few exceptions [N30]; a smaller cable gives a warning. Two sets means two cables on each phase that share the current equally. They start in one conduit; use One set per conduit to spread them out. After that, a new set takes the next empty conduit.",
   circuitLoad: "What is known about this circuit. Find its ampacity, give its current, or give its conductor temperature.",
   temperatureLimit: "The highest conductor temperature the rating may use. It starts at the cable's own limit. Set 75 °C here when the terminations are rated 75 °C [NEC 110.14(C)].",
   spreadSets: "Puts each parallel set in a conduit of its own, with its own neutral and grounds. The sets still count as one circuit and carry equal current.",

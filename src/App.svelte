@@ -63,6 +63,7 @@
   import { bankFingerprint, displayRun, markStale, reconcileHeld, type HeldRun, type RunTicket } from "./ui/run-state.ts";
   import { readNumber } from "./schema/parse.ts";
   import SetsNeeded from "./ui/SetsNeeded.svelte";
+  import { bankParallelWarnings } from "./library/parallel-size.ts";
   import { canSizeSets } from "./results/size-sets.ts";
   import { solveApart, solveInWorker, type WorkerSolveHandle, type WorkerSolveOutcome } from "./ui/solver-client.ts";
   import { ductChecks, type DuctCheck } from "./library/duct-checks.ts";
@@ -201,6 +202,7 @@
     fingerprint: selectedBankId ? bankFingerprint(raw, selectedBankId) : "",
   }));
   let units = $derived<"us" | "si">(project?.units === "si" ? "si" : "us");
+  let parallelWarnings = $derived(found ? bankParallelWarnings(found.bank, units, (id) => findRow(builtinCables, id)) : []);
   let view = $derived(
     shellView({
       bank,
@@ -218,7 +220,7 @@
   /** The variant on the drawing. Its results are never the other one's. */
   let overlayVariant = $derived(summary?.variants.find((item) => item.variant === (drawn?.variant === "reinforced" ? "reinforced" : "basic")) ?? null);
   /** Warnings that are not shown beside the drawing already. */
-  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "AIR_GAP_RANGE" && issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
+  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "AIR_GAP_RANGE" && issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && issue.code !== "PARALLEL_SIZE" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
   /** Notes that ask for nothing but care, so they do not stand among the warnings. */
   let runNotes = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code === "AIR_GAP_RANGE").map((issue) => issue.message)));
   let overlay = $derived.by(() => {
@@ -1319,6 +1321,7 @@
         {/if}
         <p class="note">To scale, in {units === "us" ? "inches" : "millimeters"}. Conduit dimensions are between center lines. Cover is from the outside of the conduit. Drag a conduit to move it; it snaps to a grid, to other center lines and to a {units === "us" ? "2 in" : "50 mm"} gap. Drag one cable to another nonmetallic conduit to split its circuit.</p>
         {#each geometry.errors as issue (issue.message)}<p class="error" role="alert">{issue.message} The bank cannot be run until this is fixed.</p>{/each}
+        {#each parallelWarnings as issue (issue.message)}<div class="duct-warning" role="status"><p><strong>{issue.message}</strong></p></div>{/each}
         {#each geometry.warnings as issue (issue.message)}<p class="hint" role="status">{issue.message}</p>{/each}
         {#each groupMessages(spacerNotes.map((issue) => issue.message)) as message (message)}<p class="hint" role="status">{message}</p>{/each}
         {#each checks.filter((item) => item.messages.length > 0) as check (check.conduitId)}

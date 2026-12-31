@@ -56,6 +56,11 @@ export const NEC: Record<string, NecRef> = {
     article: "300.20",
     item: "Circuit conductors grouped in a metal raceway",
   },
+  N30: {
+    id: "N30",
+    article: "310.10(G)",
+    item: "Smallest conductor allowed in parallel",
+  },
 };
 
 /** Fill limit in percent by number of cables in the conduit [N11]. Null when it is empty. */
@@ -63,6 +68,9 @@ export function fillLimitPercent(cableCount: number): number | null {
   if (cableCount < 1) return null;
   return cableCount === 1 ? 53 : cableCount === 2 ? 31 : 40;
 }
+
+/** Smallest conductor allowed in parallel [N30]. */
+export const PARALLEL_MIN = { size: "1/0 AWG", kcmil: 105.6 } as const;
 
 /** Jam ratio band for three equal cables, ends included [N12]. */
 export const JAM_BAND = { low: 2.8, high: 3.2 } as const;
