@@ -112,8 +112,8 @@ const CABLE: Schema = {
   dielectricLoss: { input: true },
   wd: { input: true },
   libraryId: { input: true },
-  /** True when the library row was taken as a typical cable and stands for others like it. */
-  typical: {},
+  /** True when the library row was taken as a nominal cable and stands for others like it. */
+  nominal: {},
   libraryRef: { input: true },
   typeId: { input: true },
   coreAssembly: { input: true },

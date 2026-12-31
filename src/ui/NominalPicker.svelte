@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  /** Short way to a cable while its maker is not known. See library/typical.ts. */
+  /** Short way to a cable while its maker is not known. See library/nominal.ts. */
   import { untrack } from "svelte";
   import "../commands/register-cables.ts";
   import { executeCommand, type Session } from "../commands/dispatch.ts";
   import type { HelpKey } from "../library/help.ts";
-  import type { TypicalLevel } from "../library/typical.ts";
+  import type { NominalLevel } from "../library/nominal.ts";
 
   interface Props {
     project: Session;
@@ -16,15 +16,15 @@
 
   // The start is read once. Later choices are the user's.
   let selection = $state<Record<string, string>>(untrack(() => ({ ...start })));
-  const LEVEL_HELP: Record<TypicalLevel, HelpKey> = { voltage: "typicalVoltage", insulation: "typicalInsulation", type: "typicalType", material: "material", size: "size" };
+  const LEVEL_HELP: Record<NominalLevel, HelpKey> = { voltage: "nominalVoltage", insulation: "nominalInsulation", type: "nominalType", material: "material", size: "size" };
   const METAL: Record<string, string> = { Cu: "Copper", Al: "Aluminum" };
 
-  let view = $derived(executeCommand(project, { command: "cable.pick", typical: true, selection }).typical);
+  let view = $derived(executeCommand(project, { command: "cable.pick", nominal: true, selection }).nominal);
   let resolvedId = $derived(view?.resolvedId ?? null);
   $effect(() => onresolve(resolvedId));
 </script>
 
-<section aria-label="Typical cable">
+<section aria-label="Nominal cable">
   {#each view?.levels ?? [] as level (level.level)}
     <label class="level" data-tip={LEVEL_HELP[level.level]}><span class="tip">{level.label}</span>
       <!-- A choice below stays when it still exists for the new choice above it. -->
@@ -37,7 +37,7 @@
   {#if view?.resolved && view.odIn}
     {@const [least, most] = view.odIn}
     <div class="resolved" aria-live="polite">
-      <p><strong>Typical, based on</strong> {view.resolved.sourceTag}</p>
+      <p><strong>Nominal, based on</strong> {view.resolved.sourceTag}</p>
       <p>Overall diameter {view.resolved.odIn} in.
         {view.standsFor === 1 ? "It is the only built-in cable of this kind." : `It has the lowest ampacity of the ${view.standsFor} built-in cables of this kind${least === most ? "" : `, which are ${least} to ${most} in across`}.`}</p>
       {#each view.resolved.dataWarnings as item (item)}<p class="data-warning">{item}</p>{/each}

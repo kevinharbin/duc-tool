@@ -35,7 +35,7 @@ import { cableRhoWarnings, soilWarnings } from "../schema/soil.ts";
 import { ABOUT } from "../library/help.ts";
 import { bankSvg } from "../drawing/bank-svg.ts";
 import { ductChecks, ductCheckWarnings, type DuctCheck } from "../library/duct-checks.ts";
-import { typicalWarnings, type TypicalState } from "../library/typical.ts";
+import { nominalWarnings, type NominalState } from "../library/nominal.ts";
 import type { DxfBlock } from "../drawing/dxf.ts";
 import { drawingFileNames, projectPart } from "../export/file-names.ts";
 import { bankBlocks, blocksDxf, DXF_OPTIONS, type BankDxfInput, type DxfOption } from "../drawing/bank-dxf.ts";
@@ -86,8 +86,8 @@ export interface CommandRequest extends EditorRequest {
   packaging?: string;
   /** cable.export, conduitType.export: a header and column notes, with no rows. */
   template?: boolean;
-  /** cable.pick: choose a typical cable instead. The selection then holds the levels of library/typical.ts. */
-  typical?: boolean;
+  /** cable.pick: choose a nominal cable instead. The selection then holds the levels of library/nominal.ts. */
+  nominal?: boolean;
   /** cable.pick: also offer project rows that are still drafts. */
   drafts?: boolean;
   /** spacer.list: any of these narrows the list. */
@@ -180,8 +180,8 @@ export interface CommandResponse {
   /** cable.pick with usableOnly: rows left out. */
   hiddenRowCount?: number;
   picker?: PickerState & { resolved: ResolvedCable | null };
-  /** cable.pick with typical. */
-  typical?: TypicalState & { resolved: ResolvedCable | null };
+  /** cable.pick with nominal. */
+  nominal?: NominalState & { resolved: ResolvedCable | null };
 }
 
 export interface BankSummary {
@@ -353,7 +353,7 @@ export function executeCommand(session: Session, request: CommandRequest): Comma
     const inFile = rawBanks(session.document?.raw).find((item) => item.id === bank.id);
     if (inFile) geometry.warnings.push(...spacerIssues(session.document?.raw, inFile.bank));
     const conduitChecks = layout && bank.installation !== "direct-buried-cable" ? ductChecks(layout, valuesFor(session.document?.raw)) : [];
-    geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank), ...cableRhoWarnings(bank), ...typicalWarnings(rawList(rawBank?.bank.circuits)));
+    geometry.warnings.push(...ductCheckWarnings(conduitChecks), ...soilWarnings(bank), ...cableRhoWarnings(bank), ...nominalWarnings(rawList(rawBank?.bank.circuits)));
     if (rawBank) {
       const size = rawBankSize(rawBank.bank);
       if (largeModel(size)) geometry.warnings.push({ code: "LARGE_MODEL", message: largeModelMessage(size) });

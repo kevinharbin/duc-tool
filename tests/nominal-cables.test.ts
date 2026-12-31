@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/** Typical cables and the conduit size help. */
+/** Nominal cables and the conduit size help. */
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { builtinCables, checkedCableIds } from "../src/library/builtin.ts";
 import { diametersWith, ductChecks, sizeFits } from "../src/library/duct-checks.ts";
-import { TYPICAL_CHOICES } from "../src/library/typical-choices.ts";
-import { pickTypical, typicalCables, typicalGroups } from "../src/library/typical.ts";
+import { NOMINAL_CHOICES } from "../src/library/nominal-choices.ts";
+import { pickNominal, nominalCables, nominalGroups } from "../src/library/nominal.ts";
 import { bankLayout, rawBanks, type Raw } from "../src/schema/layout.ts";
-import { lowestOf } from "./typical-rank.ts";
+import { lowestOf } from "./nominal-rank.ts";
 
-const all = typicalCables(builtinCables, checkedCableIds);
+const all = nominalCables(builtinCables, checkedCableIds);
 const send = (session: Session, request: CommandRequest) => {
   const answer = executeCommand(session, request);
   // A bank still being filled in reports what it lacks, but the change is made.
   expect(answer.ok || answer.changes != null, `${request.command}: ${JSON.stringify(answer.errors)}`).toBe(true);
   return answer;
 };
-const pick = (selection: Record<string, string>) => pickTypical(all, selection);
+const pick = (selection: Record<string, string>) => pickNominal(all, selection);
 const LV = { voltage: "600 V", type: "Single conductors, XHHW-2", material: "Cu", size: "500 kcmil" };
 const MV = { voltage: "15 kV", type: "Single conductors, tape shield", material: "Cu", size: "500 kcmil" };
 
@@ -30,16 +30,16 @@ function project(typeId = "sch40-pvc-6"): Session {
 }
 const bankIn = (session: Session) => rawBanks(session.document!.raw)[0]!;
 
-describe("typical cables", () => {
+describe("nominal cables", () => {
   it("are the lowest rated of their kind, and every kind has one", () => {
-    const groups = typicalGroups(builtinCables, checkedCableIds);
+    const groups = nominalGroups(builtinCables, checkedCableIds);
     expect(all.length).toBe(groups.length);
     const shared = groups.filter((group) => group.rows.length > 1);
     expect(shared.length).toBeGreaterThan(40);
-    expect(shared.map((group) => lowestOf(group.rows).id).sort()).toEqual([...TYPICAL_CHOICES].sort());
+    expect(shared.map((group) => lowestOf(group.rows).id).sort()).toEqual([...NOMINAL_CHOICES].sort());
   }, 60_000);
 
-  it("are checked vendor rows, and leave out what has no typical cable", () => {
+  it("are checked vendor rows, and leave out what has no nominal cable", () => {
     for (const { row } of all) expect(checkedCableIds.has(row.id), row.id).toBe(true);
     expect(new Set(all.map((item) => item.row.family))).not.toContain("L5");
     expect(new Set(all.map((item) => item.row.family))).not.toContain("M5");
@@ -70,29 +70,29 @@ describe("typical cables", () => {
     const session = project();
     const bankId = bankIn(session).id;
     const conduitId = String((bankIn(session).bank.conduits as Raw[])[0]!.id);
-    const chosen = send(session, { command: "cable.pick", typical: true, selection: LV }).typical!;
+    const chosen = send(session, { command: "cable.pick", nominal: true, selection: LV }).nominal!;
     expect(chosen.resolved!.id).toBe(chosen.resolvedId);
-    const cableRow = { id: chosen.resolvedId!, typical: true, insulationRho: "350", jacketRho: "" };
+    const cableRow = { id: chosen.resolvedId!, nominal: true, insulationRho: "350", jacketRho: "" };
     send(session, { command: "circuit.add", bankId, conduitId, cableRow });
     const cable = () => (bankIn(session).bank.circuits as Raw[])[0]!.cable as Raw;
-    expect(cable()).toMatchObject({ typical: true, libraryId: chosen.resolvedId });
+    expect(cable()).toMatchObject({ nominal: true, libraryId: chosen.resolvedId });
     send(session, { command: "soil.set", bankId, soil: { earthRho: "90 Ccm/W", concreteRho: "85 Ccm/W", ambientEarthC: 20 } });
     const codes = () => send(session, { command: "validate", bankId }).warnings.map((issue) => issue.code);
-    expect(codes()).toContain("TYPICAL_CABLE");
+    expect(codes()).toContain("NOMINAL_CABLE");
     send(session, { command: "calc.run", bankId });
-    expect(send(session, { command: "report.export", bankId }).report!.html).toContain("Typical, based on Southwire");
-    // Another size typed in the tables, or an exact cable, is no longer the typical one.
-    send(session, { command: "circuit.update", bankId, id: "C1", cableRow: { ...cableRow, typical: false } });
-    expect(cable().typical).toBeUndefined();
-    expect(codes()).not.toContain("TYPICAL_CABLE");
+    expect(send(session, { command: "report.export", bankId }).report!.html).toContain("Nominal, based on Southwire");
+    // Another size typed in the tables, or an exact cable, is no longer the nominal one.
+    send(session, { command: "circuit.update", bankId, id: "C1", cableRow: { ...cableRow, nominal: false } });
+    expect(cable().nominal).toBeUndefined();
+    expect(codes()).not.toContain("NOMINAL_CABLE");
   });
 
   it("cannot be claimed for another row", () => {
     const session = project();
     const other = builtinCables.find((row) => row.cores === 1 && !all.some((item) => item.row.id === row.id))!;
-    const answer = executeCommand(session, { command: "circuit.add", bankId: bankIn(session).id, conduitId: String((bankIn(session).bank.conduits as Raw[])[0]!.id), cableRow: { id: other.id, typical: true, insulationRho: "350" } });
+    const answer = executeCommand(session, { command: "circuit.add", bankId: bankIn(session).id, conduitId: String((bankIn(session).bank.conduits as Raw[])[0]!.id), cableRow: { id: other.id, nominal: true, insulationRho: "350" } });
     expect(answer.ok).toBe(false);
-    expect(answer.errors[0]!.message).toContain("not a typical cable");
+    expect(answer.errors[0]!.message).toContain("not a nominal cable");
   });
 });
 

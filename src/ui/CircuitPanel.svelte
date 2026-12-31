@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script module lang="ts">
   /** The last cable added on this page and the values entered with it, so the next one starts there. */
-  let last: { rowId: string; typical: boolean; units: "us" | "si"; insulationRho: string; jacketRho: string; shieldRdc20: string } | null = null;
+  let last: { rowId: string; nominal: boolean; units: "us" | "si"; insulationRho: string; jacketRho: string; shieldRdc20: string } | null = null;
 </script>
 
 <script lang="ts">
@@ -17,14 +17,14 @@
   import { isRaw, rawList, type BankLayout, type LayoutConduit, type Raw } from "../schema/layout.ts";
   import CablePicker from "./CablePicker.svelte";
   import SizeHelp from "./SizeHelp.svelte";
-  import TypicalPicker from "./TypicalPicker.svelte";
+  import NominalPicker from "./NominalPicker.svelte";
   import CommentBox from "./CommentBox.svelte";
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { carryValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
   import { selectionOf, sizeRank, sourceTag } from "../library/picker.ts";
   import { diametersWith } from "../library/duct-checks.ts";
-  import { typicalKind } from "../library/typical.ts";
+  import { nominalKind } from "../library/nominal.ts";
   import type { CableRow } from "../library/types.ts";
   import { M_PER_IN } from "../engine/units.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -66,7 +66,7 @@
   let picking = $state<{ circuitId: string | null } | null>(null);
   let rowId = $state<string | null>(null);
   /** The short way to a cable, or the whole list. */
-  let typical = $state(true);
+  let nominal = $state(true);
   let insulationRho = $state("");
   let jacketRho = $state("");
   let shieldRdc20 = $state("");
@@ -78,7 +78,7 @@
   let valuesFor: CableRow | null = null;
   /** Where the pickers start. */
   let start = $state.raw<Record<string, string>>({});
-  let typicalStart = $state.raw<Record<string, string>>({});
+  let nominalStart = $state.raw<Record<string, string>>({});
   /** Conduits ticked for a copy or for the parallel sets, by circuit. */
   let copyTo = $state<Record<string, string[]>>({});
   let motorAmps = $state<Record<string, string>>({});
@@ -121,7 +121,7 @@
     if (!next) return;
     // Values of the old cable must not pass to the new one unseen.
     if (valuesFor) ({ insulationRho, jacketRho, shieldRdc20 } = carryValues(valuesFor, next, entered, units));
-    if (typical) {
+    if (nominal) {
       // The short way fills in what is still blank. The form shows each value with its source.
       const fill = offeredText(next, units);
       if (!insulationRho.trim() && !jacketRho.trim()) jacketRho = fill.jacketRho;
@@ -134,13 +134,13 @@
   /** Goes between the short way and the whole list, at the same cable where both have it. */
   function setMode(value: boolean) {
     const at = rowOf(rowId);
-    if (at) ({ start, typicalStart } = startsAt(at));
-    typical = value;
+    if (at) ({ start, nominalStart } = startsAt(at));
+    nominal = value;
     rowId = null;
   }
 
   function startsAt(at: CableRow) {
-    return { start: selectionOf(at), typicalStart: { ...(typicalKind(at) ?? {}) } };
+    return { start: selectionOf(at), nominalStart: { ...(nominalKind(at) ?? {}) } };
   }
 
   /** Opens the cable form at the cable of the circuit, or at the last one used. */
@@ -150,14 +150,14 @@
     const cable = from && isRaw(from.cable) ? from.cable : null;
     const shield = cable && (isRaw(cable.shield) ? cable.shield : isRaw(cable.metallicLayer) ? cable.metallicLayer : null);
     const held = cable
-      ? { rowId: shown(cable.libraryId), typical: cable.typical === true, insulationRho: shownIn(cable.insulationRho, units, "rho"), jacketRho: shownIn(cable.jacketRho, units, "rho"), shieldRdc20: shield ? shownIn(shield.rdc20, units, "resistance") : "" }
+      ? { rowId: shown(cable.libraryId), nominal: cable.nominal === true, insulationRho: shownIn(cable.insulationRho, units, "rho"), jacketRho: shownIn(cable.jacketRho, units, "rho"), shieldRdc20: shield ? shownIn(shield.rdc20, units, "resistance") : "" }
       : from ? null : last?.units === units ? last : null;
     const startRow = held ? rowOf(held.rowId) : null;
-    ({ start, typicalStart } = startRow ? startsAt(startRow) : { start: {}, typicalStart: {} });
-    typical = held && startRow ? held.typical : true;
+    ({ start, nominalStart } = startRow ? startsAt(startRow) : { start: {}, nominalStart: {} });
+    nominal = held && startRow ? held.nominal : true;
     if (held) ({ insulationRho, jacketRho, shieldRdc20 } = held);
-    // Values typed for a cable that is in no list say nothing about a typical one.
-    if (typical && !startRow) insulationRho = jacketRho = shieldRdc20 = "";
+    // Values typed for a cable that is in no list say nothing about a nominal one.
+    if (nominal && !startRow) insulationRho = jacketRho = shieldRdc20 = "";
     valuesFor = startRow;
     rowId = null;
     newPhases = "3";
@@ -195,12 +195,12 @@
       problem = "Choose a cable down to one row.";
       return;
     }
-    const cableRow = { id: rowId, ...(typical ? { typical: true } : {}), insulationRho, jacketRho, ...(needsShield ? { shieldRdc20 } : {}) };
+    const cableRow = { id: rowId, ...(nominal ? { nominal: true } : {}), insulationRho, jacketRho, ...(needsShield ? { shieldRdc20 } : {}) };
     problem = (picking.circuitId == null
       ? edit({ command: "circuit.add", bankId, conduitId: conduit.id, cableRow, ...(asksPhases && newPhases !== "3" ? { circuit: phaseFields(null, newPhases) } : {}) })
       : edit({ command: "circuit.update", bankId, id: picking.circuitId, cableRow })) ?? "";
     if (problem) return;
-    last = { rowId, typical, units, ...entered };
+    last = { rowId, nominal, units, ...entered };
     picking = null;
   }
 
@@ -340,17 +340,17 @@
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
     <label data-tip="cableMode"><span class="tip">Cable</span>
-      <select value={typical ? "typical" : "exact"} onchange={(event) => setMode(event.currentTarget.value === "typical")}>
-        <option value="typical">Typical cable, maker not known yet</option>
+      <select value={nominal ? "nominal" : "exact"} onchange={(event) => setMode(event.currentTarget.value === "nominal")}>
+        <option value="nominal">Nominal cable, maker not known yet</option>
         <option value="exact">Exact vendor or project cable</option>
       </select>
     </label>
-    {#if typical}<TypicalPicker project={session} start={typicalStart} onresolve={resolved} />
+    {#if nominal}<NominalPicker project={session} start={nominalStart} onresolve={resolved} />
     {:else}<CablePicker project={session} {raw} {start} onresolve={resolved} />{/if}
-    {#if rowId && !typical}
+    {#if rowId && !nominal}
       <button type="button" disabled={locked} onclick={() => { const id = rowId!; problem = edit({ command: "cable.add", copyOf: id }) ?? `${id} was copied as a draft. It is under Project cable types below.`; }}>Copy to project and edit</button>
     {/if}
-    <p class="note">{row?.vendorRow ? "A thermal resistivity left blank here is taken from the project row." : typical ? "The data sheets do not give thermal resistivity or shield resistance, so published or worked-out values are filled in. You can change them." : "The data sheets do not give thermal resistivity or shield resistance, so they are entered here."}</p>
+    <p class="note">{row?.vendorRow ? "A thermal resistivity left blank here is taken from the project row." : nominal ? "The data sheets do not give thermal resistivity or shield resistance, so published or worked-out values are filled in. You can change them." : "The data sheets do not give thermal resistivity or shield resistance, so they are entered here."}</p>
     <div class="grid">
       <label data-tip="insulationRho"><span class="tip">Insulation ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={insulationRho} inputmode="decimal" /></label>
       <label data-tip="jacketRho"><span class="tip">Jacket ρ</span> <input bind:value={jacketRho} inputmode="decimal" placeholder="same as insulation" /></label>
@@ -403,9 +403,9 @@
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => openForm(id)}>Change cable</button>
       </p>
-      {#if isRaw(circuit.cable) && circuit.cable.typical === true}
+      {#if isRaw(circuit.cable) && circuit.cable.nominal === true}
         {@const base = rowOf(shown(circuit.cable.libraryId))}
-        <p class="note">Typical cable{base ? `, based on ${sourceTag(base, "vendor")}` : ""}. For the final design, use Change cable to choose the exact one.</p>
+        <p class="note">Nominal cable{base ? `, based on ${sourceTag(base, "vendor")}` : ""}. For the final design, use Change cable to choose the exact one.</p>
       {/if}
       {#each builtinCables.find((item) => isRaw(circuit.cable) && item.id === circuit.cable.libraryId)?.data_warnings ?? [] as item (item)}<p class="data-warning">{item}</p>{/each}
       {#if picking?.circuitId === id}{@render cableForm()}{/if}

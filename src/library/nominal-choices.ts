@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * The typical cable of each kind that more than one built-in row fits: the row
- * with the lowest ampacity in the reference bank of tests/typical-rank.ts, with
+ * The nominal cable of each kind that more than one built-in row fits: the row
+ * with the lowest ampacity in the reference bank of tests/nominal-rank.ts, with
  * the values offered for it. A test ranks the rows again and fails when a
  * choice is no longer the lowest, or when a new row needs one.
  */
-export const TYPICAL_CHOICES: readonly string[] = [
+export const NOMINAL_CHOICES: readonly string[] = [
   "SW-10003-14",
   "SW-10003-12",
   "SW-10003-10",
