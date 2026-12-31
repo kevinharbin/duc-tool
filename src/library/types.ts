@@ -55,8 +55,6 @@ export interface CableRow {
   page_text?: string | null;
   /** The entered text, on a row that came from the project and not from the built-in data. */
   vendorRow?: Record<string, string>;
-  /** Placeholder rows. Real vendor rows leave this unset. */
-  exampleData?: boolean;
   rdc_source?: CableSourceNote | null;
   cond_od_source?: CableSourceNote | null;
   ins_od_source?: CableSourceNote | null;

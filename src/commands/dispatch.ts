@@ -96,15 +96,7 @@ export interface CommandRequest extends EditorRequest {
   maxIterations?: number;
   timeCapMs?: number;
   /** cable.pick */
-  library?: "builtin" | "placeholder";
   selection?: Record<string, string>;
-  /** Centre distance of the phases, metres. Omitted: the cables touch. */
-  spacingM?: number;
-  phaseCount?: number;
-  temperatureC?: number;
-  frequencyHz?: number;
-  ks?: number;
-  kp?: number;
   /** cable.pick: leaves out built-in rows that cannot be calculated. */
   usableOnly?: boolean;
   /** cable.pick: a level with one value left is chosen without asking. */

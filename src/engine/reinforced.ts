@@ -10,9 +10,10 @@
 
 import { barDiameterIn, normalizeBarSize } from "../library/rebar.ts";
 import { readLength } from "../schema/parse.ts";
-import { outsideConcrete } from "./geometry.ts";
+import { inches, outsideConcrete, TOLERANCE_M } from "./geometry.ts";
 import type { Issue, NormalizedBank } from "./types.ts";
-import { IN_PER_M, M_PER_IN } from "./units.ts";
+import { M_PER_IN } from "./units.ts";
+import { isRaw, rawList, type Raw } from "../schema/raw.ts";
 
 export const REINFORCED_DEFAULTS = {
   barSize: "#5",
@@ -39,17 +40,6 @@ export function minBarSpacingM(barDiameterM: number): number {
   return Math.max(MIN_BAR_SPACING_IN * M_PER_IN, 2 * barDiameterM);
 }
 
-const TOLERANCE_M = 1e-6;
-
-type Raw = Record<string, unknown>;
-
-function isRaw(value: unknown): value is Raw {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function rawList(value: unknown): Raw[] {
-  return Array.isArray(value) ? value.filter(isRaw) : [];
-}
 
 export interface ReinforcedSettings {
   enabled: boolean;
@@ -448,8 +438,4 @@ function circleInside(xM: number, yM: number, r: number, envelope: EnvelopeBox):
 
 function centreGap(a: { xM: number; yM: number }, b: { xM: number; yM: number }): number {
   return Math.hypot(a.xM - b.xM, a.yM - b.yM);
-}
-
-function inches(metres: number): string {
-  return `${(metres * IN_PER_M).toFixed(3)} in`;
 }

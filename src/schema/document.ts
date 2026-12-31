@@ -14,6 +14,7 @@
 import { parseProject } from "./parse.ts";
 import { COMMENT_LIMIT, REVISION_LOG_LIMIT } from "../commands/limits.ts";
 import type { Issue, NormalizedBank } from "../engine/types.ts";
+import { isRaw } from "./raw.ts";
 
 export type ProvenanceTag = "library" | "user" | "import" | "default" | `[N${number}]`;
 
@@ -384,12 +385,12 @@ export function loadDocument(input: unknown): ProjectDocument {
 /** The newest entries. A revision that waits for review is never dropped. */
 function capLog(log: unknown[], limit: number): unknown[] {
   let over = log.length - limit;
-  return log.filter((entry) => over <= 0 || (isRecord(entry) && entry.reviewStatus === "unreviewed" && Array.isArray(entry.changes)) || (over--, false));
+  return log.filter((entry) => over <= 0 || (isRaw(entry) && entry.reviewStatus === "unreviewed" && Array.isArray(entry.changes)) || (over--, false));
 }
 
 /** Drops the oldest authored revisions until the log is within the cap. */
 export function trimRevisionLog(doc: ProjectDocument, limit: number): void {
-  if (!isRecord(doc.raw) || !isRecord(doc.raw.project) || !Array.isArray(doc.raw.project.revisionLog)) return;
+  if (!isRaw(doc.raw) || !isRaw(doc.raw.project) || !Array.isArray(doc.raw.project.revisionLog)) return;
   const log = doc.raw.project.revisionLog;
   if (log.length <= limit) return;
   doc.raw.project.revisionLog = capLog(log, limit);
@@ -425,9 +426,9 @@ export function provenanceAt(doc: ProjectDocument, path: string): ProvenanceTag 
 
 /** Appends one authored revision. The session undo stack is not stored here. */
 export function appendRevisionEntry(doc: ProjectDocument, entry: RevisionEntry): void {
-  if (!isRecord(doc.raw)) return;
+  if (!isRaw(doc.raw)) return;
   let project: Record<string, unknown>;
-  if (isRecord(doc.raw.project)) project = doc.raw.project;
+  if (isRaw(doc.raw.project)) project = doc.raw.project;
   else {
     project = {};
     doc.raw.project = project;
@@ -456,7 +457,7 @@ export function setInput(doc: ProjectDocument, path: string, value: unknown, tag
       message: "The document takes definite numbers only. Plus/minus inputs are not part of the model.",
     };
   }
-  if (!isRecord(doc.raw)) return { ok: false, code: "ROOT", message: "The project document is not an object." };
+  if (!isRaw(doc.raw)) return { ok: false, code: "ROOT", message: "The project document is not an object." };
   const oldValue = writePath(doc.raw, path, value);
   // The tags of the fields under a replaced object or list go with the old value.
   for (const key of Object.keys(doc.provenanceOverrides)) {
@@ -474,36 +475,36 @@ export function normalizedBanks(doc: ProjectDocument): NormalizedBank[] {
 
 export function normalizeKeyOrder(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((item) => normalizeKeyOrder(item));
-  if (!isRecord(value)) return value;
+  if (!isRaw(value)) return value;
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(value).sort()) out[key] = normalizeKeyOrder(value[key]);
   return out;
 }
 
 function noteMissingDiffusivity(raw: unknown, provenance: ProvenanceEntry[]): void {
-  if (!isRecord(raw)) return;
-  const banks = Array.isArray(raw.banks) ? raw.banks : isRecord(raw.bank) ? [raw.bank] : [];
-  const prefix = Array.isArray(raw.banks) ? "banks" : isRecord(raw.bank) ? "bank" : "";
+  if (!isRaw(raw)) return;
+  const banks = Array.isArray(raw.banks) ? raw.banks : isRaw(raw.bank) ? [raw.bank] : [];
+  const prefix = Array.isArray(raw.banks) ? "banks" : isRaw(raw.bank) ? "bank" : "";
   if (!prefix) return;
-  if (!isRecord(raw.project)) {
+  if (!isRaw(raw.project)) {
     for (const path of ["project.units", "project.codeEdition"]) {
       if (!provenance.some((entry) => entry.path === path)) provenance.push({ path, tag: "default", fromFile: false });
     }
   }
   banks.forEach((bank, index) => {
-    if (!isRecord(bank) || isRecord(bank.diffusivity)) return;
+    if (!isRaw(bank) || isRaw(bank.diffusivity)) return;
     const path = prefix === "banks" ? `banks[${index}].diffusivity.mode` : "bank.diffusivity.mode";
     if (!provenance.some((entry) => entry.path === path)) provenance.push({ path, tag: "default", fromFile: false });
   });
 }
 
 function noteEmergencySource(raw: unknown, provenance: ProvenanceEntry[]): void {
-  if (!isRecord(raw)) return;
+  if (!isRaw(raw)) return;
   const banks = Array.isArray(raw.banks) ? raw.banks : [];
   banks.forEach((bank, bankIndex) => {
-    if (!isRecord(bank) || !Array.isArray(bank.circuits)) return;
+    if (!isRaw(bank) || !Array.isArray(bank.circuits)) return;
     bank.circuits.forEach((circuit, circuitIndex) => {
-      if (!isRecord(circuit) || !isRecord(circuit.cable)) return;
+      if (!isRaw(circuit) || !isRaw(circuit.cable)) return;
       const cable = circuit.cable;
       if (cable.tempEmergC == null || Object.prototype.hasOwnProperty.call(cable, "tempEmergSource")) return;
       provenance.push({
@@ -517,16 +518,16 @@ function noteEmergencySource(raw: unknown, provenance: ProvenanceEntry[]): void 
 
 /** Core spec section 3: a longer comment in a file is kept and flagged. */
 function noteLongComments(raw: unknown, warnings: Issue[]): void {
-  if (!isRecord(raw)) return;
+  if (!isRaw(raw)) return;
   const banks = Array.isArray(raw.banks) ? raw.banks : [raw.bank];
   banks.forEach((bank, bankIndex) => {
-    if (!isRecord(bank)) return;
+    if (!isRaw(bank)) return;
     const at = Array.isArray(raw.banks) ? `banks[${bankIndex}]` : "bank";
     for (const key of ["conduits", "circuits"]) {
       const list = bank[key];
       if (!Array.isArray(list)) continue;
       list.forEach((item, index) => {
-        if (!isRecord(item) || typeof item.comment !== "string" || item.comment.length <= COMMENT_LIMIT) return;
+        if (!isRaw(item) || typeof item.comment !== "string" || item.comment.length <= COMMENT_LIMIT) return;
         const path = `${at}.${key}[${index}].comment`;
         warnings.push({ code: "COMMENT_LENGTH", message: `The comment at ${path} has ${item.comment.length} characters. The limit is ${COMMENT_LIMIT}. It is kept.`, path });
       });
@@ -535,11 +536,11 @@ function noteLongComments(raw: unknown, warnings: Issue[]): void {
 }
 
 function readRevisionLog(raw: unknown, warnings: Issue[]): RevisionEntry[] {
-  if (!isRecord(raw) || !isRecord(raw.project) || !Array.isArray(raw.project.revisionLog)) return [];
+  if (!isRaw(raw) || !isRaw(raw.project) || !Array.isArray(raw.project.revisionLog)) return [];
   const entries: RevisionEntry[] = [];
   raw.project.revisionLog.forEach((item, index) => {
     const path = `project.revisionLog[${index}]`;
-    if (!isRecord(item)) {
+    if (!isRaw(item)) {
       warnings.push({ code: "REVISION", message: "Revision log entry is not an object.", path });
       return;
     }
@@ -555,7 +556,7 @@ function readRevisionLog(raw: unknown, warnings: Issue[]): RevisionEntry[] {
 }
 
 function collectUnknown(value: unknown, schema: Schema, path: string, warnings: Issue[]): void {
-  if (!isRecord(value)) return;
+  if (!isRaw(value)) return;
   for (const key of Object.keys(value)) {
     const field = schema[key];
     const childPath = path ? `${path}.${key}` : key;
@@ -564,7 +565,7 @@ function collectUnknown(value: unknown, schema: Schema, path: string, warnings: 
       continue;
     }
     const child = value[key];
-    if (field.object && isRecord(child)) collectUnknown(child, field.object, childPath, warnings);
+    if (field.object && isRaw(child)) collectUnknown(child, field.object, childPath, warnings);
     if (field.array && field.array !== "opaque" && Array.isArray(child)) {
       child.forEach((item, index) => collectUnknown(item, field.array as Schema, `${childPath}[${index}]`, warnings));
     }
@@ -578,7 +579,7 @@ function collectProvenance(
   provenance: ProvenanceEntry[],
   libraryRefs: LibraryRef[],
 ): void {
-  const presentObject = isRecord(value);
+  const presentObject = isRaw(value);
   const parentTag = presentObject ? objectTag(value) : null;
   for (const [key, field] of Object.entries(schema)) {
     const childPath = path ? `${path}.${key}` : key;
@@ -624,7 +625,7 @@ function writePath(root: Record<string, unknown>, path: string, value: unknown):
   let cursor: unknown = root;
   for (let i = 0; i < parts.length - 1; i++) cursor = step(cursor, parts[i]!);
   const last = parts[parts.length - 1]!;
-  if (!isRecord(cursor)) throw new Error("path does not land on an object");
+  if (!isRaw(cursor)) throw new Error("path does not land on an object");
   if (last.index == null) {
     const oldValue = cursor[last.key];
     if (value === undefined) delete cursor[last.key];
@@ -639,17 +640,13 @@ function writePath(root: Record<string, unknown>, path: string, value: unknown):
 }
 
 function step(cursor: unknown, part: PathPart): unknown {
-  if (!isRecord(cursor)) throw new Error("path does not land on an object");
+  if (!isRaw(cursor)) throw new Error("path does not land on an object");
   if (part.index == null) {
-    if (!isRecord(cursor[part.key])) cursor[part.key] = {};
+    if (!isRaw(cursor[part.key])) cursor[part.key] = {};
     return cursor[part.key];
   }
   if (!Array.isArray(cursor[part.key])) cursor[part.key] = [];
   const list = cursor[part.key] as unknown[];
-  if (!isRecord(list[part.index])) list[part.index] = {};
+  if (!isRaw(list[part.index])) list[part.index] = {};
   return list[part.index];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

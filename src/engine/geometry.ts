@@ -28,7 +28,7 @@ export const GAP_MIN_IN = 1;
 export type Face = keyof typeof COVER_MIN_IN;
 
 /** Touching conduits, and a cover typed as exactly the minimum, are not faults. */
-const TOLERANCE_M = 1e-6;
+export const TOLERANCE_M = 1e-6;
 
 export interface Cover {
   face: Face;
@@ -111,6 +111,6 @@ export function geometryIssues(input: GeometryInput): { errors: Issue[]; warning
   return { errors, warnings };
 }
 
-function inches(metres: number): string {
+export function inches(metres: number): string {
   return `${(metres * IN_PER_M).toFixed(3)} in`;
 }

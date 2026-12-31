@@ -11,7 +11,7 @@ import type { Issue, NormalizedBank, NormalizedCircuit } from "../engine/types.t
 import { edgeDistanceM } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_FT } from "../engine/units.ts";
 import type { DuctCheck } from "../library/duct-checks.ts";
-import { ABOUT } from "../library/help.ts";
+import { ABOUT, BONDING } from "../library/help.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
 import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
@@ -421,7 +421,6 @@ export function projectReport(project: ProjectHeader, reports: readonly string[]
   return { title, html: documentOf(title, reports.map((html) => html.slice(html.indexOf("<body>") + 6, html.lastIndexOf("</body>"))).join("\n")) };
 }
 
-const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
 const comment = (value: unknown) => (text(value) ? `<span class="comment">${esc(value)}</span>` : DASH);
 const contentText = (item: string) => item.replace(/^(.*) \((.*)\)$/, (_, id: string, held: string) => (/^sets? /.test(held) ? `${id}: ${held}` : `${id}: phase ${held}, split`));
 const modeText = (summary: ResultsSummary) => summary.caption.split(" · ").slice(1).join(" · ").replace(/^mode/, "Mode");

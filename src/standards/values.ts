@@ -7,6 +7,7 @@
 
 import { fillLimitPercent, JAM_BAND, NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "./nec2026.ts";
 import { SOIL_DEFAULTS } from "../schema/soil.ts";
+import { isRaw } from "../schema/raw.ts";
 
 export interface StandardsValues {
   /** Fill limit in percent for one cable, two cables, and three or more. */
@@ -42,16 +43,16 @@ type Checked = { ok: true; value: StandardsOverride } | { ok: false; message: st
 
 export function readOverride(input: unknown): Checked {
   const no = (message: string): Checked => ({ ok: false, message });
-  if (!isObject(input) || input.fileType !== STANDARDS_FILE_TYPE) return no(`This is not a standards dataset. Its fileType must be '${STANDARDS_FILE_TYPE}'.`);
+  if (!isRaw(input) || input.fileType !== STANDARDS_FILE_TYPE) return no(`This is not a standards dataset. Its fileType must be '${STANDARDS_FILE_TYPE}'.`);
   const name = typeof input.name === "string" ? input.name.trim() : "";
   const source = typeof input.source === "string" ? input.source.trim() : "";
   if (!name || !source) return no("A standards dataset needs a name and a source.");
-  if (!isObject(input.values) || Object.keys(input.values).length === 0) return no("The dataset replaces no values.");
+  if (!isRaw(input.values) || Object.keys(input.values).length === 0) return no("The dataset replaces no values.");
   const values: Record<string, Record<string, number>> = {};
   for (const [id, fields] of Object.entries(input.values)) {
     const allowed = ALLOWED[id as keyof StandardsValues];
     if (!allowed) return no(`${id} has no value that can be replaced. The dataset can hold ${Object.keys(ALLOWED).join(", ")}.`);
-    if (!isObject(fields)) return no(`${id} must be an object of values.`);
+    if (!isRaw(fields)) return no(`${id} must be an object of values.`);
     for (const [key, value] of Object.entries(fields)) {
       const range = Object.hasOwn(allowed, key) ? allowed[key] : undefined;
       if (!range) return no(`${id} has no value '${key}'. It can hold ${Object.keys(allowed).join(", ")}.`);
@@ -66,7 +67,7 @@ export function readOverride(input: unknown): Checked {
 
 /** The dataset a project file carries. A damaged one is ignored, and `problem` says so. */
 export function overrideOf(root: unknown): { override: StandardsOverride | null; problem: string | null } {
-  if (!isObject(root) || root.standardsOverride == null) return { override: null, problem: null };
+  if (!isRaw(root) || root.standardsOverride == null) return { override: null, problem: null };
   const read = readOverride(root.standardsOverride);
   return read.ok ? { override: read.value, problem: null } : { override: null, problem: `The standards dataset in this file is not used. ${read.message}` };
 }
@@ -99,8 +100,4 @@ export function standardsRecord(root: unknown) {
     references: Object.values(NEC).map((ref) => ref.id),
     ...(override ? { override: { name: override.name, source: override.source } } : {}),
   };
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

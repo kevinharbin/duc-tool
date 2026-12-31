@@ -5,7 +5,6 @@ import { createSession, executeCommand } from "../src/commands/dispatch.ts";
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../src/engine/electrical.ts";
 import { builtinCables, cableLibraryVersion, checkedCableIds } from "../src/library/builtin.ts";
 import { EXTRA_LEVELS, levelValue, pickRows, rowLabel, SPEC_LEVELS } from "../src/library/picker.ts";
-import { PLACEHOLDER_CABLES } from "../src/library/placeholder.ts";
 import { computeRac } from "../src/library/rac.ts";
 import { cableFromRow, rowProblem } from "../src/library/to-cable.ts";
 import { solveBank } from "../src/engine/index.ts";
@@ -91,7 +90,7 @@ describe("cascading cable picker", () => {
     expect(rac.ycp).toBe(0);
     expect(rac.flags).toContain("Ycp omitted: the phase spacing is not known");
 
-    const spaced = computeRac(row, { spacingM: 0.02 });
+    const spaced = computeRac(row, 0.02);
     const ycp = proximityFactor(rdcFt / 0.3048, 1, 60, 0.512 * 0.0254, 0.02);
     expect(spaced.ycp).toBeCloseTo(ycp, 12);
     expect(spaced.racOhmPerFt).toBeCloseTo(rdcFt * (1 + ycs + ycp), 12);
@@ -142,35 +141,18 @@ describe("cascading cable picker", () => {
     expect(missingRac.flags).toContain("Rdc is not on this row; Rac was not computed");
   });
 
-  it("works on the placeholder library and through the command with no project open", () => {
-    const selection = {
-      family: "L1",
-      voltageLevel: "600 V",
-      material: "Cu",
-      configuration: "1/C",
-      size: "12 AWG",
-    };
-    const state = pickRows(PLACEHOLDER_CABLES, selection, new Set());
-    expect(state.resolvedId).toBe("EXAMPLE-L1-CU-12");
-    expect(state.note).toBeNull();
-    expect(state.levels).toHaveLength(5);
-    const open = pickRows(PLACEHOLDER_CABLES, { family: "L1", voltageLevel: "600 V", material: "Cu", configuration: "1/C" }, new Set());
-    const sizes = open.levels.at(-1)!.choices;
-    expect(sizes.map((choice) => choice.value)).toEqual(["12 AWG", "4/0 AWG"]);
+  it("counts unchecked rows as EXAMPLE DATA, and works through the command with no project open", () => {
+    const row = builtinCables.find((item) => item.id === "SW-10000-500")!;
+    const unchecked = pickRows([row, { ...row, id: "NEW-1", cond_size: "9 kcmil" }], { family: "L1", voltageLevel: "600 V", material: "Cu", configuration: "1/C" }, new Set());
+    const sizes = unchecked.levels.at(-1)!.choices;
+    expect(sizes.map((choice) => choice.value)).toEqual(["9 kcmil", "500 kcmil"]);
     expect(sizes.every((choice) => choice.exampleDataCount === choice.count)).toBe(true);
 
-    const session = createSession();
-    const response = executeCommand(session, {
-      command: "cable.pick",
-      library: "placeholder",
-      selection,
-    });
+    const response = executeCommand(createSession(), { command: "cable.pick", selection: selectionFor(row) });
     expect(response.ok).toBe(true);
-    expect(response.libraryVersion).toBe("placeholder-EXAMPLE-DATA");
-    expect(response.libraryRowCount).toBe(3);
-    expect(response.picker?.resolved?.label).toBe("EXAMPLE DATA");
+    expect(response.libraryRowCount).toBe(builtinCables.length);
+    expect(response.picker?.resolved?.id).toBe(row.id);
     expect(response.picker?.resolved?.rac.racOhmPerFt).toBeGreaterThan(0);
-    expect(response.picker?.resolved?.odIn).toBe(0.2);
   });
 });
 
