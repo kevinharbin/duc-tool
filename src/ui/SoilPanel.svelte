@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  /** Soil and thermal values. Offered defaults stay gray, and are not used, until they are accepted. */
+  /** Soil and thermal values. A source with a value of its own fills it in when it is chosen. */
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, COMMON_USE, N4_SOURCE, RHO_SOURCES, rhoRangeHint, EARTH_SOURCES } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, AMBIENT_SOURCES, COMMON_USE, N4_SOURCE, RHO_SOURCES, rhoRangeHint, EARTH_SOURCES } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
@@ -35,11 +35,21 @@
   let entering = $state(false);
 
   const rhoText = (ccmPerW: number) => (units === "us" ? `${ccmPerW} Ccm/W` : `${ccmPerW / 100} K·m/W`);
+  interface Choice { source: string; value: string }
+  /** The sources that have a value. A standards dataset of the project replaces the built-in ones. */
+  let fills = $derived.by((): Record<"earthRho" | "concreteRho" | "ambientEarthC", Choice[]> => {
+    const own = (source: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : source);
+    return {
+      earthRho: EARTH_SOURCES.map((item, i) => (i === 0 ? { source: own(item.source), value: rhoText(defaults.earthRhoCcmPerW) } : { source: item.source, value: rhoText(item.ccmPerW) })),
+      concreteRho: [{ source: own(N4_SOURCE), value: rhoText(defaults.concreteRhoCcmPerW) }],
+      ambientEarthC: [{ source: own(COMMON_USE), value: String(defaults.ambientEarthC) }],
+    };
+  });
   let inEarth = $derived(bank.installation === "direct-buried-conduit" || bank.installation === "direct-buried-cable");
   let values = $derived(([
-    { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth", offered: rhoText(defaults.earthRhoCcmPerW) },
-    { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete", offered: rhoText(defaults.concreteRhoCcmPerW) },
-    { key: "ambientEarthC", tip: "ambientEarth", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "", offered: String(defaults.ambientEarthC) },
+    { key: "earthRho", tip: "earthRho", alias: "earthRhoKmPerW", source: "earthRhoSource", label: "Earth ρ", short: "Earth" },
+    { key: "concreteRho", tip: "concreteRho", alias: "concreteRhoKmPerW", source: "concreteRhoSource", label: "Concrete ρ", short: "Concrete" },
+    { key: "ambientEarthC", tip: "ambientEarth", alias: "ambientC", source: "ambientSource", label: "Ambient earth (°C)", short: "" },
   ] as const).filter((item) => item.key !== "concreteRho" || !inEarth).map((item) => {
     const key = bank[item.key] == null && bank[item.alias] != null ? item.alias : item.key;
     const value = bank[key];
@@ -49,6 +59,7 @@
       // The source beside the value says more than "entered".
       origin: value == null || origin(key) === "entered" || shown(bank[item.source]) ? "" : origin(key),
       note: shown(bank[item.source]),
+      fills: fills[item.key],
       example: unvalidatedPaths.some((path) => path.endsWith(`.${key}`)),
       range: item.short && value != null ? rhoRangeHint(readRho(value, units), item.short) : null,
     };
@@ -63,15 +74,6 @@
   }
 
   const set = (key: string) => (text: string) => edit({ command: "soil.set", bankId, soil: { [key]: text === "" ? null : text } });
-
-  /** Where an offered value comes from: the project's dataset, or the built-in source. */
-  const offeredSource = (key: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : key === "ambientEarthC" ? COMMON_USE : key === "earthRho" ? EARTH_SOURCES[0]!.source : N4_SOURCE);
-  const offeredMark = (key: string) => (offeredSource(key) === COMMON_USE ? `(${COMMON_USE})` : "[N4]");
-
-  function accept(item: { key: string; source: string; offered: string }) {
-    const source = offeredSource(item.key);
-    problem = edit({ command: "soil.set", bankId, ...(source === COMMON_USE ? {} : { provenance: "[N4]" }), soil: { [item.key]: item.offered, [item.source]: source } }) ?? "";
-  }
 
   let missing = $derived(values.some((item) => !item.value));
   let giver = $derived(others.filter((item) => item.has).at(-1) ?? null);
@@ -91,20 +93,13 @@
   const setSource = (index: number, key: string) => (text: string) => update({ heatSources: sources.map((item, i) => (i === index ? { ...plain(item), [key]: text } : plain(item))) });
   const removeSource = (index: number) => (problem = update({ heatSources: sources.filter((_, i) => i !== index).map(plain) }) ?? "");
 
-  function useCautious() {
-    problem = edit({ command: "soil.set", bankId, soil: { concreteRho: rhoText(CAUTIOUS_CONCRETE_CCM_PER_W), concreteRhoSource: ASSUMED } }) ?? "";
-  }
-
-  /** The Annex B average follows a standards dataset that replaces it. */
-  let earthSources = $derived(EARTH_SOURCES.map((item, i) => (i === 0 ? { ccmPerW: defaults.earthRhoCcmPerW, source: offeredSource("earthRho") } : item)));
-
-  function chooseSource(event: Event, key: string) {
-    const annex = key === "earthRhoSource" ? earthSources.find((item) => item.source === (event.currentTarget as HTMLSelectElement).value) : null;
-    if (annex) {
-      problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { earthRho: rhoText(annex.ccmPerW), earthRhoSource: annex.source } }) ?? "";
-      return;
-    }
-    problem = edit({ command: "soil.set", bankId, soil: { [key]: (event.currentTarget as HTMLSelectElement).value || null } }) ?? "";
+  function chooseSource(event: Event, item: { key: string; source: string; fills: Choice[] }) {
+    const source = (event.currentTarget as HTMLSelectElement).value;
+    const choice = item.fills.find((entry) => entry.source === source);
+    problem = edit({
+      command: "soil.set", bankId, ...(source.endsWith("[N4]") ? { provenance: "[N4]" } : {}),
+      soil: { ...(choice ? { [item.key]: choice.value } : {}), [item.source]: source || null },
+    }) ?? "";
   }
 
   function chooseDiffusivity(event: Event) {
@@ -130,24 +125,16 @@
 {#each values as item (item.key)}
   <div class="value">
     <div class="pair">
-    <Field label={item.label} tip={item.tip} value={item.value} placeholder={item.offered} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
+    <Field label={item.label} tip={item.tip} value={item.value} origin={item.origin} disabled={locked} oncommit={set(item.key)} hint={item.example ? "EXAMPLE DATA" : ""} />
       <label class="source" data-tip="rhoSource"><span class="tip">Source</span>
-        <select value={item.note} disabled={locked} onchange={(event) => chooseSource(event, item.source)}>
+        <select value={item.note} disabled={locked} onchange={(event) => chooseSource(event, item)}>
           <option value="">Not recorded</option>
-          {#if item.key === "earthRho"}{#each earthSources as annex (annex.source)}<option value={annex.source}>{annex.source.replace(" [N4]", "")}: {rhoText(annex.ccmPerW)}</option>{/each}{/if}
-          {#each [...new Set([...(item.short ? RHO_SOURCES : AMBIENT_SOURCES), item.note])].filter((name) => name && !(item.key === "earthRho" && earthSources.some((annex) => annex.source === name))) as name (name)}<option value={name}>{name}</option>{/each}
+          {#each item.fills as choice (choice.source)}<option value={choice.source}>{choice.source.replace(/, B\.2 basis| \[N4\]/g, "")}: {choice.value}{item.short ? "" : " °C"}</option>{/each}
+          {#each [...new Set([...(item.short ? RHO_SOURCES : AMBIENT_SOURCES), item.note])].filter((name) => name && !item.fills.some((choice) => choice.source === name)) as name (name)}<option value={name}>{name}</option>{/each}
         </select>
       </label>
     </div>
-    {#if item.offered && !item.value}
-      <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered {offeredMark(item.key)}. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
-    {/if}
-    {#if item.offered && item.value && item.key !== "earthRho" && item.note !== offeredSource(item.key)}
-      <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} {offeredMark(item.key)}</button></p>
-    {/if}
-    {#if item.key === "concreteRho" && !item.value}
-      <p class="offer">{rhoText(CAUTIOUS_CONCRETE_CCM_PER_W)} is the cautious end of the usual range. <button type="button" disabled={locked} onclick={useCautious}>Use it as an assumption</button></p>
-    {/if}
+    {#if !item.value}<p class="offer">Not set. Enter a value, or choose a source that has one.</p>{/if}
     {#if item.range}<p class="hint" role="status">{item.range}</p>{/if}
   </div>
 {/each}

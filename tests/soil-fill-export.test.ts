@@ -44,7 +44,7 @@ const run = (session: Session) => executeCommand(session, { command: "calc.run" 
 const soil = (session: Session, values: Raw, provenance?: string) => must(session, { command: "soil.set", soil: values, provenance });
 
 describe("soil.set", () => {
-  it("does not use the [N4] default until it is accepted, and drops its source when it is overwritten", () => {
+  it("does not use the [N4] default until it is chosen, and drops its source when it is overwritten", () => {
     const session = start();
     soil(session, { ambientEarthC: 20, concreteRho: "80" });
     expect(run(session).ok).toBe(false);
@@ -78,6 +78,11 @@ describe("soil.set", () => {
     const row = /<tr>(?:(?!<\/tr>).)*Ambient earth(?:(?!<\/tr>).)*<\/tr>/s.exec(executeCommand(session, { command: "report.export" }).report!.html)![0];
     expect(row).toContain("Common Use");
     expect(row).not.toContain("EXAMPLE DATA");
+    soil(session, { ambientEarthC: 25 });
+    expect(bankOf(session).ambientSource).toBeUndefined();
+    soil(session, { ambientEarthC: 25, ambientSource: "Field measurement" });
+    soil(session, { ambientEarthC: 26 });
+    expect(bankOf(session).ambientSource).toBe("Field measurement");
   });
 
   it("warns outside 30 to 300 and never blocks", () => {

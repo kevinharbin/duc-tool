@@ -14,7 +14,7 @@ export interface StandardsValues {
   N11: { one: number; two: number; more: number };
   /** Jam ratio band for three equal cables, ends included. */
   N12: { low: number; high: number };
-  /** Defaults offered for a blank soil entry. */
+  /** Soil values in the source lists. */
   N4: { earthRhoCcmPerW: number; concreteRhoCcmPerW: number; ambientEarthC: number };
 }
 
