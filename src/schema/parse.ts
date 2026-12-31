@@ -34,6 +34,7 @@ import type {
 import type { Issue } from "../engine/types.ts";
 import { PVC_WALL_LINE, pvcWallRho } from "../library/conduits.ts";
 import { fToC } from "../engine/units.ts";
+import { isRaw } from "./raw.ts";
 
 export const SCHEMA_VERSION = 1;
 export const FILE_TYPE = "duc.dbank";
@@ -66,7 +67,7 @@ export function parseProject(input: unknown): ParseResult {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
   const assumptions: string[] = [];
-  if (!isRecord(input)) {
+  if (!isRaw(input)) {
     return fail(errors, warnings, assumptions, [{ code: "TYPE", message: "Project JSON must be an object." }]);
   }
   const schemaVersion = input.schemaVersion;
@@ -84,7 +85,7 @@ export function parseProject(input: unknown): ParseResult {
       path: "fileType",
     });
   }
-  const projectRaw = isRecord(input.project) ? input.project : {};
+  const projectRaw = isRaw(input.project) ? input.project : {};
   const units = projectRaw.units === "si" ? "si" : projectRaw.units === "us" || projectRaw.units == null ? "us" : null;
   if (units == null) {
     errors.push({ code: "UNITS", message: "project.units must be 'us' or 'si'.", path: "project.units" });
@@ -198,7 +199,7 @@ function parseBank(
   assumptions: string[],
 ): NormalizedBank | null {
   const path = `banks[${index}]`;
-  if (!isRecord(raw)) {
+  if (!isRaw(raw)) {
     errors.push({ code: "BANK", message: "Bank must be an object.", path });
     return null;
   }
@@ -236,7 +237,7 @@ function parseBank(
   if (concreteGiven != null) mustBe(errors, concreteRho, "positive", "concrete thermal resistivity", `${path}.concreteRho`);
 
   let envelope: NormalizedBank["envelope"] = null;
-  if (isRecord(raw.envelope)) {
+  if (isRaw(raw.envelope)) {
     const width = requiredLength(raw.envelope.width, `${path}.envelope.width`, units, LENGTH_SECTION, errors);
     const height = requiredLength(raw.envelope.height, `${path}.envelope.height`, units, LENGTH_SECTION, errors);
     const topDepth = requiredLength(raw.envelope.topDepth, `${path}.envelope.topDepth`, units, LENGTH_SECTION, errors);
@@ -248,7 +249,7 @@ function parseBank(
     errors.push({ code: "ENVELOPE", message: "A duct bank needs an envelope (width, height, topDepth).", path: `${path}.envelope` });
   }
 
-  const diffRaw = isRecord(raw.diffusivity) ? raw.diffusivity : null;
+  const diffRaw = isRaw(raw.diffusivity) ? raw.diffusivity : null;
   let diffMode: "constant" | "from-rho" = "constant";
   let alpha: number | null = null;
   if (diffRaw) {
@@ -261,7 +262,7 @@ function parseBank(
 
   const heatSources = (Array.isArray(raw.heatSources) ? raw.heatSources : []).flatMap((item, i): HeatSource[] => {
     const at = `${path}.heatSources[${i}]`;
-    if (!isRecord(item)) {
+    if (!isRaw(item)) {
       errors.push({ code: "HEAT_SOURCE", message: "A heat source must be an object.", path: at });
       return [];
     }
@@ -351,7 +352,7 @@ function parseConduit(
   warnings: Issue[],
   assumptions: string[],
 ): NormalizedConduit | null {
-  if (!isRecord(raw)) {
+  if (!isRaw(raw)) {
     errors.push({ code: "CONDUIT", message: "Conduit must be an object.", path });
     return null;
   }
@@ -445,7 +446,7 @@ function parseCircuit(
   termination: number | null,
   frequencyHz: number,
 ): void {
-  if (!isRecord(raw)) {
+  if (!isRaw(raw)) {
     errors.push({ code: "CIRCUIT", message: "Circuit must be an object.", path });
     return;
   }
@@ -486,7 +487,7 @@ function parseCircuit(
   mustBe(errors, phaseSpacing, "positive", "phase spacing", `${path}.phaseSpacing`);
   mustBe(errors, overall, "positive", "overall diameter", `${path}.overallDiameter`);
 
-  const cable = isRecord(raw.cable) ? raw.cable : null;
+  const cable = isRaw(raw.cable) ? raw.cable : null;
   if (!cable) {
     errors.push({ code: "CABLE", message: `Circuit ${id} needs a cable object.`, path: `${path}.cable` });
     return;
@@ -522,7 +523,7 @@ function parseCircuit(
     cable.tempEmergSource === "datasheet" || cable.tempEmergSource === "default-standard" || cable.tempEmergSource === "user"
       ? cable.tempEmergSource
       : tempEmerg == null ? null : "user";
-  const layerRaw = isRecord(cable.metallicLayer) ? cable.metallicLayer : isRecord(cable.shield) ? cable.shield : null;
+  const layerRaw = isRaw(cable.metallicLayer) ? cable.metallicLayer : isRaw(cable.shield) ? cable.shield : null;
   let shield: NormalizedConductor["shield"] = null;
   let shieldThicknessM = 0;
   if (layerRaw) {
@@ -599,7 +600,7 @@ function parseCircuit(
     return;
   }
   if (sets > 1 && placements && construction === "1/C" && installation !== "direct-buried-cable") {
-    const phases = placements.filter((place) => isRecord(place) && (place.kind == null || place.kind === "phase") && place.phase !== "N") as Record<string, unknown>[];
+    const phases = placements.filter((place) => isRaw(place) && (place.kind == null || place.kind === "phase") && place.phase !== "N") as Record<string, unknown>[];
     const cells = new Set(phases.map((place) => `${String(place.phase)}|${String(place.set)}`));
     const whole = phases.every((place) => Number.isInteger(place.set) && Number(place.set) >= 1 && Number(place.set) <= sets);
     if (!whole || phases.length !== phaseCount * sets || cells.size !== phases.length) {
@@ -620,7 +621,7 @@ function parseCircuit(
   const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMetre(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
   let neutralFraction = 0;
-  if (isRecord(raw.neutral) && raw.neutral.currentCarrying === true) {
+  if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true) {
     neutralFraction = raw.neutral.currentFraction == null ? 1 : numberAt(raw.neutral.currentFraction, `${path}.neutral.currentFraction`, errors) ?? 1;
     if (!(neutralFraction >= 0)) {
       errors.push({ code: "NEUTRAL_FRACTION", message: "Neutral current fraction must be zero or positive.", path: `${path}.neutral.currentFraction` });
@@ -629,7 +630,7 @@ function parseCircuit(
   }
   const notes: string[] = [];
   if (capped) notes.push(`Circuit ${id || path}: rated at ${termination} °C, the termination limit of the bank [NEC 110.14(C)], not at the ${ownLimit} °C of its cable.`);
-  if (isRecord(raw.neutral) && raw.neutral.size != null && !isRecord(raw.neutral.cable)) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
+  if (isRaw(raw.neutral) && raw.neutral.size != null && !isRaw(raw.neutral.cable)) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
   if (insulated && insulated.wattsPerM > 0) notes.push(`Circuit ${id || path}: dielectric loss of ${(insulated.wattsPerM * 0.3048).toFixed(3)} W/ft in each phase, at the rated ${insulated.kv} kV and ${frequencyHz} Hz, with permittivity ${insulated.permittivity} and loss factor ${insulated.lossFactor}. It is steady heat, whatever the load.`);
   if (phaseCount === 1 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
   if (phaseCount === 2 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each set. Proximity effect uses the three-phase formula.`);
@@ -654,7 +655,7 @@ function parseCircuit(
     tempEmergSource: emergSource,
     shield,
   };
-  const circuitBurial = isRecord(raw.burial) ? raw.burial : null;
+  const circuitBurial = isRaw(raw.burial) ? raw.burial : null;
   const defaultDepth = installation === "direct-buried-cable"
     ? requiredLength(circuitBurial?.depth ?? raw.depth, `${path}.burial.depth`, units, LENGTH_SECTION, errors)
     : null;
@@ -680,9 +681,9 @@ function parseCircuit(
   const neutralPlaces = new Map<number, string>();
   if (placements) {
     placements.forEach((place, pIndex) => {
-      if (!isRecord(place)) return;
+      if (!isRaw(place)) return;
       // With circuit.neutral given, a neutral placement only says where that neutral is.
-      if (isRecord(raw.neutral) && (place.kind === "neutral" || (place.kind == null && place.phase === "N"))) {
+      if (isRaw(raw.neutral) && (place.kind === "neutral" || (place.kind == null && place.phase === "N"))) {
         if (typeof place.conduitId === "string") neutralPlaces.set(typeof place.set === "number" ? place.set : 1, place.conduitId);
         return;
       }
@@ -707,10 +708,10 @@ function parseCircuit(
   const neutralInWires = shield?.form === "wires" && neutralFraction > 0;
   if (neutralFraction > 0 && !neutralInWires) {
     const own = conductors.filter((c) => c.circuitId === (id || path) && c.kind === "phase");
-    const conduitId = isRecord(raw.neutral) && typeof raw.neutral.conduitId === "string"
+    const conduitId = isRaw(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
       : (own.find((c) => c.phase === "A" && (c.set ?? 1) === 1) ?? own[0])?.conduitId ?? home;
-    const own1 = isRecord(raw.neutral) && isRecord(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
+    const own1 = isRaw(raw.neutral) && isRaw(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
     for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null, undefined, own1);
   }
   circuits.push({
@@ -948,10 +949,6 @@ function splitUnit(value: unknown): { value: number; unit: string | null } | nul
   if (!Number.isFinite(n)) return null;
   const unit = match[2]?.trim() ?? "";
   return { value: n, unit: unit.length ? unit : null };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function fail(errors: Issue[], warnings: Issue[], assumptions: string[], extra: Issue[]): ParseResult {

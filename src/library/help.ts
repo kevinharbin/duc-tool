@@ -5,6 +5,9 @@
  * one does not. No NEC, IEEE or IEC wording belongs here, only references.
  */
 
+/** The kinds of shield bonding, as the report and the tables name them. */
+export const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
+
 export const HELP = {
   commandSearch: "Type part of a name, such as export or undo. Ctrl+K opens this list from anywhere on the page.",
   // Files, banks and geometry

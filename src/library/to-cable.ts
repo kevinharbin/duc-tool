@@ -5,10 +5,12 @@
  * resistance of a metallic shield) are entered by the user and never filled in.
  */
 
+import { awgDiameterMil } from "../engine/units.ts";
 import { defaultAlpha, scaleResistance } from "../engine/electrical.ts";
 import { coreAssemblyForRow } from "./core-assembly.ts";
 import type { CableRow } from "./types.ts";
 import { cellNumber, cellText, ratedKv, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
+import { blank } from "../schema/raw.ts";
 
 export interface CableEntry {
   insulationRho?: unknown;
@@ -63,11 +65,6 @@ const inch = (value: number) => `${Number(value.toFixed(6))} in`;
 export function isShieldedRow(row: CableRow): boolean {
   if (row.vendorRow) return row.shield_type !== "none";
   return (row.cores === 1 && /^M/.test(row.family ?? "")) || coreAssemblyForRow(row) === "screened";
-}
-
-/** AWG wire diameter in inches, from the definition of the gauge. */
-function awgDiameterIn(awg: number): number {
-  return 0.005 * 92 ** ((36 - awg) / 39);
 }
 
 /**
@@ -187,7 +184,7 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
     const wire = typeof row.cn_wire_awg === "string" || typeof row.cn_wire_awg === "number" ? Number(String(row.cn_wire_awg).replace(/\D/g, "")) : NaN;
     if (/concentric/i.test(row.shield_type ?? "")) {
       if (!Number.isFinite(wire)) return { ok: false, message: `${row.id} does not give its concentric wire size.` };
-      const d = awgDiameterIn(wire);
+      const d = awgDiameterMil(wire) / 1000;
       cable.shield = { form: "wires", wireDiameter: inch(d), meanDiameter: inch(over + d), rdc20: entry.shieldRdc20 };
     } else {
       if (typeof row.shield_tape_thk_mil !== "number") return { ok: false, message: `${row.id} does not give its shield tape thickness.` };
@@ -236,10 +233,6 @@ export function touchingSpacingM(row: CableRow): number | null {
   if (construction === "1/C") return at(cable.jacketOuterDiameter);
   const shield = cable.coreAssembly === "screened" ? (cable.shield as Record<string, unknown> | undefined) : undefined;
   return shield ? at(shield.meanDiameter) + at(shield.wireDiameter ?? shield.thickness) : at(cable.insulationOuterDiameter);
-}
-
-function blank(value: unknown): boolean {
-  return value == null || (typeof value === "string" && value.trim() === "");
 }
 
 const problems = new WeakMap<CableRow, { message: string | null }>();

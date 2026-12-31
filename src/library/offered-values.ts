@@ -6,6 +6,7 @@
  */
 
 import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
+import { awgDiameterMil } from "../engine/units.ts";
 import { numberIn, type UnitSystem } from "../schema/unit-fields.ts";
 import type { CableRow } from "./types.ts";
 
@@ -43,7 +44,7 @@ export function leastShieldOhm(row: CableRow): number | null {
     const awg = Number(String(row.cn_wire_awg ?? "").replace(/\D/g, ""));
     const count = Number(row.cn_wire_count);
     if (!(awg > 0) || !(count > 0)) return null;
-    cmil = count * (5 * 92 ** ((36 - awg) / 39)) ** 2;
+    cmil = count * awgDiameterMil(awg) ** 2;
   } else {
     const lap = parseFloat(String(row.shield_tape_overlap_pct ?? ""));
     if (typeof row.shield_tape_thk_mil !== "number" || typeof row.ins_shield_od_in !== "number" || !(lap >= 0 && lap < 100)) return null;

@@ -5,6 +5,7 @@
  * back what an import read. Nothing here fills in a missing value.
  */
 
+import { awgDiameterMil } from "../engine/units.ts";
 import { defaultAlpha, rdc20OhmPerFt, scaleResistance } from "../engine/electrical.ts";
 import { isRaw, rawList } from "../schema/layout.ts";
 import type { CableRow } from "./types.ts";
@@ -136,8 +137,7 @@ function areaOf(size: string): number | null {
   if (!awg) return null;
   const gauge = awg[2] ? 1 - Number(awg[1]) : Number(awg[1]);
   if (gauge < -3 || gauge > 40) return null;
-  // The definition of the gauge.
-  return (5 * 92 ** ((36 - gauge) / 39)) ** 2 / 1000;
+  return awgDiameterMil(gauge) ** 2 / 1000;
 }
 
 function realDate(value: string): boolean {
@@ -288,10 +288,24 @@ export function parseCells(input: string): { cells: string[]; line: number }[] {
 }
 
 /** Says so when a file is separated by semicolons, as Excel writes it in some countries. Read with commas it is one long cell. */
-export function semicolonProblem(table: readonly { cells: string[]; line: number }[]): CellIssue | null {
+function semicolonProblem(table: readonly { cells: string[]; line: number }[]): CellIssue | null {
   const semicolons = (table[0]?.cells.join("").match(/;/g) ?? []).length;
   if (semicolons < 2 || semicolons < table[0]!.cells.length) return null;
   return { line: table[0]!.line, typeId: "", column: "", message: "The columns are separated by semicolons. Nothing was read. Save the file with commas, with a point in numbers, or copy the rows in the spreadsheet and paste them here." };
+}
+
+type Say = (line: number, column: string, message: string, typeId?: string) => void;
+
+/** The cells of a file, the list its problems go in, and why nothing can be read from it, if so. */
+export function openCsv(input: string): { table: ReturnType<typeof parseCells>; issues: CellIssue[]; say: Say; refused: CellIssue | null } {
+  const table = parseCells(input);
+  const issues: CellIssue[] = [];
+  return {
+    table,
+    issues,
+    say: (line, column, message, typeId = "") => issues.push({ line, typeId, column, message }),
+    refused: table.length === 0 ? { line: 1, typeId: "", column: "", message: "There are no rows." } : semicolonProblem(table),
+  };
 }
 
 export interface CsvRead {
@@ -302,12 +316,8 @@ export interface CsvRead {
 
 /** Reads a file with a header row. Pasted rows with no header are read in the template's column order. */
 export function readVendorCsv(input: string): CsvRead {
-  const table = parseCells(input);
-  const issues: CellIssue[] = [];
-  const say = (line: number, column: string, message: string, typeId = "") => issues.push({ line, typeId, column, message });
-  if (table.length === 0) return { rows: [], issues: [{ line: 1, typeId: "", column: "", message: "There are no rows." }] };
-  const semicolons = semicolonProblem(table);
-  if (semicolons) return { rows: [], issues: [semicolons] };
+  const { table, issues, say, refused } = openCsv(input);
+  if (refused) return { rows: [], issues: [refused] };
   const first = table[0]!.cells.map((item) => ANY_CASE.get(item.trim().toLowerCase()) ?? item.trim());
   const hasHeader = first.includes("type_id") || first.filter((item) => BY_NAME.has(item)).length > 2;
   const header = hasHeader ? first : VENDOR_COLUMNS.map((column) => column.name);

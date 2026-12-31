@@ -106,7 +106,7 @@ const TYPO = "suspected_vendor_typo:";
 export function rowLabel(row: CableRow, checkedIds: ReadonlySet<string>): RowLabel {
   const flags = Array.isArray(row.flags) ? row.flags.map((flag) => flag.toLowerCase()) : [];
   if (row.source_kind === "generic" || flags.includes("generic")) return "Generic";
-  if (row.exampleData === true || row.source_kind === "example" || flags.some((flag) => flag.startsWith(TYPO)) || !checkedIds.has(row.id)) return "EXAMPLE DATA";
+  if (flags.some((flag) => flag.startsWith(TYPO)) || !checkedIds.has(row.id)) return "EXAMPLE DATA";
   return "vendor";
 }
 

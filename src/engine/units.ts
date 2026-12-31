@@ -10,8 +10,6 @@ export const M_PER_FT = 0.3048;
 export const IN_PER_M = 1 / M_PER_IN;
 export const FT_PER_M = 1 / M_PER_FT;
 
-/** °C·cm/W → K·m/W. 100 °C·cm/W = 1 K·m/W. */
-export const KM_PER_W_PER_CCM = 0.01;
 
 /**
  * Thermal-ohm-foot → K·m/W.
@@ -61,4 +59,9 @@ export function thermalQuantity(thermalOhmFt: number): ThermalQuantity {
     thermalOhmFoot: thermalOhmFt,
     kelvinMeterPerWatt: thermalOhmFtToKmPerW(thermalOhmFt),
   };
+}
+
+/** Diameter of an AWG wire in mils, from the definition of the gauge. 1/0 is 0, 2/0 is -1, and so on. */
+export function awgDiameterMil(awg: number): number {
+  return 5 * 92 ** ((36 - awg) / 39);
 }

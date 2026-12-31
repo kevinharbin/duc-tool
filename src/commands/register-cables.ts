@@ -7,7 +7,6 @@
 import { builtinCables, cableLibraryVersion, checkedCableIds } from "../library/builtin.ts";
 import { coreAssemblyForRow } from "../library/core-assembly.ts";
 import { findRow, pickRows, rowLabel, sourceTag } from "../library/picker.ts";
-import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
 import { cableFromRow, groundDiameter, rowProblem, touchingSpacingM } from "../library/to-cable.ts";
 import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
@@ -47,17 +46,6 @@ registerEditorLibrary({
 });
 
 function pickCable(session: Session, request: CommandRequest): CommandResponse {
-  if (request.library != null && request.library !== "builtin" && request.library !== "placeholder") {
-    return {
-      ok: false,
-      command: "cable.pick",
-      interfaceVersion: COMMAND_INTERFACE_VERSION,
-      revisionId: session.revisionId,
-      units: "si",
-      warnings: [],
-      errors: [{ code: "LIBRARY", message: "library must be 'builtin' or 'placeholder'." }],
-    };
-  }
   if (request.nominal) {
     const picked = pickNominal(nominal, request.selection ?? {});
     const row = picked.resolvedId ? findRow(builtinCables, picked.resolvedId) : undefined;
@@ -70,15 +58,14 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
       warnings: [],
       errors: [],
       libraryVersion: cableLibraryVersion,
-      nominal: { ...picked, resolved: row ? resolveCable(row, checkedCableIds, request) : null },
+      nominal: { ...picked, resolved: row ? resolveCable(row, checkedCableIds) : null },
     };
   }
-  const placeholder = request.library === "placeholder";
-  const own = placeholder ? [] : pickerCables(session.document?.raw, request.drafts === true);
-  const all: readonly CableRow[] = placeholder ? PLACEHOLDER_CABLES : own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
+  const own = pickerCables(session.document?.raw, request.drafts === true);
+  const all: readonly CableRow[] = own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
   // Built-in rows only: a project row says itself what it still needs.
   const rows = request.usableOnly ? all.filter((row) => row.vendorRow || rowProblem(row) == null) : all;
-  const checked = placeholder ? new Set<string>() : own.length ? new Set([...checkedCableIds, ...own.filter((item) => item.approved).map((item) => item.row.id)]) : checkedCableIds;
+  const checked = own.length ? new Set([...checkedCableIds, ...own.filter((item) => item.approved).map((item) => item.row.id)]) : checkedCableIds;
   const picked = pickRows(rows, request.selection ?? {}, checked, { fillSingle: request.fillSingle });
   const row = picked.resolvedId ? findRow(rows, picked.resolvedId) : undefined;
   return {
@@ -89,23 +76,16 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
     units: "si",
     warnings: [],
     errors: [],
-    libraryVersion: placeholder ? "placeholder-EXAMPLE-DATA" : cableLibraryVersion,
+    libraryVersion: cableLibraryVersion,
     libraryRowCount: rows.length,
     hiddenRowCount: all.length - rows.length,
-    picker: { ...picked, resolved: row ? resolveCable(row, checked, request) : null },
+    picker: { ...picked, resolved: row ? resolveCable(row, checked) : null },
   };
 }
 
-function resolveCable(row: CableRow, checked: ReadonlySet<string>, request: CommandRequest): ResolvedCable {
+function resolveCable(row: CableRow, checked: ReadonlySet<string>): ResolvedCable {
   const label = rowLabel(row, checked);
-  const rac = computeRac(row, {
-    temperatureC: request.temperatureC,
-    frequencyHz: request.frequencyHz,
-    ks: request.ks,
-    kp: request.kp,
-    spacingM: request.spacingM ?? touchingSpacingM(row) ?? undefined,
-    phaseCount: request.phaseCount,
-  });
+  const rac = computeRac(row, touchingSpacingM(row));
   return {
     id: row.id,
     sourceTag: sourceTag(row, label),

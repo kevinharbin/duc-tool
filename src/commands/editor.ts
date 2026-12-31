@@ -43,6 +43,7 @@ import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
 import { CABLE_VALUES, keptLimits, libraryCable } from "../library/cable-values.ts";
 import { readLength, readLoadFactor, readNumber, readResistance, readRho, readTemperature } from "../schema/parse.ts";
+import { blank } from "../schema/raw.ts";
 
 export interface EditorRequest {
   command?: string;
@@ -1370,10 +1371,6 @@ function circuitRemove(ctx: Context, request: EditorRequest): Write[] {
 }
 
 // ---- helpers
-
-function blank(value: unknown): boolean {
-  return value == null || (typeof value === "string" && value.trim() === "");
-}
 
 function dropBlank(value: Raw): Raw {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => !blank(item)));

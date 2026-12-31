@@ -15,6 +15,7 @@
 
 import { refresh, type ProjectDocument, type ProvenanceTag } from "../schema/document.ts";
 import { UNDO_LIMIT } from "./limits.ts";
+import { isRaw } from "../schema/raw.ts";
 
 export { REVISION_LOG_LIMIT, UNDO_LIMIT } from "./limits.ts";
 
@@ -63,9 +64,9 @@ export function trimStack(stack: DocSnapshot[]): void {
 }
 
 export function installSnapshot(doc: ProjectDocument, snap: DocSnapshot, revisionLog: unknown[]): void {
-  const kept = isRecord(doc.raw) && isRecord(doc.raw.project) ? doc.raw.project.dxfPackaging : undefined;
+  const kept = isRaw(doc.raw) && isRaw(doc.raw.project) ? doc.raw.project.dxfPackaging : undefined;
   doc.raw = structuredClone(snap.raw);
-  if (isRecord(doc.raw) && isRecord(doc.raw.project)) {
+  if (isRaw(doc.raw) && isRaw(doc.raw.project)) {
     if (kept === undefined) delete doc.raw.project.dxfPackaging;
     else doc.raw.project.dxfPackaging = kept;
   }
@@ -75,12 +76,12 @@ export function installSnapshot(doc: ProjectDocument, snap: DocSnapshot, revisio
 }
 
 export function rawRevisionLog(raw: unknown): unknown[] {
-  if (!isRecord(raw) || !isRecord(raw.project) || !Array.isArray(raw.project.revisionLog)) return [];
+  if (!isRaw(raw) || !isRaw(raw.project) || !Array.isArray(raw.project.revisionLog)) return [];
   return raw.project.revisionLog;
 }
 
 function cloneWithoutLog(raw: unknown): { raw: unknown; revisionLogLength: number; revisionLogPresent: boolean } {
-  if (!isRecord(raw) || !isRecord(raw.project) || !Array.isArray(raw.project.revisionLog)) {
+  if (!isRaw(raw) || !isRaw(raw.project) || !Array.isArray(raw.project.revisionLog)) {
     return { raw: structuredClone(raw), revisionLogLength: 0, revisionLogPresent: false };
   }
   const length = raw.project.revisionLog.length;
@@ -96,13 +97,13 @@ function cloneWithoutLog(raw: unknown): { raw: unknown; revisionLogLength: numbe
 }
 
 function applyRevisionLog(raw: unknown, revisionLog: unknown[], present: boolean): void {
-  if (!isRecord(raw)) return;
+  if (!isRaw(raw)) return;
   if (!present && revisionLog.length === 0) {
-    if (isRecord(raw.project)) delete raw.project.revisionLog;
+    if (isRaw(raw.project)) delete raw.project.revisionLog;
     return;
   }
-  if (!isRecord(raw.project)) raw.project = {};
-  if (!isRecord(raw.project)) return;
+  if (!isRaw(raw.project)) raw.project = {};
+  if (!isRaw(raw.project)) return;
   raw.project.revisionLog = structuredClone(revisionLog);
 }
 
@@ -112,8 +113,4 @@ function sameEntries(left: unknown[], right: unknown[]): boolean {
     if (JSON.stringify(left[i]) !== JSON.stringify(right[i])) return false;
   }
   return true;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

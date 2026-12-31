@@ -7,7 +7,7 @@
 
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
-import { ABOUT } from "../library/help.ts";
+import { ABOUT, BONDING } from "../library/help.ts";
 import { methodCaption, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import { rawList, type BankLayout, type Raw } from "../schema/layout.ts";
 import type { ProjectHeader } from "../schema/parse.ts";
@@ -49,7 +49,6 @@ export interface BankTablesInput {
 
 const EXAMPLE = "EXAMPLE DATA";
 export const IEC_TEXT = "IEC-style, unverified. No calculation is run for this method. Neher-McGrath is the validated reference.";
-const BONDING: Record<string, string> = { "both-ends": "Both ends", "single-point": "Single-point", "cross-bonded": "Cross-bonded", none: "None" };
 const ROLE: Record<string, string> = { "solve-for": "Solve for", "fixed-current": "Fixed current", "fixed-temperature": "Fixed temp." };
 /** Entry columns that hold a quantity. All others are text, so an id such as 1-2 is never read as a date or a number. */
 const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor", "requiredA"]);

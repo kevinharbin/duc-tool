@@ -7,33 +7,18 @@
  * row is segmental; a segmental conductor needs its own ks and kp.
  *
  * Ycp needs a phase spacing. The caller gives it: `cable.pick` uses touching
- * cables unless told otherwise. With none, Ycp is 0 and flagged.
+ * cables. With none, Ycp is 0 and flagged.
  */
 
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../engine/electrical.ts";
 import type { CableRow } from "./types.ts";
 import { cellNumber } from "./vendor-csv.ts";
 
-export interface RacOptions {
-  temperatureC?: number;
-  frequencyHz?: number;
-  ks?: number;
-  kp?: number;
-  /** Centre spacing of the phase conductors, metres. */
-  spacingM?: number;
-  /** 1 forces Ycp to 0. Omitted with a spacing uses the proximity factor. */
-  phaseCount?: number;
-}
-
 export interface RacComputation {
   temperatureC: number | null;
-  temperatureProvenance: "library" | "user" | "default";
   frequencyHz: number;
-  frequencyProvenance: "default" | "user";
   ks: number;
   kp: number;
-  ksProvenance: "default" | "user";
-  kpProvenance: "default" | "user";
   rdc25OhmPerKft: number | null;
   rdcAtTempOhmPerFt: number | null;
   ycs: number | null;
@@ -42,20 +27,14 @@ export interface RacComputation {
   flags: string[];
 }
 
-export function computeRac(row: CableRow, options: RacOptions = {}): RacComputation {
+/** `spacingM` is the centre spacing of the phase conductors, metres. */
+export function computeRac(row: CableRow, spacingM: number | null = null): RacComputation {
   const flags: string[] = [];
   const metal = metalOf(row.cond_material);
-  const temperatureFromRow = typeof row.temp_normal_C === "number" ? row.temp_normal_C : null;
-  const temperatureC = options.temperatureC ?? temperatureFromRow;
-  const temperatureProvenance = options.temperatureC != null ? "user" : temperatureFromRow != null ? "library" : "default";
-  const frequencyHz = options.frequencyHz ?? 60;
-  const frequencyProvenance = options.frequencyHz != null ? "user" : "default";
-  const ksRow = row.vendorRow ? cellNumber(row.vendorRow, "ks") : null;
-  const kpRow = row.vendorRow ? cellNumber(row.vendorRow, "kp") : null;
-  const ks = options.ks ?? ksRow ?? 1;
-  const kp = options.kp ?? kpRow ?? 1;
-  const ksProvenance = (options.ks ?? ksRow) != null ? "user" : "default";
-  const kpProvenance = (options.kp ?? kpRow) != null ? "user" : "default";
+  const temperatureC = typeof row.temp_normal_C === "number" ? row.temp_normal_C : null;
+  const frequencyHz = 60;
+  const ks = (row.vendorRow ? cellNumber(row.vendorRow, "ks") : null) ?? 1;
+  const kp = (row.vendorRow ? cellNumber(row.vendorRow, "kp") : null) ?? 1;
   if (row.rdc_source?.vendor_data === false) flags.push("Rdc is not vendor data");
   if (row.cond_od_source?.vendor_data === false) flags.push("Conductor OD is not vendor data");
   if (row.ins_od_source?.vendor_data === false) flags.push("Insulation OD is not vendor data");
@@ -73,18 +52,14 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
     rdcAtTempOhmPerFt = scaleResistance(rdc25 / 1000, defaultAlpha(metal), 25, temperatureC);
     const rdcOhmPerM = rdcAtTempOhmPerFt / 0.3048;
     ycs = skinFactor(rdcOhmPerM, ks, frequencyHz);
-    ycp = proximity(row, rdcOhmPerM, kp, frequencyHz, options, flags);
+    ycp = proximity(row, rdcOhmPerM, kp, frequencyHz, spacingM, flags);
     computed = rdcAtTempOhmPerFt * (1 + ycs + ycp);
   }
   return {
     temperatureC,
-    temperatureProvenance,
     frequencyHz,
-    frequencyProvenance,
     ks,
     kp,
-    ksProvenance,
-    kpProvenance,
     rdc25OhmPerKft: rdc25,
     rdcAtTempOhmPerFt,
     ycs,
@@ -94,16 +69,12 @@ export function computeRac(row: CableRow, options: RacOptions = {}): RacComputat
   };
 }
 
-function proximity(row: CableRow, rdcOhmPerM: number, kp: number, frequencyHz: number, options: RacOptions, flags: string[]): number {
-  if (options.phaseCount === 1) {
-    flags.push("Ycp is 0 for a single conductor");
-    return 0;
-  }
-  if (!(options.spacingM != null && options.spacingM > 0) || typeof row.cond_od_in !== "number") {
+function proximity(row: CableRow, rdcOhmPerM: number, kp: number, frequencyHz: number, spacingM: number | null, flags: string[]): number {
+  if (!(spacingM != null && spacingM > 0) || typeof row.cond_od_in !== "number") {
     flags.push("Ycp omitted: the phase spacing is not known");
     return 0;
   }
-  return proximityFactor(rdcOhmPerM, kp, frequencyHz, row.cond_od_in * 0.0254, options.spacingM);
+  return proximityFactor(rdcOhmPerM, kp, frequencyHz, row.cond_od_in * 0.0254, spacingM);
 }
 
 function metalOf(material: CableRow["cond_material"]): "Cu" | "Al" | null {
