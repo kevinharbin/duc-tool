@@ -4,7 +4,7 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, N4_SOURCE, RHO_SOURCES, rhoRangeHint } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, N4_SOURCE, RHO_SOURCES, rhoRangeHint, SOIL_TYPES } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
@@ -90,6 +90,19 @@
     problem = edit({ command: "soil.set", bankId, soil: { concreteRho: rhoText(CAUTIOUS_CONCRETE_CCM_PER_W), concreteRhoSource: ASSUMED } }) ?? "";
   }
 
+  /** The Annex B average follows a standards dataset that replaces it. */
+  let soilTypes = $derived(SOIL_TYPES.map((type) => (type.id === "average" ? { ...type, ccmPerW: defaults.earthRhoCcmPerW, source: defaultsFrom ? `${defaultsFrom} [N4]` : type.source } : type)));
+  let soilType = $derived.by(() => {
+    const earth = values.find((item) => item.key === "earthRho");
+    const now = earth?.value ? readRho(earth.value, units) : null;
+    return now == null ? "" : soilTypes.find((type) => Math.abs(now * 100 - type.ccmPerW) < 1e-6 && type.source === earth!.note)?.id ?? "";
+  });
+
+  function chooseSoil(event: Event) {
+    const type = soilTypes.find((item) => item.id === (event.currentTarget as HTMLSelectElement).value);
+    if (type) problem = edit({ command: "soil.set", bankId, ...(type.source.endsWith("[N4]") ? { provenance: "[N4]" } : {}), soil: { earthRho: rhoText(type.ccmPerW), earthRhoSource: type.source } }) ?? "";
+  }
+
   function chooseSource(event: Event, key: string) {
     problem = edit({ command: "soil.set", bankId, soil: { [key]: (event.currentTarget as HTMLSelectElement).value || null } }) ?? "";
   }
@@ -125,10 +138,18 @@
         </select>
       </label>
     </div>
+    {#if item.key === "earthRho"}
+      <label class="source" data-tip="soilType"><span class="tip">Soil type</span>
+        <select value={soilType} disabled={locked} onchange={chooseSoil}>
+          <option value="" disabled={soilType !== ""}>{item.value ? "Entered value" : "Choose a soil"}</option>
+          {#each soilTypes as type (type.id)}<option value={type.id}>{type.label}, {rhoText(type.ccmPerW)}{type.source === ASSUMED ? " (assumed)" : " [N4]"}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if item.offered && !item.value}
       <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered [N4]. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
     {/if}
-    {#if item.offered && item.value && item.note !== N4_SOURCE}
+    {#if item.offered && item.value && item.key !== "earthRho" && item.note !== N4_SOURCE}
       <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} [N4]</button></p>
     {/if}
     {#if item.key === "concreteRho" && !item.value}

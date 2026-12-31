@@ -8,7 +8,7 @@ import { M_PER_IN } from "../src/engine/units.ts";
 import { ductChecks } from "../src/library/duct-checks.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { bankLayout, type BankLayout, type Raw } from "../src/schema/layout.ts";
-import { N4_SOURCE } from "../src/schema/soil.ts";
+import { N4_SOURCE, SOIL_TYPES } from "../src/schema/soil.ts";
 import { shellView } from "../src/ui/model.ts";
 
 const LV = { id: "SW-10000-500", insulationRho: "350" };
@@ -55,6 +55,19 @@ describe("soil.set", () => {
     expect(entry()).toBe("user");
     expect(bankOf(session).earthRho).toBe("100 Ccm/W");
     expect(bankOf(session).earthRhoSource).toBeUndefined();
+  });
+
+  it("cites Annex B for its soil types, and lists the mixed one as assumed", () => {
+    expect(SOIL_TYPES.map((type) => [type.id, type.ccmPerW, type.source.endsWith("[N4]")])).toEqual([["damp", 60, true], ["mixed", 85, false], ["average", 90, true], ["dry", 120, true]]);
+    const session = start();
+    soil(session, { ambientEarthC: 20, concreteRho: "80" });
+    for (const type of SOIL_TYPES) {
+      soil(session, { earthRho: `${type.ccmPerW} Ccm/W`, earthRhoSource: type.source });
+      expect(run(session).ok).toBe(true);
+      const html = executeCommand(session, { command: "report.export" }).report!.html;
+      expect(html.includes("Assumed, not measured: earth thermal resistivity."), type.id).toBe(type.id === "mixed");
+      expect(/<tr>(?:(?!<\/tr>).)*Earth thermal resistivity(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0].includes("EXAMPLE DATA"), type.id).toBe(false);
+    }
   });
 
   it("warns outside 30 to 300 and never blocks", () => {
