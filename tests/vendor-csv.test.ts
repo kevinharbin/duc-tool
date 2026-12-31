@@ -5,7 +5,7 @@ import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { builtinCables } from "../src/library/builtin.ts";
 import { checkVendorRow, metricName, parseCells, pickerCables, projectCables, readVendorCsv, VENDOR_COLUMNS, vendorRowFrom, writeVendorCsv, type VendorRow } from "../src/library/vendor-csv.ts";
-import { rawBanks, rawList, type Raw } from "../src/schema/layout.ts";
+import { bankLayout, rawBanks, rawList, type Raw } from "../src/schema/layout.ts";
 import { commandsForWrites } from "../src/ui/tables/sheet.ts";
 import { rowsFor } from "../src/ui/tables/rows.ts";
 
@@ -255,5 +255,61 @@ describe("project rows", () => {
     const again = createSession();
     expect(send(again, { command: "project.open", project: saved }).warnings.filter((issue) => issue.code === "UNKNOWN_FIELD")).toEqual([]);
     expect(send(again, { command: "cable.export" }).csv!.text).toBe(csv(GOOD, LV));
+  });
+});
+
+describe("a ground built into a project cable", () => {
+  const THREE: VendorRow = {
+    ...LV, type_id: "EXAMPLE-3C", cores: "3", cond_size: "1 AWG", cond_area_kcmil: "83.69", cond_od_in: "0.322", rdc_20C_ohm_kft: "0.127",
+    ins_thk_in: "0.055", ins_rho: "350", jacket_material: "PVC", jacket_thk_in: "0.08", overall_od_in: "1.117", ground_count: "1", ground_size: "6", ground_insulated: "no",
+  };
+  const placed = (row: VendorRow) => {
+    const session = start();
+    send(session, { command: "cable.add", csv: csv(row) });
+    const done = send(session, { command: "circuit.add", bankId: rawBanks(session.document!.raw)[0]!.id, conduitId: "D1", cableRow: { id: row.type_id! }, circuit: { loadFactor: 1 } });
+    expect(done.errors).toEqual([]);
+    return session;
+  };
+  const cableIn = (session: Session) => bankLayout(session.document!.raw, rawBanks(session.document!.raw)[0]!.id)!.conduits[0]!.cables[0]!;
+
+  it("is checked, and round-trips in the CSV file", () => {
+    expect(checkVendorRow(THREE).errors).toEqual([]);
+    expect(readVendorCsv(csv(THREE)).rows).toEqual([THREE]);
+    expect(errorsOf({ ground_size: "" }, THREE)).toEqual(["ground_size"]);
+    expect(errorsOf({ ground_size: "big" }, THREE)).toEqual(["ground_size"]);
+    expect(errorsOf({ ground_count: "1.5" }, THREE)).toEqual(["ground_count"]);
+    expect(errorsOf({ ground_od_in: "2" }, THREE)).toEqual(["ground_od_in"]);
+    const single = checkVendorRow({ ...GOOD, ground_size: "6 AWG" });
+    expect(single.errors).toEqual([]);
+    expect(single.notes.map((issue) => issue.column)).toEqual(["ground_size"]);
+  });
+
+  it("is drawn and reported, and changes no result", () => {
+    const session = placed(THREE);
+    const section = cableIn(session).section!;
+    expect(section.grounds).toHaveLength(1);
+    expect(section.note).toBe("Three insulated copper conductors; 1 × 6 AWG bare ground built in");
+    const id = rawBanks(session.document!.raw)[0]!.id;
+    const solved = (of: Session) => send(of, { command: "calc.run", bankId: id }).result!.normal!.circuits[0]!.currentA;
+    const bare = placed({ ...THREE, ground_count: "", ground_size: "", ground_insulated: "" });
+    expect(cableIn(bare).section!.grounds).toEqual([]);
+    expect(solved(session)).toBe(solved(bare));
+    expect(JSON.stringify(send(session, { command: "report.export", bankId: id }))).toContain("#6 EGC (in cable)");
+  });
+
+  it("takes an entered count, insulation, and diameter", () => {
+    const { section } = cableIn(placed({ ...THREE, ground_count: "3", ground_size: "10 AWG", ground_insulated: "yes", ground_od_in: "0.15" }));
+    expect(section!.grounds).toHaveLength(3);
+    expect(section!.grounds[0]!.insulated).toBe(true);
+    expect(section!.grounds[0]!.diameterM / 0.0254).toBeCloseTo(0.15, 6);
+    const large = cableIn(placed({ ...THREE, ground_od_in: "0.6" })).section!;
+    expect(large.grounds).toEqual([]);
+    expect(large.note).toContain("does not fit");
+  });
+
+  it("comes along when a built-in row is copied", () => {
+    const session = start();
+    send(session, { command: "cable.add", copyOf: "SW-45252-1-480632" });
+    expect(rawList((session.document!.raw as Raw & { library: Raw }).library.cables)[0]).toMatchObject({ ground_count: "1", ground_size: "6 AWG" });
   });
 });
