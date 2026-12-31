@@ -8,7 +8,7 @@ import { M_PER_IN } from "../src/engine/units.ts";
 import { ductChecks } from "../src/library/duct-checks.ts";
 import { CONDUIT_TYPES } from "../src/library/conduits.ts";
 import { bankLayout, type BankLayout, type Raw } from "../src/schema/layout.ts";
-import { N4_SOURCE, SOIL_TYPES } from "../src/schema/soil.ts";
+import { COMMON_USE, N4_SOURCE, SOIL_TYPES } from "../src/schema/soil.ts";
 import { shellView } from "../src/ui/model.ts";
 
 const LV = { id: "SW-10000-500", insulationRho: "350" };
@@ -68,6 +68,15 @@ describe("soil.set", () => {
       expect(html.includes("Assumed, not measured: earth thermal resistivity."), type.id).toBe(false);
       expect(/<tr>(?:(?!<\/tr>).)*Earth thermal resistivity(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0].includes("EXAMPLE DATA"), type.id).toBe(false);
     }
+  });
+
+  it("reports the 20 °C earth temperature as common use, not as EXAMPLE DATA", () => {
+    const session = start();
+    soil(session, { earthRho: "90", concreteRho: "80", ambientEarthC: 20, ambientSource: COMMON_USE });
+    expect(run(session).ok).toBe(true);
+    const row = /<tr>(?:(?!<\/tr>).)*Ambient earth(?:(?!<\/tr>).)*<\/tr>/s.exec(executeCommand(session, { command: "report.export" }).report!.html)![0];
+    expect(row).toContain("Common Use");
+    expect(row).not.toContain("EXAMPLE DATA");
   });
 
   it("warns outside 30 to 300 and never blocks", () => {

@@ -4,9 +4,11 @@
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 import type { Raw } from "./layout.ts";
 
-/** Offered for a blank entry [N4]. Never used until the user accepts it. */
+/** Offered for a blank entry: the resistivities from [N4], the temperature as common use. Never used until the user accepts it. */
 export const SOIL_DEFAULTS = { earthRhoCcmPerW: 90, concreteRhoCcmPerW: 55, ambientEarthC: 20 } as const;
 export const N4_SOURCE = "Annex B, B.2 basis [N4]";
+/** Source of the offered 20 °C earth temperature. Kevin Harbin, 2026-12-31. */
+export const COMMON_USE = "Common Use";
 /** High end of the usual range for concrete. Offered as an assumption. */
 export const CAUTIOUS_CONCRETE_CCM_PER_W = 85;
 export const ASSUMED = "Assumed";
@@ -18,7 +20,7 @@ export const SOIL_TYPES: readonly { id: string; label: string; ccmPerW: number; 
 ];
 
 export const RHO_SOURCES = ["IEEE 442 field test", "Lab test", "Geotech report", ASSUMED];
-export const AMBIENT_SOURCES = ["Field measurement", "Geotech report", "Published soil temperatures", ASSUMED];
+export const AMBIENT_SOURCES = ["Field measurement", "Geotech report", "Published soil temperatures", COMMON_USE, ASSUMED];
 
 const SOURCED: { values: string[]; source: string; name: string }[] = [
   { values: ["ambientEarthC", "ambientC"], source: "ambientSource", name: "ambient earth temperature" },

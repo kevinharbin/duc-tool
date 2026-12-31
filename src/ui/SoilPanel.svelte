@@ -4,7 +4,7 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, N4_SOURCE, RHO_SOURCES, rhoRangeHint, SOIL_TYPES } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, COMMON_USE, N4_SOURCE, RHO_SOURCES, rhoRangeHint, SOIL_TYPES } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
@@ -64,8 +64,13 @@
 
   const set = (key: string) => (text: string) => edit({ command: "soil.set", bankId, soil: { [key]: text === "" ? null : text } });
 
+  /** Where an offered value comes from: the project's dataset, or the built-in source. */
+  const offeredSource = (key: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : key === "ambientEarthC" ? COMMON_USE : N4_SOURCE);
+  const offeredMark = (key: string) => (offeredSource(key) === COMMON_USE ? `(${COMMON_USE})` : "[N4]");
+
   function accept(item: { key: string; source: string; offered: string }) {
-    problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { [item.key]: item.offered, [item.source]: defaultsFrom ? `${defaultsFrom} [N4]` : N4_SOURCE } }) ?? "";
+    const source = offeredSource(item.key);
+    problem = edit({ command: "soil.set", bankId, ...(source === COMMON_USE ? {} : { provenance: "[N4]" }), soil: { [item.key]: item.offered, [item.source]: source } }) ?? "";
   }
 
   let missing = $derived(values.some((item) => !item.value));
@@ -147,10 +152,10 @@
       </label>
     {/if}
     {#if item.offered && !item.value}
-      <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered [N4]. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
+      <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered {offeredMark(item.key)}. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
     {/if}
-    {#if item.offered && item.value && item.key !== "earthRho" && item.note !== N4_SOURCE}
-      <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} [N4]</button></p>
+    {#if item.offered && item.value && item.key !== "earthRho" && item.note !== offeredSource(item.key)}
+      <p class="offer"><button type="button" disabled={locked} onclick={() => accept(item)}>Reset to {item.offered}{item.short ? "" : " °C"} {offeredMark(item.key)}</button></p>
     {/if}
     {#if item.key === "concreteRho" && !item.value}
       <p class="offer">{rhoText(CAUTIOUS_CONCRETE_CCM_PER_W)} is the cautious end of the usual range. <button type="button" disabled={locked} onclick={useCautious}>Use it as an assumption</button></p>
