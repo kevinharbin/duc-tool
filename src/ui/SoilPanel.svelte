@@ -4,7 +4,7 @@
   import { DIFFUSIVITY_CONSTANT_IN2_PER_H } from "../engine/prepare.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { readRho } from "../schema/parse.ts";
-  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, COMMON_USE, N4_SOURCE, RHO_SOURCES, rhoRangeHint, SOIL_TYPES } from "../schema/soil.ts";
+  import { diffusivityMm2PerS, CAUTIOUS_CONCRETE_CCM_PER_W, ASSUMED, AMBIENT_SOURCES, COMMON_USE, N4_SOURCE, RHO_SOURCES, rhoRangeHint, EARTH_SOURCES } from "../schema/soil.ts";
   import type { StandardsValues } from "../standards/values.ts";
   import Fold from "./Fold.svelte";
   import Field from "./Field.svelte";
@@ -65,7 +65,7 @@
   const set = (key: string) => (text: string) => edit({ command: "soil.set", bankId, soil: { [key]: text === "" ? null : text } });
 
   /** Where an offered value comes from: the project's dataset, or the built-in source. */
-  const offeredSource = (key: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : key === "ambientEarthC" ? COMMON_USE : N4_SOURCE);
+  const offeredSource = (key: string) => (defaultsFrom ? `${defaultsFrom} [N4]` : key === "ambientEarthC" ? COMMON_USE : key === "earthRho" ? EARTH_SOURCES[0]!.source : N4_SOURCE);
   const offeredMark = (key: string) => (offeredSource(key) === COMMON_USE ? `(${COMMON_USE})` : "[N4]");
 
   function accept(item: { key: string; source: string; offered: string }) {
@@ -96,19 +96,14 @@
   }
 
   /** The Annex B average follows a standards dataset that replaces it. */
-  let soilTypes = $derived(SOIL_TYPES.map((type) => (type.id === "average" ? { ...type, ccmPerW: defaults.earthRhoCcmPerW, source: defaultsFrom ? `${defaultsFrom} [N4]` : type.source } : type)));
-  let soilType = $derived.by(() => {
-    const earth = values.find((item) => item.key === "earthRho");
-    const now = earth?.value ? readRho(earth.value, units) : null;
-    return now == null ? "" : soilTypes.find((type) => Math.abs(now * 100 - type.ccmPerW) < 1e-6 && type.source === earth!.note)?.id ?? "";
-  });
-
-  function chooseSoil(event: Event) {
-    const type = soilTypes.find((item) => item.id === (event.currentTarget as HTMLSelectElement).value);
-    if (type) problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { earthRho: rhoText(type.ccmPerW), earthRhoSource: type.source } }) ?? "";
-  }
+  let earthSources = $derived(EARTH_SOURCES.map((item, i) => (i === 0 ? { ccmPerW: defaults.earthRhoCcmPerW, source: offeredSource("earthRho") } : item)));
 
   function chooseSource(event: Event, key: string) {
+    const annex = key === "earthRhoSource" ? earthSources.find((item) => item.source === (event.currentTarget as HTMLSelectElement).value) : null;
+    if (annex) {
+      problem = edit({ command: "soil.set", bankId, provenance: "[N4]", soil: { earthRho: rhoText(annex.ccmPerW), earthRhoSource: annex.source } }) ?? "";
+      return;
+    }
     problem = edit({ command: "soil.set", bankId, soil: { [key]: (event.currentTarget as HTMLSelectElement).value || null } }) ?? "";
   }
 
@@ -139,18 +134,11 @@
       <label class="source" data-tip="rhoSource"><span class="tip">Source</span>
         <select value={item.note} disabled={locked} onchange={(event) => chooseSource(event, item.source)}>
           <option value="">Not recorded</option>
-          {#each [...new Set([...(item.short ? RHO_SOURCES : AMBIENT_SOURCES), item.note])].filter(Boolean) as name (name)}<option value={name}>{name}</option>{/each}
+          {#if item.key === "earthRho"}{#each earthSources as annex (annex.source)}<option value={annex.source}>{annex.source.replace(" [N4]", "")}: {rhoText(annex.ccmPerW)}</option>{/each}{/if}
+          {#each [...new Set([...(item.short ? RHO_SOURCES : AMBIENT_SOURCES), item.note])].filter((name) => name && !(item.key === "earthRho" && earthSources.some((annex) => annex.source === name))) as name (name)}<option value={name}>{name}</option>{/each}
         </select>
       </label>
     </div>
-    {#if item.key === "earthRho"}
-      <label class="source" data-tip="soilType"><span class="tip">Soil type</span>
-        <select value={soilType} disabled={locked} onchange={chooseSoil}>
-          <option value="" disabled={soilType !== ""}>{item.value ? "Entered value" : "Choose a soil"}</option>
-          {#each soilTypes as type (type.id)}<option value={type.id}>{type.label}, {rhoText(type.ccmPerW)} [N4]</option>{/each}
-        </select>
-      </label>
-    {/if}
     {#if item.offered && !item.value}
       <p class="offer">Not set. {item.offered}{item.short ? "" : " °C"} is offered {offeredMark(item.key)}. <button type="button" disabled={locked} onclick={() => accept(item)}>Accept</button></p>
     {/if}
