@@ -122,6 +122,8 @@ export function pickNominal(cables: readonly NominalCable[], selection: Record<s
     }
     const alone = choices.length === 1 && !gone && !elsewhere;
     const selected = wanted != null && !gone ? wanted : alone || level === "insulation" ? choices[0] ?? null : null;
+    // Once a metal is chosen, the other one is no longer in question.
+    if (level === "material" && selected != null) note = null;
     if (gone && selected == null && !elsewhere) note = `${sentence(METALS[wanted] ?? wanted)} is not built in for these choices, so choose again.`;
     if (!(choices.length === 1 && choices[0] === "")) levels.push({ level, label: LABELS[level], selected, choices });
     if (selected == null) return { levels, resolvedId: null, note, standsFor: 0, odIn: null };

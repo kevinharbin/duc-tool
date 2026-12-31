@@ -78,6 +78,7 @@ describe("nominal cables", () => {
     // Aluminum is not filled in either when no metal was chosen yet.
     expect(pick({ ...copper, material: "" }).resolvedId).toBeNull();
     expect(pick({ ...copper, material: "Al" }).resolvedId).not.toBeNull();
+    expect(pick({ ...copper, material: "Al" }).note).toBeNull();
     expect(pick({ ...copper, insulation: "100%" })).toMatchObject({ note: null });
     expect(pick({ ...copper, insulation: "100%" }).resolvedId).not.toBeNull();
     // A three-conductor cable does not become single conductors.
