@@ -3,7 +3,7 @@
   /** The project's own cable rows: CSV in and out, pasted rows, and one row at a time. */
   import { COLUMN_HELP } from "../library/help.ts";
   import type { CommandRequest, CommandResponse } from "../commands/dispatch.ts";
-  import { cellText, checkVendorRow, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, type CellIssue } from "../library/vendor-csv.ts";
+  import { cellText, checkVendorRow, GROUND_COLUMNS, metricName, projectCables, readVendorCsv, VENDOR_COLUMNS, type CellIssue } from "../library/vendor-csv.ts";
   import Field from "./Field.svelte";
   import type { Edit } from "./edit-types.ts";
 
@@ -28,6 +28,12 @@
 
   let rows = $derived(projectCables(raw).map((row) => ({ row, id: row.type_id ?? "", check: checkVendorRow(row) })));
   let open = $derived(rows.find((item) => item.id === openId) ?? null);
+  /** The ground columns stand after the overall diameter, and only for a cable that can have a ground inside. */
+  let shownColumns = $derived.by(() => {
+    const ground = VENDOR_COLUMNS.filter((column) => GROUND_COLUMNS.includes(column.name));
+    const inside = !open || open.row.cores !== "1" ? ground : ground.filter((column) => cellText(open!.row, column));
+    return VENDOR_COLUMNS.slice(1).filter((column) => !ground.includes(column)).flatMap((column) => (column.name === "overall_od_in" ? [column, ...inside] : [column]));
+  });
   const nameHere = (column: (typeof VENDOR_COLUMNS)[number]) => (units === "si" ? metricName(column) : column.name);
 
   function read(csv: string): boolean {
@@ -99,7 +105,7 @@
     <h4>{open.id}</h4>
     {#each [...open.check.errors, ...open.check.notes] as issue, i (i)}<p class={i < open.check.errors.length ? "problem" : "note"}>{issue.column}: {issue.message}</p>{/each}
     <div class="grid">
-      {#each VENDOR_COLUMNS.slice(1) as column (column.name)}
+      {#each shownColumns as column (column.name)}
         {@const kept = open.row[metricName(column)] !== undefined && open.row[column.name] === undefined ? metricName(column) : open.row[column.name] !== undefined ? column.name : nameHere(column)}
         {@const value = cellText(open.row, column)}
         {#if column.options}

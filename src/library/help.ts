@@ -159,6 +159,9 @@ export const HELP = {
   productLine: "The maker's name for this cable.",
   stranding: "How the wires in the conductor are laid up.",
   groundWireSize: "Size of the ground wire built into the cable.",
+  groundWireCount: "How many ground wires are built into the cable. Blank means one, when a size is given. They are drawn and reported, and do not change the ampacity.",
+  groundWireInsulated: "Whether the ground wire inside the cable has its own insulation.",
+  groundWireOd: "Outside diameter of one ground wire inside the cable, with its insulation if it has any. Blank draws it at the size of a built-in wire of the same gauge.",
   jacket: "Material of the cable's outer covering.",
   overallOd: "Outside diameter of the finished cable.",
   catalogNumber: "The maker's order number.",
@@ -291,6 +294,7 @@ export const COLUMN_HELP: Record<string, HelpKey> = {
   shield_type: "shieldType", shield_thk_in: "shieldThickness", shield_mean_dia_in: "shieldDiameter", shield_rdc_ohm_kft: "shieldResistance",
   armor_type: "armorType", armor_thk_in: "armorThickness", jacket_material: "jacket", jacket_thk_in: "jacketThickness", jacket_rho: "jacketRho", overall_od_in: "overallOd",
   temp_normal_C: "normalLimit", temp_emerg_C: "emergencyLimit", temp_sc_C: "shortCircuitLimit", temp_emerg_source: "emergencySource", notes: "rowNotes",
+  ground_count: "groundWireCount", ground_size: "groundWireSize", ground_insulated: "groundWireInsulated", ground_od_in: "groundWireOd",
 };
 
 /** Terms the core spec names, section 9. */

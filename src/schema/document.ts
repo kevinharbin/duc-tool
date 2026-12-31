@@ -81,6 +81,9 @@ const SHIELD: Schema = {
   provenance: {},
 };
 
+/** Drawn and reported only, so they are not inputs of a run. */
+const BUILT_IN_GROUNDS: Schema = { count: {}, size: {}, insulated: {}, outerDiameter: {} };
+
 const CABLE: Schema = {
   material: { input: true, defaultTag: "default" },
   sizeKcmil: { input: true },
@@ -118,6 +121,8 @@ const CABLE: Schema = {
   libraryRef: { input: true },
   typeId: { input: true },
   coreAssembly: { input: true },
+  /** The grounds inside a 3/C project cable. For a built-in cable they come from its row. */
+  builtInGrounds: { object: BUILT_IN_GROUNDS },
   shield: { object: SHIELD },
   metallicLayer: { object: SHIELD },
   comment: { input: true },

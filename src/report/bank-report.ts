@@ -280,9 +280,12 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
       const sets = setCountOf(circuit);
       const solved = run?.result.normal?.circuits.find((item) => item.id === id);
       const load = normalOf.get(id)?.currentA;
-      const { row } = cableOf(circuit);
+      const { cable, row, own } = cableOf(circuit);
       const grounds = rawList(circuit.grounds).map((ground) => `${groundText(ground)}${text(ground.conduitId) && isSplit(circuit) ? ` in ${text(ground.conduitId)}` : ""}`);
-      if (row?.cores === 3 && row.ground_size) grounds.push(`${sizeText(row.ground_size)} EGC (in cable)`);
+      // A project cable's grounds are the ones the circuit was given, like its other values.
+      const kept = isRaw(cable.builtInGrounds) ? cable.builtInGrounds : null;
+      const built = kept ? { count: kept.count, size: kept.size } : !own && row?.cores === 3 ? { count: row.ground_count, size: row.ground_size } : null;
+      if (built?.size) grounds.push(`${Number(built.count) > 1 ? `${text(built.count)} × ` : ""}${sizeText(built.size)} EGC (in cable)`);
       return [
         `${esc(id)}${isSplit(circuit) ? `<span class="tag">${setsApart(circuit) ? "sets apart" : "split"}</span>` : ""}`, esc(conduitsText(circuit)) || DASH, esc(cableText(circuit)), String(sets),
         esc(neutralText(circuit, sets)), esc(grounds.join("; ")) || DASH, load == null ? DASH : one(load * sets),

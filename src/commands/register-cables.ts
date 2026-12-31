@@ -47,10 +47,7 @@ registerEditorLibrary({
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
 });
 
-registerCableExtras((id) => {
-  const row = findRow(builtinCables, id);
-  return row ? cableExtras(row, builtinCables) : null;
-});
+registerCableExtras((id, given) => cableExtras(findRow(builtinCables, id) ?? undefined, given, builtinCables));
 
 function pickCable(session: Session, request: CommandRequest): CommandResponse {
   if (request.nominal) {

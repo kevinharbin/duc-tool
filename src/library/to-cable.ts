@@ -9,7 +9,7 @@ import { awgDiameterMil } from "../engine/units.ts";
 import { defaultAlpha, scaleResistance } from "../engine/electrical.ts";
 import { coreAssemblyForRow } from "./core-assembly.ts";
 import type { CableRow } from "./types.ts";
-import { cellNumber, cellText, ratedKv, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
+import { builtInGrounds, cellNumber, cellText, ratedKv, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
 import { blank } from "../schema/raw.ts";
 
 export interface CableEntry {
@@ -125,6 +125,12 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
   }
   if (shielded) Object.assign(cable, dielectricOf(at("voltage_kV"), text("ins_material"), insulationOd, at("ins_thk_in"), { permittivity: at("ins_sic"), insulationLossFactor: at("ins_df") }));
   if (three) cable.coreAssembly = shielded ? "screened" : "unscreened";
+  const grounds = builtInGrounds(row);
+  if (grounds) cable.builtInGrounds = {
+    count: grounds.count, size: grounds.size,
+    ...(grounds.insulated == null ? {} : { insulated: grounds.insulated }),
+    ...(grounds.odIn == null ? {} : { outerDiameter: inch(grounds.odIn) }),
+  };
   return { ok: true, value: { cable, construction: three ? "3/C" : "1/C", overallDiameter: three ? inch(at("overall_od_in")!) : null, shielded, notes } };
 }
 

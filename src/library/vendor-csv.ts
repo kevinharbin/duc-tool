@@ -77,7 +77,15 @@ export const VENDOR_COLUMNS: readonly VendorColumn[] = [
   col("temp_sc_C", "number", "C"),
   col("temp_emerg_source", "enum", "default standard, datasheet or user", { options: ["default standard", "datasheet", "user"] }),
   col("notes", "text", "Free text"),
+  // New columns go last, because rows pasted without a header are read in this order.
+  col("ground_count", "number", "Grounds built into a 3/C cable. Blank means 1 when a size is given"),
+  col("ground_size", "text", "Size of each built-in ground, such as 6 AWG"),
+  col("ground_insulated", "enum", "yes or no", { options: ["yes", "no"] }),
+  col("ground_od_in", "length", "in. Outside of one built-in ground. Blank: a listed wire of that size"),
 ];
+
+/** Columns for the grounds inside a 3/C cable. They are for the drawing and the report, not the calculation. */
+export const GROUND_COLUMNS = ["ground_count", "ground_size", "ground_insulated", "ground_od_in"];
 
 const MM = 25.4;
 /** One ohm per 1000 ft in ohm per km. */
@@ -138,6 +146,20 @@ function areaOf(size: string): number | null {
   const gauge = awg[2] ? 1 - Number(awg[1]) : Number(awg[1]);
   if (gauge < -3 || gauge > 40) return null;
   return awgDiameterMil(gauge) ** 2 / 1000;
+}
+
+/** "6" and "6 awg" as "6 AWG", "250 MCM" as "250 kcmil", as the built-in rows write them. */
+function sizeName(size: string): string {
+  const [, number, unit] = /^([\d./]+)\s*([a-z]*)$/i.exec(size.trim()) ?? [];
+  return number ? `${number} ${/^(kcmil|mcm)$/i.test(unit ?? "") ? "kcmil" : "AWG"}` : size.trim();
+}
+
+/** The grounds built into a 3/C project cable, or null when the row names none. */
+export function builtInGrounds(row: VendorRow): { count: number; size: string; insulated: boolean | null; odIn: number | null } | null {
+  const size = text(row, "ground_size");
+  if (text(row, "cores") !== "3" || !size.trim()) return null;
+  const covered = text(row, "ground_insulated");
+  return { count: cellNumber(row, "ground_count") ?? 1, size: sizeName(size), insulated: covered === "yes" ? true : covered === "no" ? false : null, odIn: cellNumber(row, "ground_od_in") };
 }
 
 function realDate(value: string): boolean {
@@ -218,9 +240,21 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
       const three = text(row, "cores") === "3";
       const sum = core * (three ? 1 + 2 / Math.sqrt(3) : 1) + 2 * jacket + 2 * (at("armor_thk_in") ?? 0);
       const off = Math.abs(sum / overall - 1) > TOLERANCE;
-      if (off && three) note("overall_od_in", `The layers add up to ${sum.toFixed(3)} in. Grounds, tapes and fillers have no column, so check this against the sheet.`);
+      if (off && three) note("overall_od_in", `The layers add up to ${sum.toFixed(3)} in. Grounds, tapes and fillers are not in the sum, so check this against the sheet.`);
       else if (off) error("overall_od_in", `The layers add up to ${sum.toFixed(3)} in, more than 3% from ${overall.toFixed(3)} in.`);
     }
+  }
+
+  const groundGiven = GROUND_COLUMNS.filter((name) => text(row, name).trim());
+  if (groundGiven.length > 0 && text(row, "cores") === "1") note(groundGiven[0]!, "Only a 3/C cable has grounds built in. This is not used.");
+  else if (groundGiven.length > 0) {
+    const count = at("ground_count");
+    const groundSize = text(row, "ground_size");
+    const across = at("ground_od_in");
+    if (!groundSize.trim()) error("ground_size", "Enter the size of the built-in ground, or clear its other columns.");
+    else if (areaOf(groundSize) == null) error("ground_size", `'${groundSize}' is not a size such as 6 AWG or 250 kcmil.`);
+    if (count != null && count > 0 && (!Number.isInteger(count) || count > 6)) error("ground_count", "Enter a whole number from 1 to 6.");
+    if (across && overall && across >= overall) error("ground_od_in", "The ground is as large as the whole cable.");
   }
 
   const material = text(row, "ins_material");
@@ -418,6 +452,7 @@ export function toCableRow(row: VendorRow): CableRow {
   const mean = cellNumber(row, "shield_mean_dia_in");
   const thickness = cellNumber(row, "shield_thk_in");
   const shielded = text(row, "shield_type") !== "none";
+  const grounds = builtInGrounds(row);
   return {
     id: text(row, "type_id").trim(),
     family: "Project cables",
@@ -439,6 +474,7 @@ export function toCableRow(row: VendorRow): CableRow {
     cond_od_in: cellNumber(row, "cond_od_in"),
     overall_od_in: cellNumber(row, "overall_od_in"),
     ins_material: text(row, "ins_material"),
+    ...(grounds ? { ground_count: grounds.count, ground_size: grounds.size, ground_insulated: grounds.insulated } : {}),
     jacket_material: text(row, "jacket_material"),
     rdc_25C_ohm_kft: scaleResistance(cellNumber(row, "rdc_20C_ohm_kft")!, defaultAlpha(metal), 20, 25),
     temp_normal_C: cellNumber(row, "temp_normal_C"),
@@ -474,6 +510,11 @@ export function vendorRowFrom(row: CableRow, id: string): VendorRow {
     temp_normal_C: has(row.temp_normal_C) ? String(row.temp_normal_C) : null,
     temp_emerg_C: has(row.temp_emerg_C) ? String(row.temp_emerg_C) : null,
     temp_emerg_source: has(row.temp_emerg_C) ? "datasheet" : null,
+    ...(row.cores === 3 && row.ground_size ? {
+      ground_count: String(row.ground_count ?? 1),
+      ground_size: row.ground_size,
+      ground_insulated: row.ground_insulated == null ? null : row.ground_insulated ? "yes" : "no",
+    } : {}),
   };
   const area = areaOf(row.cond_size ?? "");
   if (area) out.cond_area_kcmil = String(Number(area.toPrecision(5)));
