@@ -41,12 +41,14 @@ describe("dielectric loss", () => {
   it("is 2πf C U0² tan δ of the insulation alone, and shows in the report", () => {
     const session = bank([BIG]);
     // C = 2π ε0 ε / ln(D/d), with 1.863 in over the insulation and 345 mil of it.
-    const farads = (2 * Math.PI * 8.8541878e-12 * 3) / Math.log(1.863 / 1.173);
-    expect(watts(session)).toBeCloseTo(377 * farads * (35000 ** 2 / 3) * 0.02, 3);
+    const farads = (2 * Math.PI * 8.8541878e-12 * 3.2) / Math.log(1.863 / 1.173);
+    expect(watts(session)).toBeCloseTo(377 * farads * (35000 ** 2 / 3) * 0.008, 3);
     const report = solve(session);
-    expect(report.assumptions.join()).toContain("0.339 W/ft in each phase, at the rated 35 kV");
-    expect(report.exampleData.map((item) => item.quantity)).toContain("dielectricLoss");
-    expect(run(session, { command: "report.export" }).report!.html).toContain("dielectric loss of 0.339 W/ft");
+    expect(report.assumptions.join()).toContain("0.144 W/ft in each phase, at the rated 35 kV");
+    expect(report.exampleData.map((item) => item.quantity)).not.toContain("dielectricLoss");
+    const html = run(session, { command: "report.export" }).report!.html;
+    expect(html).toContain("dielectric loss of 0.144 W/ft");
+    expect(html).toContain("Circuit C1: insulation permittivity and loss factor are typical values for the material from the Southwire Power Cable Manual");
   });
 
   it("matches the capacitive reactance on the Southwire EPR sheets with a permittivity of 3", () => {
@@ -75,7 +77,7 @@ describe("dielectric loss", () => {
     must(alone, { command: "bank.update", bank: { solveMode: "C" } });
     const { losses, thermal, temperatureC } = solve(alone).conductors[0]!;
     const w = losses.dielectricWPerFt!;
-    expect(w).toBeCloseTo(0.3386, 3);
+    expect(w).toBeCloseTo(0.1444, 3);
     const outside = temperatureC! - 20 - w * (0.5 * thermal.ri.thermalOhmFoot + thermal.rj.thermalOhmFoot) - w * (thermal.rsd.thermalOhmFoot + thermal.rd.thermalOhmFoot);
     // The earth term is the one that a load factor of 1 has.
     const steady = bank([BIG], { loadFactor: "1", currentA: "0", role: "fixed-current" });
@@ -93,7 +95,7 @@ describe("dielectric loss", () => {
       return 1 - counted.circuits[0]!.currentA! / without.circuits[0]!.currentA!;
     };
     const [one, four] = [loss([BIG]), loss([BIG, BIG, BIG, BIG])];
-    expect(one).toBeGreaterThan(0.01);
+    expect(one).toBeGreaterThan(0.005);
     expect(four).toBeGreaterThan(1.5 * one);
 
     const session = bank([BIG, BIG, BIG], { loadFactor: "0.6" });
@@ -115,7 +117,7 @@ describe("dielectric loss", () => {
       }
       shielded += 1;
       kv.add(made.value.cable.ratedKv);
-      expect(made.value.cable.insulationLossFactor, row.id).toBe(row.family === "M6" ? 0.004 : 0.02);
+      expect(made.value.cable.insulationLossFactor, row.id).toBe(row.family === "M6" ? 0.0003 : 0.008);
       if (row.voltage_rating === "5 kV 133% / 8 kV 100%") expect(made.value.cable.ratedKv, row.id).toBe(8);
     }
     expect(shielded).toBeGreaterThan(200);
@@ -123,19 +125,19 @@ describe("dielectric loss", () => {
     // By hand for one 15 kV cable, from the diameters its circuit holds.
     const low = bank(["SW-46301-1_0-672622"]);
     const [outer, inner] = [cableOf(low).dielectricOuterDiameter, cableOf(low).dielectricInnerDiameter].map((value) => parseFloat(String(value)));
-    expect(watts(low)).toBeCloseTo((377 * 2 * Math.PI * 8.8541878e-12 * 3) / Math.log(outer! / inner!) * (15000 ** 2 / 3) * 0.02, 3);
-    expect(watts(low)).toBeGreaterThan(0.05);
+    expect(watts(low)).toBeCloseTo((377 * 2 * Math.PI * 8.8541878e-12 * 3.2) / Math.log(outer! / inner!) * (15000 ** 2 / 3) * 0.008, 3);
+    expect(watts(low)).toBeGreaterThan(0.02);
     expect(codes(low)).not.toContain("DIELECTRIC_LOSS");
     const session = bank([BIG], { neutral: { currentCarrying: true, currentFraction: 0.2 } });
     const byKind = Object.fromEntries(solve(session).conductors.map((item) => [item.kind, item.losses.dielectricWPerFt ?? 0]));
-    expect(byKind.phase).toBeGreaterThan(0.3);
+    expect(byKind.phase).toBeGreaterThan(0.1);
     expect(byKind.neutral).toBe(0);
   });
 
   it("can take the maker's values, and refuses ones that cannot be", () => {
     const session = bank([BIG]);
     const before = watts(session);
-    expect(change(session, { insulationLossFactor: "0.005" }).errors).toEqual([]);
+    expect(change(session, { insulationLossFactor: "0.002" }).errors).toEqual([]);
     expect(watts(session)).toBeCloseTo(before / 4, 6);
     expect(change(session, { insulationLossFactor: "2" }).errors[0]!.code).toBe("NUMBER");
     expect(change(session, { permittivity: "0.5" }).errors[0]!.code).toBe("NUMBER");
@@ -147,17 +149,37 @@ describe("dielectric loss", () => {
     expect(change(plain, { permittivity: "3" }).errors[0]!.code).toBe("CABLE");
   });
 
-  it("calls only listed values example data, not ones that were entered", () => {
+  it("lists the typical values as assumptions, and not ones that were entered", () => {
     const session = bank([BIG]);
-    const reasons = () => solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss").map((item) => item.reason);
-    expect(reasons()[0]).toContain(": permittivity and loss factor.");
+    const lines = () => solve(session).assumptions.filter((item) => item.includes("Southwire Power Cable Manual"));
+    expect(lines()[0]).toContain("insulation permittivity and loss factor are typical values");
     // The maker may well give the same number.
-    change(session, { insulationLossFactor: "0.02" });
-    expect(reasons()[0]).toContain(": permittivity.");
+    change(session, { insulationLossFactor: "0.008" });
+    expect(lines()[0]).toContain("insulation permittivity is a typical value");
     change(session, { permittivity: "2.9" });
-    expect(reasons()).toEqual([]);
+    expect(lines()).toEqual([]);
     must(session, { command: "circuit.update", id: "C1", resetCable: ["permittivity", "insulationLossFactor"] } as CommandRequest);
-    expect(reasons()[0]).toContain(": permittivity and loss factor.");
+    expect(lines()[0]).toContain("insulation permittivity and loss factor are typical values");
+  });
+
+  it("keeps the uncited values of an older file as example data until its built-in data is updated", () => {
+    const saved = structuredClone(must(bank([BIG, BIG]), { command: "project.save" } as CommandRequest).saved) as Raw;
+    const [one, two] = rawList(rawBanks(saved)[0]!.bank.circuits).map((circuit) => circuit.cable as Raw);
+    for (const cable of [one!, two!]) Object.assign(cable, { permittivity: 3, insulationLossFactor: 0.02, permittivitySource: "listed", insulationLossFactorSource: "listed" });
+    Object.assign(two!, { insulationLossFactor: 0.005, insulationLossFactorSource: "user" });
+    const session = createSession();
+    must(session, { command: "project.open", project: saved } as CommandRequest);
+    expect(watts(session)).toBeCloseTo(377 * ((2 * Math.PI * 8.8541878e-12 * 3) / Math.log(1.863 / 1.173)) * (35000 ** 2 / 3) * 0.02, 3);
+    expect(solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss").map((item) => item.reason)[0]).toContain(": permittivity and loss factor. Update the built-in data");
+    const [found, ...rest] = must(session, { command: "library.changes" } as CommandRequest).libraryChanges!;
+    expect(rest).toEqual([]);
+    expect(found).toMatchObject({ id: BIG, fields: [{ field: "permittivity", before: 3, after: 3.2 }, { field: "insulationLossFactor", before: 0.02, after: 0.008 }] });
+    expect(found!.uses).toHaveLength(2);
+    must(session, { command: "library.update" } as CommandRequest);
+    expect(cableOf(session)).toMatchObject({ permittivity: 3.2, insulationLossFactor: 0.008, permittivitySource: "typical", insulationLossFactorSource: "typical" });
+    expect(cableOf(session, 1)).toMatchObject({ permittivity: 3.2, insulationLossFactor: 0.005, permittivitySource: "typical", insulationLossFactorSource: "user" });
+    expect(solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss")).toEqual([]);
+    expect(must(session, { command: "library.changes" } as CommandRequest).libraryChanges).toEqual([]);
   });
 
   it("follows a corrected library row, keeps an entered value, and fills an older file", () => {
@@ -183,7 +205,7 @@ describe("dielectric loss", () => {
     expect(updated(() => {}).dielectricOuterDiameter).toBe("1.863 in");
     expect(updated((cable) => Object.assign(cable, { insulationLossFactor: 0.005, insulationLossFactorSource: "user" }))).toMatchObject({ dielectricOuterDiameter: "1.863 in", insulationLossFactor: 0.005, insulationLossFactorSource: "user" });
     expect(updated((cable) => { for (const key of ["dielectricInnerDiameter", "dielectricOuterDiameter", "permittivity", "insulationLossFactor", "permittivitySource", "insulationLossFactorSource"]) delete cable[key]; }))
-      .toMatchObject({ dielectricOuterDiameter: "1.863 in", permittivity: 3, insulationLossFactor: 0.02, insulationLossFactorSource: "listed" });
+      .toMatchObject({ dielectricOuterDiameter: "1.863 in", permittivity: 3.2, insulationLossFactor: 0.008, insulationLossFactorSource: "typical" });
   });
 
   it("warns on an older file, whose cables of 15 kV and more have no such values", () => {
@@ -218,7 +240,7 @@ describe("dielectric loss", () => {
       expect(watts(session)).toBe(0);
       const [change, ...rest] = must(session, { command: "library.changes" } as CommandRequest).libraryChanges!;
       expect(rest).toEqual([]);
-      expect(change).toMatchObject({ id, available: true, fields: [{ field: "insulationLossFactor", before: null, after: 0.02 }] });
+      expect(change).toMatchObject({ id, available: true, fields: [{ field: "insulationLossFactor", before: null, after: 0.008 }] });
       expect(change!.uses).toHaveLength(2);
       must(session, { command: "library.update" } as CommandRequest);
       const fresh = bank([id, id]);
@@ -237,9 +259,9 @@ describe("dielectric loss", () => {
   it("counts the loss of an older cable once one of its values is entered or reset", () => {
     const full = watts(bank([TWO_RATINGS]));
     const typed = older(TWO_RATINGS);
-    expect(change(typed, { insulationLossFactor: "0.005" }).errors).toEqual([]);
+    expect(change(typed, { insulationLossFactor: "0.002" }).errors).toEqual([]);
     expect(watts(typed)).toBeCloseTo(full / 4, 9);
-    expect(cableOf(typed)).toMatchObject({ permittivitySource: "listed", insulationLossFactorSource: "user" });
+    expect(cableOf(typed)).toMatchObject({ permittivitySource: "typical", insulationLossFactorSource: "user" });
     const reset = older(TWO_RATINGS);
     must(reset, { command: "circuit.update", id: "C1", resetCable: ["insulationLossFactor"] } as CommandRequest);
     expect(watts(reset)).toBeCloseTo(full, 9);

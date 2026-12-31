@@ -79,7 +79,9 @@ function present(use: Use, before: Raw, source: RowSource | null): Raw | null {
   if (!built?.ok) return null;
   const was = source!.build(before as unknown as CableRow, entry);
   const old: Raw = was.ok ? was.value.cable : {};
-  const typed = (key: string) => was.ok && !same(cable[key], old[key]) && !(cable[key] === undefined && DIELECTRIC.includes(key));
+  // A value for the material, not one for this cable, so the present one replaces it.
+  const general = (key: string) => DIELECTRIC.includes(key) && cable[`${key.replace(/Source$/, "")}Source`] === "listed";
+  const typed = (key: string) => was.ok && !general(key) && !same(cable[key], old[key]) && !(cable[key] === undefined && DIELECTRIC.includes(key));
   const kept = Object.fromEntries(Object.entries(cable).filter(([key]) => !FROM_ROW.includes(key) || typed(key)));
   const taken = Object.fromEntries(Object.entries(built.value.cable).filter(([key]) => !FROM_ROW.includes(key) || !typed(key)));
   return { cable: { ...taken, ...kept }, construction: built.value.construction, overallDiameter: built.value.overallDiameter ?? undefined };
@@ -89,10 +91,11 @@ function differs(use: Use, now: Raw): boolean {
   return Object.entries(now).some(([key, value]) => !same(use.item[key], value) && !(key === "construction" && use.item[key] == null && value === "1/C"));
 }
 
-/** True for a cable of an older file, saved before its dielectric loss was counted. An entered loss is the user's own and stays. */
-function gainsLoss(use: Use, now: Raw): boolean {
+/** True for a cable of an older file, saved before its dielectric loss was counted or with uncited values for it. An entered loss is the user's own and stays. */
+function changesLoss(use: Use, now: Raw): boolean {
   const cable = use.item.cable;
-  return isRaw(cable) && isRaw(now.cable) && cable.dielectricOuterDiameter == null && now.cable.dielectricOuterDiameter != null
+  return isRaw(cable) && isRaw(now.cable) && now.cable.dielectricOuterDiameter != null
+    && (cable.dielectricOuterDiameter == null || cable.permittivitySource === "listed" || cable.insulationLossFactorSource === "listed")
     && [use.item.dielectricLoss, cable.dielectricLoss, cable.wd].every((value) => value == null);
 }
 
@@ -139,8 +142,8 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
     if (!before) continue;
     const after = builtinRow(use.kind, use.id, source);
     const now = after ? present(use, before, source) : null;
-    const gains = now != null && gainsLoss(use, now);
-    if (after && ((same(before, after) && !gains) || (now && !differs(use, now)))) continue;
+    const loss = now != null && changesLoss(use, now);
+    if (after && ((same(before, after) && !loss) || (now && !differs(use, now)))) continue;
     const key = `${use.kind}|${use.id}`;
     const change = out.get(key) ?? {
       kind: use.kind,
@@ -149,8 +152,11 @@ export function libraryChanges(root: unknown, source: RowSource | null): Library
       fields: after ? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((field) => !same(before[field], after[field])).map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })) : [],
       uses: [],
     };
-    if (gains && !change.fields.some((item) => item.field === "insulationLossFactor")) {
-      change.fields.push({ field: "insulationLossFactor", before: null, after: ((now as Raw).cable as Raw).insulationLossFactor });
+    if (loss) {
+      const [was, next] = [use.item.cable as Raw, (now as Raw).cable as Raw];
+      for (const field of was.dielectricOuterDiameter == null ? ["insulationLossFactor"] : ["permittivity", "insulationLossFactor"]) {
+        if (!same(was[field], next[field]) && !change.fields.some((item) => item.field === field)) change.fields.push({ field, before: was[field] ?? null, after: next[field] });
+      }
     }
     change.uses.push({ path: use.path, bank: use.bank, item: String(use.item.id ?? "") });
     out.set(key, change);

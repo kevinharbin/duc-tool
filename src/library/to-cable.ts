@@ -39,23 +39,26 @@ function lossVoltage(row: CableRow, shielded: boolean): number | null {
 }
 
 /**
- * Relative permittivity and loss factor of the insulation. Usual values for the
- * material, EXAMPLE DATA until they are checked against a source that can be cited.
+ * Typical relative permittivity and loss factor of medium voltage insulation.
+ * Source: Southwire Power Cable Manual, 4th edition. EPR: chapter 3, on
+ * ethylene-propylene rubber. XLPE: chapter 6 for the permittivity and Table 3-1
+ * for the loss factor. Kevin Harbin's choice, 2026-12-31. The source is stored as
+ * "typical". A file from before that has other values, with the source "listed".
  */
 const DIELECTRIC: [RegExp, { permittivity: number; insulationLossFactor: number }][] = [
-  [/EPR/, { permittivity: 3, insulationLossFactor: 0.02 }],
-  [/XLPE/, { permittivity: 2.5, insulationLossFactor: 0.004 }],
+  [/EPR/, { permittivity: 3.2, insulationLossFactor: 0.008 }],
+  [/XLPE/, { permittivity: 2.4, insulationLossFactor: 0.0003 }],
 ];
 
 function dielectricOf(kv: number | null, material: string, outer: number, thickness: number | null | undefined, given: { permittivity?: number | null; insulationLossFactor?: number | null } = {}): Record<string, unknown> {
-  const listed = DIELECTRIC.find(([name]) => name.test(material))?.[1];
-  const permittivity = given.permittivity ?? listed?.permittivity;
-  const insulationLossFactor = given.insulationLossFactor ?? listed?.insulationLossFactor;
+  const typical = DIELECTRIC.find(([name]) => name.test(material))?.[1];
+  const permittivity = given.permittivity ?? typical?.permittivity;
+  const insulationLossFactor = given.insulationLossFactor ?? typical?.insulationLossFactor;
   if (kv == null || !thickness || outer <= 2 * thickness || permittivity == null || insulationLossFactor == null) return {};
   return {
     dielectricInnerDiameter: inch(outer - 2 * thickness), dielectricOuterDiameter: inch(outer), permittivity, insulationLossFactor,
-    ...(given.permittivity == null ? { permittivitySource: "listed" } : {}),
-    ...(given.insulationLossFactor == null ? { insulationLossFactorSource: "listed" } : {}),
+    ...(given.permittivity == null ? { permittivitySource: "typical" } : {}),
+    ...(given.insulationLossFactor == null ? { insulationLossFactorSource: "typical" } : {}),
   };
 }
 
