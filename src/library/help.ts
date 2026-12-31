@@ -273,7 +273,7 @@ export const LIBRARY_HELP = {
 /** Columns of the tables under the drawing. */
 export const TABLE_HELP: Record<string, Record<string, HelpKey>> = {
   positions: { id: "conduitId", x: "conduitX", y: "conduitY", contents: "tableContents" },
-  conduits: { id: "conduitId", material: "conduitType", size: "tradeSize", wallRho: "wallRho", comment: "conduitComment", contents: "tableContents" },
+  conduits: { id: "conduitId", material: "conduitType", size: "tradeSize", wallRho: "wallRho", comment: "conduitComment", contents: "tableContents", jamRatio: "jamRatio" },
   circuits: {
     id: "circuitId", conduit: "moveCircuit", sets: "sets", role: "circuitLoad", currentA: "current", temperatureC: "conductorTemperature", limitC: "temperatureLimit",
     loadFactor: "loadFactor", lossFactor: "lossFactor", requiredA: "requiredCurrent", bonding: "bonding", comment: "circuitComment",

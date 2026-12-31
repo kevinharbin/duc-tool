@@ -5,6 +5,7 @@
  * a number has the decimals it has there.
  */
 
+import type { DuctCheck } from "../library/duct-checks.ts";
 import { ANNEX_MARK, usesPvcWall } from "../library/offered-values.ts";
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
@@ -47,6 +48,8 @@ export interface BankTablesInput {
   unvalidatedPaths: string[];
   ownCables: OwnCable[];
   conduitTypes: readonly ConduitType[];
+  /** Fill and jam of each conduit. */
+  checks: readonly DuctCheck[];
   /** ISO time of the export. */
   at: string;
 }
@@ -122,10 +125,10 @@ function about(input: BankTablesInput): ExportTable {
 }
 
 function entryTable(kind: TableKind, label: string, input: BankTablesInput): ExportTable {
-  const { raw, layout, project, unvalidatedPaths, ownCables, conduitTypes } = input;
+  const { raw, layout, project, unvalidatedPaths, ownCables, conduitTypes, checks } = input;
   const conduits = rawList(raw.conduits);
   const columns = columnsFor(kind, project.units);
-  const rows = rowsFor(kind, { conduits, circuits: rawList(raw.circuits), layout, units: project.units, unvalidatedPaths, ownCables, conduitTypes });
+  const rows = rowsFor(kind, { conduits, circuits: rawList(raw.circuits), layout, units: project.units, unvalidatedPaths, ownCables, conduitTypes, checks });
   // The page flags the duct wall in the drawing step. A file has to say it beside the value.
   const wall = (index: number) => ["wallRho", "wallThermalResistivity"].some((name) => unvalidatedPaths.includes(`${input.path}.conduits[${index}].${name}`));
   const text = (id: string, value: string) => (id === "role" ? ROLE[value] : id === "bonding" ? BONDING[value] : undefined) ?? (value || null);

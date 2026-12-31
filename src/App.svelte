@@ -1352,6 +1352,7 @@
             unvalidatedPaths={view.unvalidatedPaths}
             ownCables={pickerCables(raw, true)}
             {conduitTypes}
+            {checks}
             dryRun={tryEdit}
             commit={commitTable}
             ondrawing={(selection) => (picked = selection)}
