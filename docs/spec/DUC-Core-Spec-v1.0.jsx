@@ -564,6 +564,7 @@ export default function App() {
               "Grounds are entered per circuit, not per phase, and a circuit can have several (e.g. two #4 Cu EGCs as one entry with count 2, or separate entries of different sizes). They carry 0 A (no heat) but count in fill and jam, are drawn, and are part of the bundle geometry. Multiconductor cables show the vendor ground from cable data. 'Add ground' (bare or insulated, chosen size and count) is offered on single-conductor circuits and on empty conduits.",
               "The neutral may be a different size (and material) from the phase conductors; it defaults to the phase size. Its OD comes from its own size for fill, jam and drawing, and its own Rdc is used when it is current-carrying.",
               "Neutral 'current-carrying' checkbox per circuit: checked, the current defaults to the phase current and is editable (harmonics can exceed phase current) and the neutral is a heat source; unchecked, 0 A.",
+              "Parallel sets of a cable or a neutral smaller than 1/0 AWG are allowed with a loud warning (drawing, circuit panel, `validate`, `calc.run`, and report) and never block [N30]. The size comes from the cable data, or from its DC resistance when no size is given. Grounds are not checked. Parallel 3/C cables are entered as separate circuits, so they are not checked (Kevin Harbin, 2026-12-31). The section and the size are the same in the 2023 and 2026 editions.",
               "Every cable counts toward the 600-cable banner and 1,500-cable cap.",
             ]}
           />
@@ -740,6 +741,7 @@ export default function App() {
             ["N27", "Annex B, Figure B.2(1) Details 1–10", "Geometry behind Tables B.2(5)–B.2(10)", "Companion and QA geometry"],
             ["N28", "Annex B, Tables B.2(8)–B.2(10) notes", "UF derate and ambient rows", "Companion quick check"],
             ["N29", "300.20 (verify subsection)", "Induced currents in metal raceways; grouping of a circuit's conductors", "Blocking error for a split circuit in metallic conduit; split-circuit tooltip and report note"],
+            ["N30", "310.10(G)", "Smallest conductor allowed in parallel", "PARALLEL_SIZE warning"],
           ]}
         />
       </Section>

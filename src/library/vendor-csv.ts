@@ -5,7 +5,7 @@
  * back what an import read. Nothing here fills in a missing value.
  */
 
-import { awgDiameterMil } from "../engine/units.ts";
+import { kcmilOf } from "./parallel-size.ts";
 import { defaultAlpha, rdc20OhmPerFt, scaleResistance } from "../engine/electrical.ts";
 import { isRaw, rawList } from "../schema/layout.ts";
 import type { CableRow } from "./types.ts";
@@ -138,16 +138,6 @@ export interface RowCheck {
   status: "draft" | "approved" | "retired";
 }
 
-function areaOf(size: string): number | null {
-  const kcmil = /^(\d+(?:\.\d+)?)\s*(kcmil|mcm)$/i.exec(size.trim());
-  if (kcmil) return Number(kcmil[1]);
-  const awg = /^(\d+)(\/0)?\s*(awg)?$/i.exec(size.trim());
-  if (!awg) return null;
-  const gauge = awg[2] ? 1 - Number(awg[1]) : Number(awg[1]);
-  if (gauge < -3 || gauge > 40) return null;
-  return awgDiameterMil(gauge) ** 2 / 1000;
-}
-
 /** "6" and "6 awg" as "6 AWG", "250 MCM" as "250 kcmil", as the built-in rows write them. */
 function sizeName(size: string): string {
   const [, number, unit] = /^([\d./]+)\s*([a-z]*)$/i.exec(size.trim()) ?? [];
@@ -197,7 +187,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
   const at = (name: string) => cellNumber(row, name);
 
   const size = text(row, "cond_size");
-  const nominal = areaOf(size);
+  const nominal = kcmilOf(size);
   const area = at("cond_area_kcmil");
   if (size.trim() && nominal == null) error("cond_size", `'${size}' is not a size such as 4/0 AWG or 500 kcmil.`);
   else if (nominal && area && Math.abs(area / nominal - 1) > 0.01) error("cond_area_kcmil", `${area} kcmil does not match ${size}, which is ${Number(nominal.toPrecision(4))} kcmil [N15].`);
@@ -252,7 +242,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
     const groundSize = text(row, "ground_size");
     const across = at("ground_od_in");
     if (!groundSize.trim()) error("ground_size", "Enter the size of the built-in ground, or clear its other columns.");
-    else if (areaOf(groundSize) == null) error("ground_size", `'${groundSize}' is not a size such as 6 AWG or 250 kcmil.`);
+    else if (kcmilOf(groundSize) == null) error("ground_size", `'${groundSize}' is not a size such as 6 AWG or 250 kcmil.`);
     if (count != null && count > 0 && (!Number.isInteger(count) || count > 6)) error("ground_count", "Enter a whole number from 1 to 6.");
     if (across && overall && across >= overall) error("ground_od_in", "The ground is as large as the whole cable.");
   }
@@ -516,7 +506,7 @@ export function vendorRowFrom(row: CableRow, id: string): VendorRow {
       ground_insulated: row.ground_insulated == null ? null : row.ground_insulated ? "yes" : "no",
     } : {}),
   };
-  const area = areaOf(row.cond_size ?? "");
+  const area = kcmilOf(row.cond_size ?? "");
   if (area) out.cond_area_kcmil = String(Number(area.toPrecision(5)));
   if (has(row.rdc_25C_ohm_kft) && (out.cond_material === "Cu" || out.cond_material === "Al")) {
     out.rdc_20C_ohm_kft = String(Number(scaleResistance(row.rdc_25C_ohm_kft, defaultAlpha(out.cond_material), 25, 20).toPrecision(6)));
