@@ -170,7 +170,7 @@ describe("dielectric loss", () => {
     const session = createSession();
     must(session, { command: "project.open", project: saved } as CommandRequest);
     expect(watts(session)).toBeCloseTo(377 * ((2 * Math.PI * 8.8541878e-12 * 3) / Math.log(1.863 / 1.173)) * (35000 ** 2 / 3) * 0.02, 3);
-    expect(solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss").map((item) => item.reason)[0]).toContain(": permittivity and loss factor. Update the built-in data");
+    expect(solve(session).exampleData.filter((item) => item.quantity === "dielectricLoss").map((item) => item.reason)[0]).toContain(": permittivity and loss factor. Reset them under Cable values");
     const [found, ...rest] = must(session, { command: "library.changes" } as CommandRequest).libraryChanges!;
     expect(rest).toEqual([]);
     expect(found).toMatchObject({ id: BIG, fields: [{ field: "permittivity", before: 3, after: 3.2 }, { field: "insulationLossFactor", before: 0.02, after: 0.008 }] });

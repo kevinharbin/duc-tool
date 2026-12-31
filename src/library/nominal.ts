@@ -7,9 +7,10 @@
  */
 
 import { isRaw, type Raw } from "../schema/layout.ts";
-import { offeredValues } from "./offered-values.ts";
+import type { UnitSystem } from "../schema/unit-fields.ts";
+import { isOffer, offeredText, offeredValues } from "./offered-values.ts";
 import { rowLabel, sizeRank } from "./picker.ts";
-import { isShieldedRow, rowProblem } from "./to-cable.ts";
+import { cableFromRow, isShieldedRow, rowProblem } from "./to-cable.ts";
 import { NOMINAL_CHOICES } from "./nominal-choices.ts";
 import type { CableRow } from "./types.ts";
 
@@ -140,10 +141,44 @@ export function widestIn(cables: readonly NominalCable[]): Map<string, number> {
   return new Map(cables.map((item) => [item.row.id, Math.max(...item.rows.map((row) => row.overall_od_in!))]));
 }
 
-/** Says which circuits stand on a nominal cable, and why that is on the safe side. An assumption of the result, not a warning. */
-export function nominalAssumptions(circuits: readonly Raw[]): string[] {
-  const ids = circuits.filter((circuit) => isRaw(circuit.cable) && circuit.cable.nominal === true).map((circuit) => String(circuit.id));
-  if (ids.length === 0) return [];
-  const one = ids.length === 1;
-  return [`${one ? "Circuit" : "Circuits"} ${ids.join(", ")} ${one ? "uses" : "use"} a nominal cable: of the built-in cables of its kind, the one with the lowest ampacity in a reference bank. It is a conservative stand-in until the exact cable is chosen.`];
+/** The built-in rows, and which of them are nominal cables now. */
+export interface NominalLibrary {
+  row(id: string): CableRow | undefined;
+  nominal: ReadonlySet<string>;
+}
+
+const OFFERED = ["insulationRho", "jacketRho"] as const;
+const LOSS = /^(dielectric(Inner|Outer)Diameter|permittivity|insulationLossFactor)$/;
+
+/** True while the circuit still has the nominal cable as it is offered. An edited one, or one that another row has replaced, need not have the lowest ampacity. */
+export function isNominalAsOffered(circuit: Raw, units: UnitSystem, library: NominalLibrary): boolean {
+  const cable = isRaw(circuit.cable) ? circuit.cable : {};
+  const id = String(cable.libraryId ?? "");
+  const row = library.nominal.has(id) ? library.row(id) : undefined;
+  if (!row) return false;
+  const shield = isRaw(cable.shield) ? cable.shield : {};
+  const offer = offeredText(row, units);
+  if (!OFFERED.every((key) => (offer[key] ? isOffer(key, String(cable[key] ?? ""), offer[key], units) : cable[key] == null))) return false;
+  if (offer.shieldRdc20 && !isOffer("shieldRdc20", String(shield.rdc20 ?? ""), offer.shieldRdc20, units)) return false;
+  const built = cableFromRow(row, { insulationRho: cable.insulationRho, jacketRho: cable.jacketRho, shieldRdc20: shield.rdc20 });
+  if (!built.ok || (circuit.overallDiameter ?? null) !== (built.value.overallDiameter ?? null)) return false;
+  // The loss values of an older file, or none at all, have a mark of their own in the results.
+  const older = cable.dielectricOuterDiameter == null || cable.permittivitySource === "listed" || cable.insulationLossFactorSource === "listed";
+  const same = (has: Raw, wants: Raw): boolean => [...new Set([...Object.keys(has), ...Object.keys(wants)])].every((key) => {
+    if (key === "nominal" || key === "provenance" || /Source$/.test(key) || (OFFERED as readonly string[]).includes(key) || (older && LOSS.test(key))) return true;
+    const [a, b] = [has[key], wants[key]];
+    return isRaw(a) && isRaw(b) ? same(a, b) : JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  });
+  return same(cable, built.value.cable);
+}
+
+/** Says which circuits stand on a nominal cable, and whether that is still on the safe side. An assumption of the result, not a warning. */
+export function nominalAssumptions(circuits: readonly Raw[], units: UnitSystem, library: NominalLibrary | null): string[] {
+  const used = circuits.filter((circuit) => isRaw(circuit.cable) && circuit.cable.nominal === true);
+  const offered = used.filter((circuit) => !library || isNominalAsOffered(circuit, units, library));
+  const line = (of: readonly Raw[], one: string, more: string, rest: string) => (of.length === 0 ? [] : [`${of.length === 1 ? "Circuit" : "Circuits"} ${of.map((circuit) => String(circuit.id)).join(", ")} ${of.length === 1 ? one : more} ${rest}`]);
+  return [
+    ...line(offered, "uses", "use", "a nominal cable: of the built-in cables of its kind, the one with the lowest ampacity in a reference bank. It is a conservative stand-in until the exact cable is chosen."),
+    ...line(used.filter((circuit) => !offered.includes(circuit)), "started", "started", "from a nominal cable that no longer matches the one offered now. It may not have the lowest ampacity of its kind, so do not take it as conservative. Choose the exact cable, or the nominal one again."),
+  ];
 }

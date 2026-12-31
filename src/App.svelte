@@ -1421,7 +1421,7 @@
         {:else if step === "soil"}
           {#if found}
             {#key found.id}
-              <SoilPanel folds={newLayout} defaults={standards.N4} defaultsFrom={override?.values.N4 ? override.name : null} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit}
+              <SoilPanel folds={newLayout} defaults={standards.N4} defaultsFrom={override?.name ?? ""} replaced={Object.keys(override?.values.N4 ?? {})} bankId={found.id} bank={found.bank} {units} {locked} unvalidatedPaths={view.unvalidatedPaths} {origin} {edit}
                 others={rawBanks(raw).filter((item) => item.id !== found!.id).map(({ id, name, bank: other }) => ({ id, name, has: (other.earthRho ?? other.earthRhoKmPerW) != null && (other.concreteRho ?? other.concreteRhoKmPerW) != null && (other.ambientEarthC ?? other.ambientC) != null }))} />
             {/key}
           {:else}

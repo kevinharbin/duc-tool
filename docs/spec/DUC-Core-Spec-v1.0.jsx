@@ -233,7 +233,6 @@ export default function App() {
           <BulletList
             items={[
               "ρ is a required user input for earth and concrete; the tool never infers it.",
-              "Offered default: 90 °C·cm/W for earth and 55 for concrete [N4], grayed until accepted or overwritten.",
               "The source list of the earth ρ has the three Annex B values [N4]: AVG 90, Wet 60, and Dry 120 °C·cm/W. That of the concrete ρ has the Annex B 55 °C·cm/W [N4], and that of the ambient temperature has 20 °C as Common Use. Choosing one fills in its value. A blank value says that it is not set; there is no button to accept one, and typing over a filled-in value clears its source (Kevin Harbin, 2026-12-31).",
               "Hints: moist soil 60–90, dry or sandy soil 120 and up, concrete 55–85 °C·cm/W; warning outside 30–300.",
               "Each ρ and the ambient temperature record their source (IEEE 442 field test or field measurement, lab test, geotech report, published soil temperatures, common use, assumed). A value with no recorded source is marked EXAMPLE DATA; an assumed one is listed with the assumptions (Kevin, 2026-12-31). Earth ρ, concrete ρ and ambient temperature are definite numbers only (Kevin, 2026-12-01).",
@@ -348,7 +347,7 @@ export default function App() {
               ["`rdc_20C_ohm_kft`", "Ω/1000 ft at 20 °C", "Yes", "Checked against built-in conductor data within ±3%"],
               ["`ins_material`, `ins_thk_in`", "enum, in", "Yes", "From the extensible insulation table; thickness > 0"],
               ["`ins_rho`", "°C·cm/W", "No", "Defaults by material; flagged when defaulted"],
-              ["`ins_sic`, `ins_df`", "–", "No", "For dielectric loss of shielded cable. Blank uses the listed value for the insulation"],
+              ["`ins_sic`, `ins_df`", "–", "No", "For dielectric loss of shielded cable. Blank uses the typical value for the insulation"],
               ["`shield_type`", "enum", "Yes", "none, tape, wire, concentric neutral, LC"],
               ["`shield_thk_in`, `shield_mean_dia_in`, `shield_rdc_ohm_kft`", "in, in, Ω/1000 ft", "If shielded", "Rs and DSM feed the B.8 check [N22] [N24]"],
               ["`armor_type`, `armor_thk_in`", "enum, in", "No", "Interlocked, wire, none"],
@@ -847,7 +846,7 @@ export default function App() {
               "Conduit table under the drawing, one row per conduit: editable Size and Material, Spacer / holder column with a vendor spacer, gap columns with Custom spacing, a Comment column (truncated, full text on hover or tap), and the jam ratio [N12], which reads N/A where it does not apply (Kevin Harbin, 2026-12-31). Invalid combinations (e.g. 8 in RGS) are refused inline.",
               "Selected-conduit panel: size, material, circuit list (Add circuit, Remove), conduit and circuit comment boxes with a live 0/500 count, 'Add ground', and per circuit: ID, cable picker, parallel conductors per phase, role and load, neutral size picker (defaults to the phase size) with the current-carrying checkbox and editable current, a grounds list (add several; count, size, material, bare or insulated), bonding with its length.",
               "Cascading cable picker: family, voltage and insulation level, material, configuration, size. Each lists only values that exist for the choices above it, with match counts, and resolves to exactly one library row whose source tag and OD are shown. 'Copy to project and edit' and 'Import CSV' sit in the same panel.",
-              "Nominal cables (Kevin Harbin, 2026-12-31): a short way to a cable while the maker is not known, by voltage, insulation level (133% first), type, metal and size. Each is one real vendor row, the one with the lowest ampacity of its kind in a reference bank, never an average and never from a standard's table. A kind with no vendor row is not offered. `cable.nominal` records the choice. The nominal cable is on the safe side of its kind, so the run and the report list it as an assumption and not as a warning. Cables with armor or a concentric neutral are chosen as exact cables.",
+              "Nominal cables (Kevin Harbin, 2026-12-31): a short way to a cable while the maker is not known, by voltage, insulation level (133% first), type, metal and size. Each is one real vendor row, the one with the lowest ampacity of its kind in a reference bank, never an average and never from a standard's table. A kind with no vendor row is not offered. `cable.nominal` records the choice. When the cable is edited, or another row is now the nominal one, the same line says that it may not be conservative. The nominal cable is on the safe side of its kind, so the run and the report list it as an assumption and not as a warning. Cables with armor or a concentric neutral are chosen as exact cables.",
               "Conduit size help (Kevin Harbin, 2026-12-31): with a cable chosen, the panel lists the trade sizes of the conduit's material that clear fill [N11] and jam [N12], names the smallest, and changes the conduit only when asked.",
               "Cables drawn to scale at true OD, resting at the conduit bottom: three 1/C cradled when D/d is 2.5 or more, triangular below, and calculated the same way when no arrangement is entered (Kevin, 2026-12-31); an entered arrangement is drawn as entered, also with a ground or neutral in the conduit; multiconductor cables as one circle, and inside a 3/C cable its conductors, insulation, core shields and jacket at the sizes of the cable entry, with the built-in grounds and overall shield of its library row (Kevin, 2026-12-31). Without a diameter for a built-in ground, it is drawn at the size of a built-in wire of the same gauge. The circuit panel shows the same section enlarged. The inside is drawn only and does not enter the calculation; several circuits packed together largest first. Grounds are drawn and shown as 0 A. Cables of a split circuit share the circuit color and carry a circuit-phase label (e.g. 'C3-A'); selecting one highlights all its conduits.",
               "Conduit table Contents and circuit table Conduit columns show splits: for example 'C3 (A)' in a duct, and 'D1 A · D2 B · D3 C' with a 'Split' badge for the circuit.",
@@ -865,7 +864,7 @@ export default function App() {
               "Live recalculation in a Web Worker with a stale indicator.",
               "Fill and jam failures: prominent banner and highlighted ducts; never block.",
               "Inline hints: cable OD over duct ID, Tc above the insulation rating [N17], ρ outside 30–300 °C·cm/W.",
-              "Soil ρ fields: always user-entered, default grayed until accepted [N4], range hints, source picker.",
+              "Soil ρ fields: always user-entered, blank until typed or filled in from the source list [N4], range hints, source picker.",
             ]}
           />
         </Section>

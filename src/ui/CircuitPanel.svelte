@@ -27,7 +27,8 @@
   import { selectionOf, sizeRank, sourceTag } from "../library/picker.ts";
   import { diametersWith } from "../library/duct-checks.ts";
   import { parallelSizeWarnings } from "../library/parallel-size.ts";
-  import { nominalKind } from "../library/nominal.ts";
+  import { isNominalAsOffered, nominalKind } from "../library/nominal.ts";
+  import { editorLibrary } from "../commands/editor.ts";
   import type { CableRow } from "../library/types.ts";
   import { M_PER_IN } from "../engine/units.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -415,7 +416,7 @@
       </p>
       {#if isRaw(circuit.cable) && circuit.cable.nominal === true}
         {@const base = rowOf(shown(circuit.cable.libraryId))}
-        <p class="note">Nominal cable{base ? `, based on ${sourceTag(base, "vendor")}` : ""}. For the final design, use Change cable to choose the exact one.</p>
+        <p class="note">Nominal cable{base ? `, based on ${sourceTag(base, "vendor")}` : ""}. {#if isNominalAsOffered(circuit, units, editorLibrary()!)}For the final design, use Change cable to choose the exact one.{:else}It no longer matches the nominal cable offered now, so it may not be conservative. Use Change cable to choose the exact one, or the nominal one again.{/if}</p>
       {/if}
       {#each builtinCables.find((item) => isRaw(circuit.cable) && item.id === circuit.cable.libraryId)?.data_warnings ?? [] as item (item)}<p class="data-warning">{item}</p>{/each}
       {#each parallelSizeWarnings(circuit, units, (key) => rowOf(key) ?? undefined) as issue (issue.message)}<p class="data-warning" role="status"><strong>{issue.message}</strong></p>{/each}

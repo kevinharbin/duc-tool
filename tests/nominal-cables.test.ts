@@ -6,11 +6,13 @@ import { createSession, executeCommand, type CommandRequest, type Session } from
 import { builtinCables, checkedCableIds } from "../src/library/builtin.ts";
 import { diametersWith, ductChecks, sizeFits } from "../src/library/duct-checks.ts";
 import { NOMINAL_CHOICES } from "../src/library/nominal-choices.ts";
-import { pickNominal, nominalCables, nominalGroups } from "../src/library/nominal.ts";
+import { isNominalAsOffered, pickNominal, nominalCables, nominalGroups } from "../src/library/nominal.ts";
 import { fillValues, offeredText } from "../src/library/offered-values.ts";
 import { groupPlans, planOf } from "../src/ui/size-plan.ts";
 import { rowsFor } from "../src/ui/tables/rows.ts";
 import { bankLayout, rawBanks, type Raw } from "../src/schema/layout.ts";
+import { editorLibrary } from "../src/commands/editor.ts";
+import type { CableRow } from "../src/library/types.ts";
 import { lowestOf } from "./nominal-rank.ts";
 
 const all = nominalCables(builtinCables, checkedCableIds);
@@ -110,7 +112,7 @@ describe("nominal cables", () => {
     const conduitId = String((bankIn(session).bank.conduits as Raw[])[0]!.id);
     const chosen = send(session, { command: "cable.pick", nominal: true, selection: LV }).nominal!;
     expect(chosen.resolved!.id).toBe(chosen.resolvedId);
-    const cableRow = { id: chosen.resolvedId!, nominal: true, insulationRho: "350", jacketRho: "" };
+    const cableRow = { id: chosen.resolvedId!, nominal: true, ...offeredText(builtinCables.find((row) => row.id === chosen.resolvedId)!, "us") };
     send(session, { command: "circuit.add", bankId, conduitId, cableRow });
     const cable = () => (bankIn(session).bank.circuits as Raw[])[0]!.cable as Raw;
     expect(cable()).toMatchObject({ nominal: true, libraryId: chosen.resolvedId });
@@ -131,6 +133,36 @@ describe("nominal cables", () => {
     expect(cable().nominal).toBeUndefined();
     expect(basis()).toBe("");
     expect(run().assumptions!.join(" ")).not.toContain("nominal");
+  });
+
+  it("are called conservative only while they are as offered", () => {
+    const add = (row: CableRow, units: "us" | "si") => {
+      const session = createSession();
+      send(session, { command: "project.create", name: "P", units });
+      send(session, { command: "bank.create", name: "B", envelope: { width: "40 in", height: "30 in", topDepth: "36 in" } });
+      send(session, { command: "soil.set", soil: { earthRho: "90 Ccm/W", concreteRho: "55 Ccm/W", ambientEarthC: 20 } });
+      send(session, { command: "conduit.add", conduit: { typeId: "sch40-pvc-8", x: "20 in", y: "15 in" } });
+      send(session, { command: "circuit.add", conduitId: "D1", cableRow: { id: row.id, nominal: true, ...offeredText(row, units) } });
+      return session;
+    };
+    const circuit = (session: Session) => (bankIn(session).bank.circuits as Raw[])[0]!;
+    const offered = (session: Session, units: "us" | "si") => isNominalAsOffered(circuit(session), units, editorLibrary()!);
+    for (const units of ["us", "si"] as const) for (const { row } of all) expect(offered(add(row, units), units), `${row.id} ${units}`).toBe(true);
+    const lines = (session: Session) => send(session, { command: "calc.run" }).assumptions!.filter((line) => line.includes("nominal")).join(" ");
+    const mv = all.find((item) => item.row.id === pick(MV).resolvedId)!.row;
+    expect(lines(add(mv, "us"))).toContain("It is a conservative stand-in");
+    for (const cableValues of [{ rdc20: "0.001 ohm/kft" }, { insulationRho: "200" }, { insulationLossFactor: "0" }, { shieldRdc20: "9000" }]) {
+      const session = add(mv, "us");
+      send(session, { command: "circuit.update", id: "C1", cableValues });
+      expect(lines(session), JSON.stringify(cableValues)).toContain("Circuit C1 started from a nominal cable that no longer matches");
+      expect(lines(session)).not.toContain("conservative stand-in");
+    }
+    // The loss values of an older file are marked on their own, and are higher.
+    const older = structuredClone(circuit(add(mv, "us")));
+    Object.assign(older.cable as Raw, { permittivity: 3, insulationLossFactor: 0.02, permittivitySource: "listed", insulationLossFactorSource: "listed" });
+    expect(isNominalAsOffered(older, "us", editorLibrary()!)).toBe(true);
+    // Another row is the nominal one now.
+    expect(isNominalAsOffered(circuit(add(mv, "us")), "us", { ...editorLibrary()!, nominal: new Set() })).toBe(false);
   });
 
   it("cannot be claimed for another row", () => {
