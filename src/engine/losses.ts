@@ -203,7 +203,7 @@ function laidCenter(prep: Prepared, work: WorkConductor): { xIn: number; yIn: nu
 function setMates(prep: Prepared, work: WorkConductor, circuit: WorkCircuit): WorkConductor[] {
   const phases = circuit.phaseIds.map((id) => prep.conductors.get(id)!).filter(Boolean);
   const mates = work.src.set == null ? phases : phases.filter((other) => other.src.set === work.src.set);
-  // A neutral is not in the list, and takes the whole circuit as before.
+  // Sets kept in one conduit have no set numbers on their phases, so a neutral there takes the whole circuit.
   return mates.length > 0 ? mates : phases;
 }
 

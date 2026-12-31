@@ -712,7 +712,7 @@ function parseCircuit(
       ? raw.neutral.conduitId
       : (own.find((c) => c.phase === "A" && (c.set ?? 1) === 1) ?? own[0])?.conduitId ?? home;
     const own1 = isRaw(raw.neutral) && isRaw(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
-    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null, undefined, own1);
+    for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null, sets > 1 ? s + 1 : undefined, own1);
   }
   circuits.push({
     id: id || path,
