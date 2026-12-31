@@ -3,6 +3,7 @@
  * Regressions from local testing, plus the 19 Nov 2026 spec rulings that
  * change a number: diffusivity and the steel-pipe factor.
  */
+import { packDuct, restingArrangement } from "../src/engine/pack.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -356,15 +357,44 @@ describe("steel conduit loss", () => {
     expect(run({ magnetic: true, pipeLossFactor: 0.02 }).row.yp).toBe(0.02);
   });
 
-  it("warns when the arrangement is missing in steel conduit, and only then", () => {
+  it("does not warn about the arrangement in steel conduit where the drawing shows it", () => {
     const warned = (conduit: Record<string, unknown>, circuit: Record<string, unknown> = {}) =>
       run(conduit, circuit).report.warnings.filter((issue) => issue.code === "STEEL_ARRANGEMENT").length;
-    expect(warned({ magnetic: true })).toBe(1);
+    expect(warned({ magnetic: true })).toBe(0);
     expect(warned({ magnetic: true }, { arrangement: "equilateral" })).toBe(0);
     expect(warned({ magnetic: true }, { arrangement: "cradled" })).toBe(0);
     expect(warned({ magnetic: true, pipeLossFactor: 0.02 })).toBe(0);
     expect(warned({ magnetic: true }, { construction: "3/C", overallDiameter: "3 in" })).toBe(0);
     expect(warned({ magnetic: false })).toBe(0);
+  });
+
+  it("calculates a missing arrangement as it is drawn", () => {
+    // 1.189 in cables: 3.4 across in the 4.026 in conduit, 2.44 in the 2.9 in one.
+    for (const [bore, drawn, other] of [["4.026 in", "cradled", "equilateral"], ["2.9 in", "equilateral", "cradled"]] as const) {
+      for (const magnetic of [true, false]) {
+        const at = (arrangement?: string) => run({ innerDiameter: bore, magnetic }, { arrangement });
+        expect(at().row.temperatureC).toBe(at(drawn).row.temperatureC);
+        expect(at().row.racMicroOhmPerFt).toBe(at(drawn).row.racMicroOhmPerFt);
+        expect(at().row.ysc).toBe(at(drawn).row.ysc);
+        expect(at().row.ysc).not.toBe(at(other).row.ysc);
+        expect(at().report.assumptions.join(" ")).toContain("No cable arrangement is entered for circuit C1. The cables are calculated as drawn");
+        expect(at(drawn).report.assumptions.join(" ")).not.toContain("No cable arrangement is entered");
+      }
+    }
+    expect(restingArrangement(4.026, 1.189)).toBe("cradled");
+    expect(restingArrangement(2.9, 1.189)).toBe("equilateral");
+  });
+
+  it("draws the phase cables in the entered arrangement with a ground beside them", () => {
+    const phases = ["A", "B", "C"].map((id) => ({ id, diameter: 1.28, phase: true })), all = [...phases, { id: "G", diameter: 0.908 }];
+    for (const arrangement of ["equilateral", "cradled", null] as const) {
+      const alone = packDuct(6, phases, arrangement), drawn = packDuct(6, all, arrangement);
+      expect(drawn.items.slice(0, 3)).toEqual(alone.items);
+      expect(drawn.unplaced).toEqual([]);
+      const ground = drawn.items.find((item) => item.id === "G")!;
+      expect(Math.hypot(ground.x, ground.y) + ground.r).toBeLessThanOrEqual(3 + 1e-6);
+      for (const item of alone.items) expect(Math.hypot(ground.x - item.x, ground.y - item.y)).toBeGreaterThanOrEqual(ground.r + item.r - 1e-6);
+    }
   });
 
   it("flags trade-size conduit as an extrapolation", () => {

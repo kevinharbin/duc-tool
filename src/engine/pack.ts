@@ -12,6 +12,8 @@
 export interface PackItem {
   id: string;
   diameter: number;
+  /** One of the phase cables of a circuit that has the duct to itself. */
+  phase?: boolean;
 }
 
 export interface PackedItem {
@@ -52,20 +54,34 @@ export function triangleOfThree(bore: number, diameter: number): { x: number; y:
   return [{ x: -half, y }, { x: 0, y: top }, { x: half, y }];
 }
 
+/** How three equal cables lie when no arrangement is entered. The drawing and the calculation both ask here. */
+export function restingArrangement(bore: number, diameter: number): "cradled" | "equilateral" {
+  return bore / diameter >= CRADLE_RATIO && cradleOfThree(bore, diameter) ? "cradled" : "equilateral";
+}
+
 /**
- * Three equal cables follow the arrangement, or the cradle ratio when none is
- * given. Anything else is placed one at a time, largest first, each at the
- * lowest free spot touching the wall or its neighbours.
+ * Three equal cables, or the three phase cables where a ground or neutral lies
+ * with them, follow the arrangement, or restingArrangement when none is given.
+ * Anything else is placed one at a time, largest first, each at the lowest
+ * free spot touching the wall or its neighbours.
  */
 export function packDuct(bore: number, cables: readonly PackItem[], arrangement?: "equilateral" | "cradled" | "flat" | null): PackResult {
-  if (cables.length === 3 && cables.every((item) => Math.abs(item.diameter - cables[0]!.diameter) <= 1e-6 * cables[0]!.diameter)) {
-    const d = cables[0]!.diameter;
-    const cradled = arrangement === "cradled" || arrangement === "flat" || (arrangement == null && bore / d >= CRADLE_RATIO);
-    const spots = (cradled ? cradleOfThree(bore, d) : null) ?? triangleOfThree(bore, d);
-    if (spots) return { items: cables.map((item, i) => ({ id: item.id, ...spots[i]!, r: d / 2 })), unplaced: [] };
+  const phases = cables.filter((item) => item.phase);
+  const three = phases.length === 3 ? phases : cables;
+  if (three.length === 3 && three.every((item) => Math.abs(item.diameter - three[0]!.diameter) <= 1e-6 * three[0]!.diameter)) {
+    const d = three[0]!.diameter;
+    const spots = ((arrangement ?? restingArrangement(bore, d)) === "equilateral" ? null : cradleOfThree(bore, d)) ?? triangleOfThree(bore, d);
+    if (spots) {
+      const laid = placeRest(bore, cables.filter((item) => !three.includes(item)), three.map((item, i) => ({ id: item.id, ...spots[i]!, r: d / 2 })));
+      if (laid.unplaced.length === 0) return laid;
+    }
   }
+  return placeRest(bore, cables, []);
+}
+
+function placeRest(bore: number, cables: readonly PackItem[], laid: readonly PackedItem[]): PackResult {
   const order = cables.map((item, index) => ({ item, index })).sort((a, b) => b.item.diameter - a.item.diameter || a.index - b.index);
-  const items: PackedItem[] = [];
+  const items: PackedItem[] = [...laid];
   const unplaced: string[] = [];
   for (const { item } of order) {
     const r = item.diameter / 2;

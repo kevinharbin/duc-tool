@@ -113,7 +113,7 @@ export const HELP = {
   loadFactor: "Average load over a day divided by the peak load in that day. 100% is steady full load. A lower value lets the soil cool between peaks.",
   lossFactor: "Average heat loss over a day divided by the loss at peak load. Leave it blank to work it out from the load factor.",
   bonding: "How the cable shields are grounded. Both ends lets current circulate in the shields and adds heat. Single-point and cross-bonded prevent most of that current but leave a standing voltage on the shield.",
-  arrangement: "How the three phase cables lie in the conduit: in a triangle, cradled along the bottom, or flat side by side. It sets the spacing used for steel conduit loss and shield loss. Not entered means a triangle, with a warning in steel conduit.",
+  arrangement: "How the three phase cables lie in the conduit: in a triangle, cradled along the bottom, or flat side by side. It sets the spacing used for steel conduit loss and shield loss. Not entered means the cables are calculated as drawn: cradled where the conduit is at least 2.5 cable diameters across, and in a triangle below that. In a shared conduit, not entered means a triangle.",
   runLength: "Length of shield between its grounding point and its open end, or the length of one cross-bonded section. It sets the standing voltage.",
   standingVoltage: "Voltage on a shield at the end that is not grounded, while the circuit carries load. It grows with current and length.",
   b8Factor: "How much shield circulating current lowers the ampacity, compared with shields grounded at one point. It is shown for shields bonded at both ends.",

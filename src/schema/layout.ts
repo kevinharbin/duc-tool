@@ -268,7 +268,7 @@ function conduitLayout(
   }
   const purpose = typeof conduit.purpose === "string" ? conduit.purpose.trim() : "";
   if (purpose && circuitIds.length > 0) hints.push(`Conduit ${id} is reserved for ${purpose}, but it holds ${circuitIds.join(", ")}.`);
-  const items: PackItem[] = cables.map((cable) => ({ id: cable.id, diameter: cable.diameterM }));
+  const items: PackItem[] = cables.map((cable) => ({ id: cable.id, diameter: cable.diameterM, phase: circuitIds.length === 1 && cable.kind === "phase" }));
   const packed = packDuct(place.innerDiameterM, items, circuitIds.length === 1 ? arrangement : null);
   const oversize = cables.filter((cable) => cable.diameterM > place.innerDiameterM).length;
   if (packed.unplaced.length > oversize) hints.push(`${packed.unplaced.length} of ${cables.length} cables do not fit in the duct and are not drawn.`);
