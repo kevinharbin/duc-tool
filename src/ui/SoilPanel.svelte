@@ -31,6 +31,11 @@
   }
   let { folds = false, bankId, bank, units, locked, unvalidatedPaths, defaults, defaultsFrom, replaced, origin, others, edit }: Props = $props();
 
+  /** The usual resistivities, each under its own box, in the unit a plain number takes. */
+  const USUAL = {
+    earthRho: { us: "Usual: moist soil 60 to 90, dry or sandy soil 120 and up, C·cm/W.", si: "Usual: moist soil 0.6 to 0.9, dry or sandy soil 1.2 and up, K·m/W." },
+    concreteRho: { us: "Usual: 55 to 85 C·cm/W.", si: "Usual: 0.55 to 0.85 K·m/W." },
+  };
   let problem = $state("");
   /** Set while the entered-value box is open but still empty. */
   let entering = $state(false);
@@ -136,10 +141,10 @@
       </label>
     </div>
     {#if !item.value}<p class="offer">Not set. Enter a value, or choose a source that has one.</p>{/if}
+    {#if item.key in USUAL}<p class="note">{USUAL[item.key as keyof typeof USUAL][units]}</p>{/if}
     {#if item.range}<p class="hint" role="status">{item.range}</p>{/if}
   </div>
 {/each}
-<p class="note">Usual values: moist soil 60 to 90, dry or sandy soil 120 and up, concrete 55 to 85 °C·cm/W.</p>
 
 {#if others.length > 0 && !missing}
   <p class="offer"><button type="button" disabled={locked} onclick={() => (problem = edit({ command: "soil.copy", bankId }) ?? "")}>Use these soil values in {others.length === 1 ? others[0]!.name : `all ${others.length} other banks`}</button></p>
