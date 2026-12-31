@@ -81,6 +81,50 @@ function check(layout: BankLayout, conduit: LayoutConduit, values: StandardsValu
   };
 }
 
+/** One trade size of a conduit material with a given set of cables in it. */
+export interface SizeFit {
+  type: ConduitType;
+  fillPercent: number;
+  limitPercent: number;
+  jamRatio: number | null;
+  /** Clears both the fill limit and the jam band. */
+  fits: boolean;
+}
+
+/** Every built-in size of the material with these cables in it, smallest first. Empty without cables. */
+export function sizeFits(material: string, diametersM: number[], values: StandardsValues = BUILTIN_VALUES): SizeFit[] {
+  if (diametersM.length === 0) return [];
+  return CONDUIT_TYPES.filter((type) => type.material === material).map((type) => {
+    const at = measure(diametersM, innerM(type), values);
+    return { type, fillPercent: at.fillPercent, limitPercent: at.limit!, jamRatio: at.jamRatio, fits: !at.fillOver && !at.jamInBand };
+  });
+}
+
+/**
+ * Diameters in the conduit once a circuit has this cable: a circuit already
+ * there, or a new one of 1 phase to neutral, 2 or 3 phases. Null when another
+ * cable has no diameter yet.
+ */
+export function diametersWith(conduit: LayoutConduit, cable: { diameterM: number; cores: number }, circuitId: string | null, phases = 3): number[] | null {
+  if (conduit.uncounted > 0) return null;
+  const own = conduit.cables.filter((item) => circuitId != null && item.circuitId === circuitId && item.kind !== "ground");
+  const others = conduit.cables.filter((item) => !own.includes(item)).map((item) => item.diameterM);
+  if (cable.cores === 3) return [...others, cable.diameterM];
+  const phase = own.filter((item) => item.kind === "phase");
+  // A neutral of its own size keeps it.
+  const neutrals = own.filter((item) => item.kind === "neutral").map((item) => (Math.abs(item.diameterM - (phase[0]?.diameterM ?? 0)) < SAME_DIAMETER_M ? cable.diameterM : item.diameterM));
+  const count = phase.length || (circuitId != null ? 3 : phases === 1 ? 2 : phases);
+  return [...others, ...neutrals, ...Array.from({ length: count }, () => cable.diameterM)];
+}
+
+/** Geometry errors that a new size of this conduit would cause. */
+export function sizeTouches(layout: BankLayout, conduitId: string, type: ConduitType): string[] {
+  const envelope = layout.noConcrete ? null : layout.envelope;
+  const bigger = layout.conduits.map((item) => (item.id === conduitId ? { ...item, outerDiameterM: type.odIn * M_PER_IN } : item));
+  const before = new Set(geometryIssues({ envelope, conduits: layout.conduits }).errors.map((issue) => issue.message));
+  return geometryIssues({ envelope, conduits: bigger }).errors.map((issue) => issue.message).filter((message) => !before.has(message));
+}
+
 function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[], values: StandardsValues): { size: DuctCheck["suggestedSize"]; reason: string | null } {
   const current = findConduitType(conduit.typeId ?? "");
   if (!current && conduit.typeId) return { size: null, reason: "This conduit is a project type, so no trade size is suggested." };
@@ -91,14 +135,11 @@ function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[]
     return !at.fillOver && !at.jamInBand;
   });
   if (!next) return { size: null, reason: `No larger ${current.materialLabel} size clears both checks.` };
-  const bigger = layout.conduits.map((item) => (item.id === conduit.id ? { ...item, outerDiameterM: next.odIn * M_PER_IN } : item));
-  const geometry = geometryIssues({ envelope: layout.noConcrete ? null : layout.envelope, conduits: bigger });
-  const before = new Set(geometryIssues({ envelope: layout.noConcrete ? null : layout.envelope, conduits: layout.conduits }).errors.map((issue) => issue.message));
   return {
     size: {
       typeId: next.id,
       label: `${next.tradeSize} in ${next.materialLabel}`,
-      touches: geometry.errors.map((issue) => issue.message).filter((message) => !before.has(message)),
+      touches: sizeTouches(layout, conduit.id, next),
     },
     reason: null,
   };

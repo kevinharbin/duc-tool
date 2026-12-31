@@ -1266,6 +1266,7 @@
               bankId={found.id}
               conduits={rawList(found.bank.conduits)}
               {checks}
+              {standards}
               fixed={onSpacer}
               types={conduitTypes}
               {layout}
@@ -1283,6 +1284,8 @@
             <CircuitPanel
               bankId={found.id}
               circuits={rawList(found.bank.circuits)}
+              {layout}
+              {standards}
               conduits={layout.conduits}
               conduit={layout.conduits.find((item) => item.id === selectedConduitId) ?? null}
               report={shownRun.showNumbers ? shownRun.response?.result ?? null : null}

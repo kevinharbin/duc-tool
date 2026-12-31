@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * Typical cables: a short way to a cable when the maker is not known yet.
+ * Each one is a real built-in vendor row that stands for the rows of the same
+ * voltage, insulation level, type, metal and size. Nothing is averaged. A kind
+ * that no vendor row fills is not offered.
+ */
+
+import { isRaw, type Raw } from "../schema/layout.ts";
+import type { Issue } from "../engine/types.ts";
+import { offeredValues } from "./offered-values.ts";
+import { rowLabel, sizeRank } from "./picker.ts";
+import { isShieldedRow, rowProblem } from "./to-cable.ts";
+import { TYPICAL_CHOICES } from "./typical-choices.ts";
+import type { CableRow } from "./types.ts";
+
+export const TYPICAL_LEVELS = ["voltage", "insulation", "type", "material", "size"] as const;
+export type TypicalLevel = (typeof TYPICAL_LEVELS)[number];
+export type TypicalKind = Record<TypicalLevel, string>;
+
+const LABELS: Record<TypicalLevel, string> = { voltage: "Voltage", insulation: "Insulation level", type: "Type", material: "Conductor", size: "Size" };
+/** In the order they are listed. The first insulation level that exists is the default. */
+const ORDER: Record<Exclude<TypicalLevel, "size">, string[]> = {
+  voltage: ["600 V", "5/8 kV", "15 kV", "25 kV", "35 kV"],
+  insulation: ["", "133%", "5 kV at 133%, or 8 kV at 100%", "8 kV at 133%", "100%", "5 kV at 100%"],
+  type: [
+    "Single conductors, THHN/THWN-2", "Single conductors, XHHW-2", "Single conductors, RHH/RHW-2/USE-2", "Three-conductor tray cable, XHHW-2", "Three-conductor VFD cable",
+    "Single conductors, tape shield", "Three-conductor cable, tape shield",
+  ],
+  material: ["Cu", "Al"],
+};
+const [THHN, XHHW, RHH, TRAY, VFD, MV_SINGLE, MV_THREE] = ORDER.type as [string, string, string, string, string, string, string];
+/** Families that are not here have no typical cable. */
+const TYPE_OF: Record<string, string> = { L1: THHN, L2: XHHW, L3: RHH, L4: TRAY, L6: VFD, M1: MV_SINGLE, M6: MV_SINGLE, M2: MV_THREE };
+
+/** The kind of a row, or null when the row cannot stand for one. */
+export function typicalKind(row: CableRow): TypicalKind | null {
+  const type = TYPE_OF[row.family ?? ""];
+  const material = row.cond_material === "Al" ? "Al" : row.cond_material?.startsWith("Cu") ? "Cu" : null;
+  if (!type || !material || !row.cond_size || (row.cores !== 1 && row.cores !== 3)) return null;
+  const kind = { type, material, size: row.cond_size };
+  if (/^L/.test(row.family!)) return { voltage: "600 V", insulation: "", ...kind };
+  const rating = String(row.voltage_rating ?? "");
+  const level = String(row.insulation_level_pct ?? "");
+  if (level === "133/100") return rating === "5 kV 133% / 8 kV 100%" ? { voltage: "5/8 kV", insulation: "5 kV at 133%, or 8 kV at 100%", ...kind } : null;
+  if (level !== "100" && level !== "133") return null;
+  if (rating === "5 kV" || rating === "8 kV") return { voltage: "5/8 kV", insulation: `${rating} at ${level}%`, ...kind };
+  return ORDER.voltage.includes(rating) ? { voltage: rating, insulation: `${level}%`, ...kind } : null;
+}
+
+export interface TypicalCable {
+  kind: TypicalKind;
+  row: CableRow;
+  /** All rows it stands for, itself included. */
+  rows: CableRow[];
+}
+
+const keyOf = (kind: TypicalKind) => TYPICAL_LEVELS.map((level) => kind[level]).join("|");
+
+/** The rows of each kind that can be calculated with the values offered for them. */
+export function typicalGroups(rows: readonly CableRow[], checked: ReadonlySet<string>): { kind: TypicalKind; rows: CableRow[] }[] {
+  const groups = new Map<string, { kind: TypicalKind; rows: CableRow[] }>();
+  for (const row of rows) {
+    const kind = typicalKind(row);
+    if (!kind || row.vendorRow || rowLabel(row, checked) !== "vendor" || rowProblem(row) != null) continue;
+    const offer = offeredValues(row);
+    if (offer.insulationRho == null || (isShieldedRow(row) && offer.shieldRdc20 == null)) continue;
+    const key = keyOf(kind);
+    groups.get(key)?.rows.push(row) ?? groups.set(key, { kind, rows: [row] });
+  }
+  return [...groups.values()];
+}
+
+export function typicalCables(rows: readonly CableRow[], checked: ReadonlySet<string>): TypicalCable[] {
+  return typicalGroups(rows, checked).flatMap((group) => {
+    const row = group.rows.length === 1 ? group.rows[0] : group.rows.find((item) => TYPICAL_CHOICES.includes(item.id));
+    return row ? [{ ...group, row }] : [];
+  });
+}
+
+export interface TypicalLevelView {
+  level: TypicalLevel;
+  label: string;
+  selected: string | null;
+  choices: string[];
+}
+
+export interface TypicalState {
+  levels: TypicalLevelView[];
+  resolvedId: string | null;
+  /** How many built-in cables the typical one stands for. */
+  standsFor: number;
+  /** Their least and greatest overall diameter, inches. */
+  odIn: [number, number] | null;
+}
+
+/** Narrows the typical cables level by level. A level with one value, and the insulation level, need no choice. */
+export function pickTypical(cables: readonly TypicalCable[], selection: Record<string, string>): TypicalState {
+  let left = cables.slice();
+  const levels: TypicalLevelView[] = [];
+  for (const level of TYPICAL_LEVELS) {
+    const rank = (value: string) => (level === "size" ? sizeRank(value) : ORDER[level].indexOf(value));
+    const choices = [...new Set(left.map((item) => item.kind[level]))].sort((a, b) => rank(a) - rank(b));
+    const wanted = selection[level];
+    const selected = wanted != null && choices.includes(wanted) ? wanted : choices.length === 1 || level === "insulation" ? choices[0] ?? null : null;
+    if (!(choices.length === 1 && choices[0] === "")) levels.push({ level, label: LABELS[level], selected, choices });
+    if (selected == null) return { levels, resolvedId: null, standsFor: 0, odIn: null };
+    left = left.filter((item) => item.kind[level] === selected);
+  }
+  const found = left[0]!;
+  const ods = found.rows.map((row) => row.overall_od_in!);
+  return { levels, resolvedId: found.row.id, standsFor: found.rows.length, odIn: [Math.min(...ods), Math.max(...ods)] };
+}
+
+/** Asks for the real cable before the design is final. */
+export function typicalWarnings(circuits: readonly Raw[]): Issue[] {
+  const ids = circuits.filter((circuit) => isRaw(circuit.cable) && circuit.cable.typical === true).map((circuit) => String(circuit.id));
+  if (ids.length === 0) return [];
+  const one = ids.length === 1;
+  return [{ code: "TYPICAL_CABLE", message: `${one ? "Circuit" : "Circuits"} ${ids.join(", ")} ${one ? "uses" : "use"} a typical cable, which stands for several like it. For the final design, choose the exact cable and run again.` }];
+}

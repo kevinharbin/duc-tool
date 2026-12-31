@@ -78,8 +78,8 @@ export interface EditorRequest {
   conduit?: Raw;
   /** circuit.add, circuit.update, load.set: fields as in the project file. */
   circuit?: Raw;
-  /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. */
-  cableRow?: { id: string } & CableEntry;
+  /** circuit.add, circuit.update: a built-in library row, with the values its sheet does not give. `typical` records that it stands for others like it. */
+  cableRow?: { id: string; typical?: boolean } & CableEntry;
   /** circuit.update: new values for the cable already in the circuit. Nothing else about it changes. See library/cable-values.ts. */
   cableValues?: Raw;
   /** circuit.update: cable values to take from the library row again. */
@@ -129,6 +129,8 @@ export interface EditorLibrary {
   row(id: string): CableRow | undefined;
   /** The built-in rows checked against their published sheet. */
   checked: ReadonlySet<string>;
+  /** The built-in rows that are typical cables. */
+  typical: ReadonlySet<string>;
   ground(size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null;
   /** The cable a row gives. The row may be the one a project file kept. */
   build(row: CableRow, entry: CableEntry): CableResult;
@@ -1099,13 +1101,14 @@ function shieldedCable(cable: unknown): boolean {
 function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: Raw | null): void {
   if (request.cableRow) {
     if (!library) throw new Refusal("NO_LIBRARY", "The cable library is not loaded in this host.");
-    const entry = { ...request.cableRow };
+    const { typical, ...entry } = request.cableRow;
+    if (typical && !library.typical.has(entry.id)) throw new Refusal("CABLE", `${entry.id} is not a typical cable. Add it as an exact cable.`);
     if (!blank(entry.insulationRho)) entry.insulationRho = rho(entry.insulationRho, "insulation thermal resistivity", ctx.units);
     if (!blank(entry.jacketRho)) entry.jacketRho = rho(entry.jacketRho, "jacket thermal resistivity", ctx.units);
     if (!blank(entry.shieldRdc20)) entry.shieldRdc20 = resistance(entry.shieldRdc20, ctx.units);
     const built = library.cable(entry.id, entry, ctx.root);
     if (!built.ok) throw new Refusal("CABLE", built.message);
-    fields.cable = built.value.cable;
+    fields.cable = typical ? { ...built.value.cable, typical: true } : built.value.cable;
     fields.construction = built.value.construction;
     fields.overallDiameter = built.value.overallDiameter ?? undefined;
     if (built.value.construction === "3/C") {

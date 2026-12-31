@@ -11,6 +11,7 @@ import { PLACEHOLDER_CABLES } from "../library/placeholder.ts";
 import { computeRac } from "../library/rac.ts";
 import { cableFromRow, groundDiameter, rowProblem, touchingSpacingM } from "../library/to-cable.ts";
 import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
+import { pickTypical, typicalCables } from "../library/typical.ts";
 import type { CableRow } from "../library/types.ts";
 import {
   COMMAND_INTERFACE_VERSION,
@@ -21,6 +22,9 @@ import {
   type Session,
 } from "./dispatch.ts";
 import { registerEditorLibrary } from "./editor.ts";
+
+const typical = typicalCables(builtinCables, checkedCableIds);
+const typicalIds = new Set(typical.map((item) => item.row.id));
 
 registerCablePick((session, request) => pickCable(session, request));
 registerEditorLibrary({
@@ -35,6 +39,7 @@ registerEditorLibrary({
   },
   row: (id) => findRow(builtinCables, id),
   checked: checkedCableIds,
+  typical: typicalIds,
   build: cableFromRow,
   ground: (size, material, bare) => groundDiameter(builtinCables, size, material, bare),
 });
@@ -49,6 +54,21 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
       units: "si",
       warnings: [],
       errors: [{ code: "LIBRARY", message: "library must be 'builtin' or 'placeholder'." }],
+    };
+  }
+  if (request.typical) {
+    const picked = pickTypical(typical, request.selection ?? {});
+    const row = picked.resolvedId ? findRow(builtinCables, picked.resolvedId) : undefined;
+    return {
+      ok: true,
+      command: "cable.pick",
+      interfaceVersion: COMMAND_INTERFACE_VERSION,
+      revisionId: session.revisionId,
+      units: "si",
+      warnings: [],
+      errors: [],
+      libraryVersion: cableLibraryVersion,
+      typical: { ...picked, resolved: row ? resolveCable(row, checkedCableIds, request) : null },
     };
   }
   const placeholder = request.library === "placeholder";
