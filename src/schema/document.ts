@@ -12,7 +12,7 @@
  */
 
 import { parseProject } from "./parse.ts";
-import { COMMENT_LIMIT, REVISION_LOG_LIMIT } from "../commands/limits.ts";
+import { COMMENT_LIMIT, PROJECT_COMMENT_LIMIT, REVISION_LOG_LIMIT } from "../commands/limits.ts";
 import type { Issue, NormalizedBank } from "../engine/types.ts";
 import { isRaw } from "./raw.ts";
 
@@ -339,6 +339,7 @@ const PROJECT: Schema = {
   name: { input: true },
   number: { input: true },
   engineer: { input: true },
+  comments: { input: true },
   units: { input: true, defaultTag: "default" },
   codeEdition: { input: true, defaultTag: "default" },
   revisionLog: { array: REVISION },
@@ -524,6 +525,10 @@ function noteEmergencySource(raw: unknown, provenance: ProvenanceEntry[]): void 
 /** Core spec section 3: a longer comment in a file is kept and flagged. */
 function noteLongComments(raw: unknown, warnings: Issue[]): void {
   if (!isRaw(raw)) return;
+  const about = isRaw(raw.project) ? raw.project.comments : null;
+  if (typeof about === "string" && about.length > PROJECT_COMMENT_LIMIT) {
+    warnings.push({ code: "COMMENT_LENGTH", message: `The user comments of the project have ${about.length} characters. The limit is ${PROJECT_COMMENT_LIMIT}. They are kept.`, path: "project.comments" });
+  }
   const banks = Array.isArray(raw.banks) ? raw.banks : [raw.bank];
   banks.forEach((bank, bankIndex) => {
     if (!isRaw(bank)) return;

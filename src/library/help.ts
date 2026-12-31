@@ -24,6 +24,7 @@ export const HELP = {
   projectName: "The name of the project. It is printed on exported drawings and used in file names.",
   projectNumber: "Your own job or project number.",
   engineer: "The engineer responsible for this project.",
+  projectComments: "Where values came from, the assumptions made, and the site standards or specifications to follow. It is saved in the file, printed in the report of every bank, and does not affect the results.",
   codeEdition: "The electrical code edition the project is designed to. It is a record only: the checks here follow the 2026 edition.",
   units: "How plain numbers are read and shown. Switching writes the old unit onto the values already entered, so no result changes.",
 

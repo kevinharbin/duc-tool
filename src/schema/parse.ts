@@ -53,6 +53,8 @@ export interface ProjectHeader {
   name: string;
   number: string;
   engineer: string;
+  /** Free text for the report: sources, assumptions, site standards. */
+  comments: string;
   units: "us" | "si";
   codeEdition: string;
   schemaVersion: number;
@@ -98,6 +100,7 @@ export function parseProject(input: unknown): ParseResult {
     name: typeof projectRaw.name === "string" ? projectRaw.name : "",
     number: typeof projectRaw.number === "string" ? projectRaw.number : "",
     engineer: typeof projectRaw.engineer === "string" ? projectRaw.engineer : "",
+    comments: typeof projectRaw.comments === "string" ? projectRaw.comments : "",
     units: unitSystem,
     codeEdition: typeof projectRaw.codeEdition === "string" ? projectRaw.codeEdition : "NFPA 70-2026",
     schemaVersion: SCHEMA_VERSION,

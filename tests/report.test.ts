@@ -450,3 +450,36 @@ describe("reports of all banks", () => {
     expect(all(empty).errors[0]?.code).toBe("BANK");
   });
 });
+
+describe("user comments of the project", () => {
+  const comments = "Earth \u03c1 from the <2024> geotech report.\nLoads from the one-line.\n\nFollow site standard E-101 & NEC [N11].";
+  it("are printed in full in every report and the tables, and change no result", () => {
+    const session = start();
+    const before = report(session).html;
+    expect(before).not.toContain("User comments");
+    const amps = (html: string) => summary(html).rows;
+    must(session, { command: "project.update", project: { comments: `  ${comments}\n` } });
+    expect((session.document!.raw as { project: { comments: string } }).project.comments).toBe(comments);
+    // The finished run still stands.
+    const { html } = must(session, { command: "report.export", bankId: "North" }).report!;
+    expect(html).toMatch(/<h2>\d+\. User comments<\/h2>/);
+    expect(html).toContain('<p class="comment">Earth \u03c1 from the &lt;2024&gt; geotech report.\nLoads from the one-line.</p>');
+    expect(html).toContain('<p class="comment">Follow site standard E-101 &amp; NEC [N11].</p>');
+    expect(html.indexOf("User comments")).toBeLessThan(html.indexOf(". References"));
+    expect(amps(html)).toEqual(amps(before));
+    must(session, { command: "project.update", project: { comments: "" } });
+    expect(must(session, { command: "report.export", bankId: "North" }).report!.html).not.toContain("User comments");
+  });
+  it("hold 5000 characters, and a longer text in a file is kept and flagged", () => {
+    const session = start();
+    must(session, { command: "project.update", project: { comments: "x".repeat(5000) } });
+    const refused = executeCommand(session, { command: "project.update", project: { comments: "x".repeat(5001) } });
+    expect(refused.errors[0]!.message).toContain("5000 characters");
+    const raw = structuredClone(session.document!.raw) as { project: { comments: string } };
+    raw.project.comments = "x".repeat(5001);
+    const other = createSession();
+    const opened = executeCommand(other, { command: "project.open", project: raw } as CommandRequest);
+    expect(opened.warnings.map((issue) => issue.path)).toContain("project.comments");
+    expect(other.parsed!.project!.comments).toHaveLength(5001);
+  });
+});

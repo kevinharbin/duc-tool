@@ -107,6 +107,7 @@ function about(input: BankTablesInput): ExportTable {
       ["App version", ABOUT.versionText, null],
       ["Project", project.name, null],
       ...(project.number ? [["Project number", project.number, null]] : []),
+      ...(project.comments.trim() ? [["User comments", project.comments.trim(), null]] : []),
       ["Duct bank", layout.name, null],
       ["Method", iec ? IEC_TEXT : "Neher-McGrath, steady state [N1]", null],
       ["Solve mode", iec ? null : methodCaption("", run?.summary.solveMode ?? (shown(raw.solveMode) || "B")), null],
