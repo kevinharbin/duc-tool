@@ -67,7 +67,7 @@
   import ProjectPanel from "./ui/ProjectPanel.svelte";
   import { originIn, shown } from "./ui/edit-types.ts";
   import { browserHost, canPickToOpen, canSaveInPlace, DEFAULT_FILE_NAME, indexedDbRecents, openFile, openRecent, saveFile, saveFileAs, svgToPng, type FileHandle, type RecentFile, type SaveOutcome } from "./ui/files.ts";
-  import { historyButtons, shortcutAction } from "./ui/history-controls.ts";
+  import { createStepNotes, historyButtons, shortcutAction } from "./ui/history-controls.ts";
   import {
     circuitRows,
     type CircuitResultRow,
@@ -427,6 +427,17 @@
     return null;
   }
 
+  const stepNotes = createStepNotes();
+
+  /** An edit on the drawing, with what the note line says about it. Undo brings back what the line said before. */
+  function editWithNote(request: CommandRequest, note = "") {
+    const before = status;
+    const step = session.undo.at(-1);
+    status = edit(request) ?? note;
+    const made = session.undo.at(-1);
+    if (made && made !== step) stepNotes.keep(made, { before, after: status });
+  }
+
   /** Dry-run used by the tables to collect per-cell errors before a batch. */
   function tryEdit(request: CommandRequest): string | null {
     const done = executeCommand(session, { author: "User (UI)", dryRun: true, ...request });
@@ -513,13 +524,13 @@
   function moveConduit(id: string, xM: number, yM: number) {
     if (!layout) return;
     const held = onSpacer;
-    status = edit({ command: "conduit.update", bankId: layout.id, id, toCustom: true, conduit: { x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } })
-      ?? (held ? `${id} moved off its spacer, so this bank now has custom spacing. Undo puts it back.` : "");
+    editWithNote({ command: "conduit.update", bankId: layout.id, id, toCustom: true, conduit: { x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } },
+      held ? `${id} moved off its spacer, so this bank now has custom spacing. Undo puts it back.` : "");
   }
 
   function applySize(check: DuctCheck) {
     if (!layout || !check.suggestedSize) return;
-    status = edit({ command: "conduit.update", bankId: layout.id, id: check.conduitId, conduit: { typeId: check.suggestedSize.typeId } }) ?? "";
+    editWithNote({ command: "conduit.update", bankId: layout.id, id: check.conduitId, conduit: { typeId: check.suggestedSize.typeId } });
   }
 
   function exportDxf(layers: string[]) {
@@ -827,7 +838,9 @@
   function undoEdit() {
     if (controls.undoDisabled) return;
     stopSolve();
+    const step = session.undo.at(-1);
     executeCommand(session, { command: "undo" });
+    status = stepNotes.undo(step, session.redo.at(-1), status);
     applyDocumentView();
     refreshBank();
     if (bankCanRun()) scheduleLive();
@@ -837,7 +850,9 @@
   function redoEdit() {
     if (controls.redoDisabled) return;
     stopSolve();
+    const step = session.redo.at(-1);
     executeCommand(session, { command: "redo" });
+    status = stepNotes.redo(step, session.undo.at(-1), status);
     applyDocumentView();
     refreshBank();
     if (bankCanRun()) scheduleLive();
@@ -1175,9 +1190,9 @@
           {locked}
           onselect={chooseConduit}
           {cableProblem}
-          onmovecable={(cable, conduitId) => (status = edit({ command: "circuit.move", bankId: layout.id, id: cable.circuitId!, ...cable.ref!, conduitId }) ?? "")}
+          onmovecable={(cable, conduitId) => editWithNote({ command: "circuit.move", bankId: layout.id, id: cable.circuitId!, ...cable.ref!, conduitId })}
           onmove={moveConduit}
-          onplace={(xM, yM) => (status = edit({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } }) ?? "")}
+          onplace={(xM, yM) => editWithNote({ command: "conduit.add", bankId: layout.id, conduit: { ...placing, x: written(xM - (drawn?.shiftXM ?? 0), units), y: written(yM - (drawn?.shiftYM ?? 0), units) } })}
         />
         {#if overlay && summary}
           <div class="legend" data-results="legend">
