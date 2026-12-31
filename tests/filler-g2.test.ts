@@ -90,16 +90,16 @@ describe("three-core filler assemblies", () => {
   it("uses the tape outside diameter for a screened core", () => {
     const solved = run(tape);
     expect(solved.assembly).toBe("screened");
-    // Dcore = 1.317 + 0.005. Dunder = 3.162 - 2*0.135. Insulation and filler 500, jacket 600 °C·cm/W.
+    // Dcore = 1.317 + 0.005. Dunder = 3.162 - 2*0.135. Insulation 500, filler 1000, jacket 600 °C·cm/W.
     // The film is the engine's own duct-air term at 60 °C, so only its size is checked here.
     const at = (film: number) => fillerResistancePerTotalWatt({
       conductorRadius: 0.3945, insulationRadius: 0.626, coreRadius: 0.661, boreRadius: 1.446, outerRadius: 1.581,
-      insulationRho: 5, fillerRho: 5, jacketRho: 6, tapeThickness: 0.005, outside: { film },
+      insulationRho: 5, fillerRho: 10, jacketRho: 6, tapeThickness: 0.005, outside: { film },
     });
     expect(solved.rFillerOhmFt).toBeGreaterThan(3 * at(0).thermalOhmFt);
     expect(solved.rFillerOhmFt).toBeLessThan(3 * at(1e9).thermalOhmFt);
     expect(solved.g2).toBeGreaterThan(at(0).g2);
-    expect(solved.rhoNote).toContain("takes the thermal resistivity of the insulation when each core has a copper tape");
+    expect(solved.rhoNote).toContain("10 K·m/W (1000 °C·cm/W), with or without copper tape on the cores");
     expect(solved.example).toBe(false);
   });
 
@@ -113,13 +113,12 @@ describe("three-core filler assemblies", () => {
     expect(bareCores.rFillerOhmFt).toBeGreaterThan(run(tape).rFillerOhmFt);
   });
 
-  it("keeps the filler at 10 K·m/W when the cores have no copper tape", () => {
+  it("takes the filler at 10 K·m/W with and without copper tape on the cores", () => {
     const solved = run({});
     // R = 3 phases · ρf/(6π) · G2, in thermal ohm-feet.
     expect(solved.rFillerOhmFt).toBeCloseTo(kmPerWToThermalOhmFt((3 * 10 * solved.g2) / (6 * Math.PI)), 6);
-    expect(solved.rhoNote).toContain("10 K·m/W (1000 °C·cm/W) when the cores have none");
     const taped = run(tape);
-    expect(taped.rFillerOhmFt).toBeCloseTo(kmPerWToThermalOhmFt((3 * 5 * taped.g2) / (6 * Math.PI)), 6);
+    expect(taped.rFillerOhmFt).toBeCloseTo(kmPerWToThermalOhmFt((3 * 10 * taped.g2) / (6 * Math.PI)), 6);
   });
 
   it("refuses an unknown assembly", () => {
