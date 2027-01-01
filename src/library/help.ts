@@ -215,7 +215,7 @@ export const HELP = {
   diffusivity: "A diffusivity for this site, from a soil report.",
 
   // Results
-  ampacity: "The largest steady current each conductor can carry without passing its temperature limit.",
+  ampacity: "The largest steady current in one conductor that keeps every cable within its temperature limit. Where parallel cables share the current unevenly this is their average, and the cable that carries the most is given after it.",
   resultTemperature: "Temperature of the hottest conductor in the circuit.",
   emergencyAmpacity: "The current allowed for short emergencies, at the cable's higher emergency temperature. n/a means the cable has no emergency limit.",
   emergencyTemperature: "Conductor temperature at the emergency ampacity.",

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { solveBank } from "../src/engine/index.ts";
 import { solveParallelCurrents, type ParallelCable } from "../src/engine/parallel.ts";
 import { parseProject } from "../src/schema/parse.ts";
+import { circuitRows, mostText } from "../src/ui/model.ts";
 
 const near = (value: number, expected: number, within: number) => expect(Math.abs(value - expected)).toBeLessThan(within);
 
@@ -129,5 +130,20 @@ describe("the split in a rating", () => {
     const idle = solveBank(bank(["1A 1B 1C", "1A 1B 1C", "2A 2B 2C", "2A 2B 2C"], { solveMode: "C" }, { 1: { currentA: 300 }, 2: { currentA: 0 } })).normal!;
     expect(idle.final).toBe(true);
     expect(idle.circuits[1]!.currentA).toBe(0);
+  });
+});
+
+describe("the results table", () => {
+  it("names the cable with the most current only where the split is uneven", () => {
+    const row = bank(["1A 1B 1C 1A 1B 1C"]);
+    const report = solveBank(row);
+    const [line] = circuitRows(row, report);
+    const top = report.normal!.conductors.filter((item) => item.kind === "phase").reduce((best, item) => (item.currentA! > best.currentA! ? item : best));
+    expect(line!.most).toEqual({ currentA: top.currentA, conduitId: top.conduitId });
+    expect(mostText(line!)).toBe(`average, ${top.currentA!.toFixed(1)} in ${top.conduitId}`);
+    const even = bank(["1ABC 1ABC"]);
+    const [same] = circuitRows(even, solveBank(even));
+    expect(same!.most).toBeNull();
+    expect(mostText(same!)).toBe("");
   });
 });

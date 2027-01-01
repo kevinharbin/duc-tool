@@ -64,7 +64,9 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
     const de = conduit.effectiveDiameterIn != null && conduit.effectiveDiameterIn > 0
       ? conduit.effectiveDiameterIn
       : conduit.odIn;
-    const earth = (mu: number) => (prep.iec ? iecEarth : earthResistancePerTotalWatt)({
+    // A place with no conduit and nothing in it has no surface and no heat.
+    const empty = heats.length === 0 && !(de > 0);
+    const earth = (mu: number) => empty ? 0 : (prep.iec ? iecEarth : earthResistancePerTotalWatt)({
       rhoConcreteCcmPerW: prep.rhoConcrete,
       rhoEarthCcmPerW: prep.rhoEarth,
       mu,

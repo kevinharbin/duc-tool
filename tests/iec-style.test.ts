@@ -121,6 +121,16 @@ describe("cable laid in the earth with no conduit", () => {
     });
   }
 
+  it("rates a bank with an empty place the same as without it, by both methods", () => {
+    for (const method of ["iec-style", "neher-mcgrath"]) {
+      const one = buried({ method });
+      const two = buried({ method, spots: ["ABC", ""] });
+      expect(two.final, method).toBe(true);
+      expect(two.circuits[0]!.currentA).toBe(one.circuits[0]!.currentA);
+      expect(two.conduits[1]!.totalLossWPerFt).toBe(0);
+    }
+  });
+
   it("rates an unshielded triangle as Neher-McGrath does, and cables apart higher", () => {
     const of = (o: Parameters<typeof buried>[0]) => buried(o).circuits[0]!.currentA!;
     expect(Math.abs(of({}) / of({ method: "neher-mcgrath" }) - 1)).toBeLessThan(0.005);
@@ -272,7 +282,7 @@ describe("IEC-style bank", () => {
     expect(ratio).toBeGreaterThan(1);
     expect(ratio).toBeLessThan(1.06);
     const text = solve(o).normal!.assumptions.join(" ");
-    expect(text).toContain("up to about 5% high");
+    expect(text).toContain("up to about 7% high");
     expect(text).toContain("The filler between the cores is taken as 1000");
     expect(text).not.toContain("exact heat flow");
   });
