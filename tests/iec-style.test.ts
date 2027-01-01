@@ -271,9 +271,9 @@ describe("IEC-style bank", () => {
   });
 
   it("says so when the concrete is over three times as wide as it is high", () => {
-    const codes = (width: string) => solve({ width }).warnings.concat(solve({ width }).normal!.warnings).map((issue) => issue.code);
-    expect(codes("54 in")).not.toContain("IEC_ENVELOPE_SHAPE");
-    expect(codes("60 in")).toContain("IEC_ENVELOPE_SHAPE");
+    const said = (width: string) => solve({ width }).normal!.assumptions.join(" ").includes("The Gb formula does not reach that far");
+    expect(said("54 in")).toBe(false);
+    expect(said("60 in")).toBe(true);
   });
 
   it("rates three-conductor cable with no shields a little above Neher-McGrath, and says why", () => {

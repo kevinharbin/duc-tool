@@ -33,9 +33,6 @@ export const IEC_CROSS_BOND_LOSS = 0.05;
 /** The same for cable laid in the earth with no conduit. */
 export const IEC_CROSS_BOND_LOSS_BURIED = 0.03;
 
-/** The envelope formula holds for a concrete section up to this many times as long one way as the other. Section 9.6.5.1. */
-export const IEC_ENVELOPE_RATIO_MAX = 3;
-
 /** ρ / 2π, as thermal ohm-feet. Multiply by a natural logarithm. */
 const perLn = (rhoCcmPerW: number): number => kmPerWToThermalOhmFt(rhoCcmPerW / 100 / (2 * Math.PI));
 

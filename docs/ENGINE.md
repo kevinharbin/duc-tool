@@ -131,6 +131,19 @@ Gb = log10( u + sqrt(u² − 1) )
 
 `Lcenter` is the depth of the envelope center. This Gb is 0.857 for an envelope 19 in by 26.5 in with its top at 30 in.
 
+Neher and McGrath give `rb` for an envelope up to 3 times as long on one side as on the other. Past that the engine finds what the envelope adds at each conduit by heat conduction (`src/engine/envelope.ts`; Kevin Harbin, 2027-01-01). It holds for both methods.
+
+The concrete is a rectangle of `ρc` in earth of `ρe`, under a ground surface at one temperature. The change of conductivity at its faces acts as a layer of heat sources `σ` on them, with `n` out of the concrete and the image of every source above the ground:
+
+```
+σ + (ρe − ρc)/(ρe + ρc) / π · ∂/∂n [ ∫ σ·ln(r′/r) ds + ρc·Σ ln(r′/r) ] = 0
+A(j,i) = 1/2π · ∫ σj · ln(r′/r) ds      at conduit i, for one watt in conduit j
+```
+
+`A` takes the place of `(ρe − ρc) · ln 10 / 2π · Gb` in the earth term (`i = j`) and in the mutual term of section 5, so each pair of conduits has its own. The loss factor is on it as it is on Gb. The faces are cut into panels that get shorter toward the corners.
+
+At 3 to 1 the ampacity steps by 2 to 3% where Gb gives way to this, at earth 90 and concrete 55 °C·cm/W. Nine conduits in a row, in concrete 74 in by 12 in, rate 7 to 11% higher than with Gb at those values. Where the concrete has the higher ρ, Gb reads high and this is lower.
+
 Fictitious diameter, inches, `α` in in²/h:
 
 ```
@@ -168,7 +181,7 @@ Rmutual = 0.012 · [ ρc · ( log10(dsplit / d) + μ · log10(d′ / dsplit) )
 
 `dsplit = max(d, Dx)`. The `Gb` term is the same envelope correction the self term carries in section 4, because the heat of every conduit crosses the concrete and then the earth. With no concrete envelope, `ρc` is replaced by `ρe` and the `Gb` term is omitted; at `μ = 1` that is `0.012 ρe log10(d′ / d)`. A heat source outside the envelope would use that form too. This is equation (3) in inch units. Kevin Harbin, 2026-12-22: before that date the engine used `ρe` for the whole mutual path.
 
-`tests/mutual-envelope.test.ts` compares the external resistance of the hottest conduit (self plus mutual) with a 2D finite-volume conduction solution. The two agree within 2% on 3×3 and 4×4 banks at ρe/ρc of 120/60 and 60/100 °C·cm/W. A bank at 90/85 cannot separate the two forms.
+`tests/mutual-envelope.test.ts` compares the external resistance of the hottest conduit (self plus mutual) with a 2D finite-volume conduction solution. The two agree within 2% on 3×3 and 4×4 banks at ρe/ρc of 120/60 and 60/100 °C·cm/W. A bank at 90/85 cannot separate the two forms. Past 3 to 1 the two agree within 0.5% at the edge and the middle of banks up to 8 by 1.
 
 `μ` is the source conduit's loss factor. If several circuits share a conduit, the engine uses the larger `μ` (more of the heat treated as continuous).
 
@@ -385,7 +398,7 @@ T1 = ρi/2π · G + 0.031 · (ρf − ρi) · e^(0.67x)
 
 Against the exact solution with the bore at one temperature, `T1` is within 3% on eight made-up cables from 12 AWG to 750 kcmil. That one temperature is right under a metal sheath. Under a plastic jacket the heat crowds where the cores touch it, and the source does not count that. Against section 11, which does, the ampacity was 1 to 5% higher in 20 made-up cases: most for one large cable alone, and about 1.5% for a full bank. In random banks it was up to about 7% higher, with large cable and a low load factor. The assumptions say so.
 
-The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.
+The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. Its envelope formula is also for concrete up to three times as long one way as the other, and section 4 has what is done past that.
 
 `tests/iec-style.test.ts` checks each equation against a value worked by hand, and one duct in earth against the whole calculation worked step by step.
 

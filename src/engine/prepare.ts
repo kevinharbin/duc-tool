@@ -6,7 +6,8 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
-import { IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecLayer, iecScopeIssues, iecThreeCoreFiller, iecTouching, type IecTouching } from "./iec.ts";
+import { envelopeAddition, GB_SHAPE_MAX } from "./envelope.ts";
+import { IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_STEEL_CABLE_LOSS_FACTOR, iecLayer, iecScopeIssues, iecThreeCoreFiller, iecTouching, type IecTouching } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -136,6 +137,8 @@ export interface Prepared {
   /** Conductor held at its setpoint, by circuit with an unknown current. Kept between solves as a starting point. */
   holders: Map<string, string>;
   gb: number | null;
+  /** In place of gb, from one conduit to another or to itself, where the envelope is too wide or too high for it. */
+  gbBetween: Map<string, Map<string, number>> | null;
   rbIn: number | null;
   dxIn: number;
   alpha: number;
@@ -367,6 +370,8 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
   const dxIn = fictitiousDiameterIn(alpha);
 
   let gb: number | null = null;
+  /** The envelope is past the shape Gb stands for, so envelope.ts finds what it adds at each conduit. */
+  let wide = false;
   let rbIn: number | null = null;
   let depthToCenterIn: number | null = null;
   if (hasConcrete) {
@@ -375,17 +380,19 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     const heightIn = bank.envelope.heightM * IN_PER_M;
     rbIn = equivalentRadiusIn(widthIn, heightIn);
     const ratio = Math.max(widthIn / heightIn, heightIn / widthIn);
-    if (iec && ratio > IEC_ENVELOPE_RATIO_MAX) {
-      warnings.push({ code: "IEC_ENVELOPE_SHAPE", message: `${IEC_LABEL}: the concrete is ${ratio.toFixed(1)} times as ${widthIn > heightIn ? "wide as it is high" : "high as it is wide"}. The formula for its effect holds up to ${IEC_ENVELOPE_RATIO_MAX} to 1, so the result is less certain. It tends to be low where the earth ρ is above the concrete ρ.` });
-    }
+    wide = ratio > GB_SHAPE_MAX;
     depthToCenterIn = (bank.envelope.topDepthM + bank.envelope.heightM / 2) * IN_PER_M;
-    gb = geometricFactorGb(depthToCenterIn, rbIn);
-    if (gb == null) {
+    gb = wide ? null : geometricFactorGb(depthToCenterIn, rbIn);
+    if (gb == null && !wide) {
       errors.push({
         code: "GEOMETRIC_FACTOR",
         message: "The bank center is not below the equivalent radius, so Gb is not real. Increase the cover or reduce the envelope.",
       });
     }
+  }
+
+  if (wide) {
+    assumptions.push(`The concrete is more than ${GB_SHAPE_MAX} times as long on one side as on the other. The Gb formula does not reach that far, so what the concrete adds at each conduit is worked out from the heat flow through the concrete and the earth (docs/ENGINE.md section 4).`);
   }
 
   const circuits = new Map<string, WorkCircuit>();
@@ -695,6 +702,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     scaled,
     holders: new Map(),
     gb,
+    gbBetween: wide && bank.envelope ? wideEnvelope(bank.envelope, [...conduits.values()].filter((conduit) => conduit.inConcrete), rhoConcrete, rhoEarth) : null,
     rbIn,
     dxIn,
     alpha,
@@ -710,6 +718,16 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     warnings,
     errors,
   };
+}
+
+/** What the envelope adds between conduits, as the Gb that gives the same. */
+function wideEnvelope(envelope: NonNullable<NormalizedBank["envelope"]>, inside: readonly WorkConduit[], rhoConcrete: number, rhoEarth: number): Map<string, Map<string, number>> {
+  const added = envelopeAddition(
+    { widthIn: envelope.widthM * IN_PER_M, heightIn: envelope.heightM * IN_PER_M, topIn: envelope.topDepthM * IN_PER_M },
+    inside, rhoConcrete, rhoEarth,
+  );
+  const perGb = (rhoEarth - rhoConcrete) * Math.LN10;
+  return new Map(inside.map((from, j) => [from.src.id, new Map(inside.map((to, i) => [to.src.id, perGb === 0 ? 0 : added[j]![i]! / perGb]))]));
 }
 
 function gapFor(medium: NormalizedConduit["ductMedium"]): GapCoefficients {

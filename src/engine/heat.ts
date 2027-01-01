@@ -5,7 +5,7 @@
 
 import { iecEarth, iecGap, iecLayer, iecMutual } from "./iec.ts";
 import type { Snapshot } from "./losses.ts";
-import type { Prepared } from "./prepare.ts";
+import type { Prepared, WorkConduit } from "./prepare.ts";
 import type { MutualContribution } from "./report.ts";
 import {
   ductWallPerTotalWatt,
@@ -66,15 +66,16 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
       : conduit.odIn;
     // A place with no conduit and nothing in it has no surface and no heat.
     const empty = heats.length === 0 && !(de > 0);
+    const gb = gbOf(prep, conduit, conduit);
     const earth = (mu: number) => empty ? 0 : (prep.iec ? iecEarth : earthResistancePerTotalWatt)({
       rhoConcreteCcmPerW: prep.rhoConcrete,
       rhoEarthCcmPerW: prep.rhoEarth,
       mu,
       depthIn: conduit.depthIn,
       outerDiameterIn: de,
-      gb: prep.gb ?? 0,
+      gb: gb ?? 0,
       dxIn: prep.dxIn,
-      hasConcrete: conduit.inConcrete && prep.gb != null,
+      hasConcrete: conduit.inConcrete && gb != null,
     });
     const rearth = earth(conduit.mu);
     fields.set(id, {
@@ -99,9 +100,15 @@ export interface MutualRise {
   parts: MutualContribution[];
 }
 
+/** One Gb for the whole envelope, or its own for each pair where the shape is past that formula. */
+function gbOf(prep: Prepared, from: WorkConduit, to: WorkConduit): number | null {
+  return prep.gbBetween ? prep.gbBetween.get(from.src.id)?.get(to.src.id) ?? null : prep.gb;
+}
+
 /** The one envelope. A path uses it when both its ends are inside. */
-function envelopeOf(prep: Prepared): { rhoCcmPerW: number; gb: number } | null {
-  return prep.hasConcrete && prep.gb != null ? { rhoCcmPerW: prep.rhoConcrete, gb: prep.gb } : null;
+function envelopeOf(prep: Prepared, from: WorkConduit, to: WorkConduit): { rhoCcmPerW: number; gb: number } | null {
+  const gb = gbOf(prep, from, to);
+  return prep.hasConcrete && from.inConcrete && to.inConcrete && gb != null ? { rhoCcmPerW: prep.rhoConcrete, gb } : null;
 }
 
 /** Mutual resistance from one conduit to another. Positions and loss factors do not change during a solve. */
@@ -229,6 +236,6 @@ function mutualBetween(prep: Prepared, fromId: string, toId: string, steady: boo
     spacingIn: spacing,
     imageSpacingIn: image,
     dxIn: prep.dxIn,
-    concrete: from.inConcrete && to.inConcrete ? envelopeOf(prep) : null,
+    concrete: envelopeOf(prep, from, to),
   });
 }
