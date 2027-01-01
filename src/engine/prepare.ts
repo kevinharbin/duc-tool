@@ -213,7 +213,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     if (bank.method !== "iec-style" && circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null) {
       warnings.push({
         code: "CROSS_BOND_IMBALANCE",
-        message: `Circuit ${circuit.id} is cross-bonded with no minor-section imbalance. Circulating loss from imbalance is taken as zero. Enter an imbalance to include it.`,
+        message: `Circuit ${circuit.id} is cross-bonded. Any current left in the shields because the sections differ in length is taken as zero, so the rating may be slightly high.`,
         path: circuit.id,
       });
     }
