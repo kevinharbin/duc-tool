@@ -53,7 +53,7 @@ export function seatOf(conduitOdIn: number, spacer: Pick<SpacerRow, "odIn" | "se
 /** What the first bank of a project is sized for when only its name is given. Kevin Harbin, 23 Dec 2026. The 2 in is the default gap of Core spec section 9. */
 export const FIRST_BANK = { rows: 3, columns: 3, tradeSize: "6", separationIn: 2, topDepthIn: 36 };
 
-/** The concrete that the Array form would make for FIRST_BANK, inches. */
+/** The concrete that the Array form would make for FIRST_BANK, inches. The metric 160 mm conduit is smaller than 6 in, so it has the same room. */
 export function firstBankEnvelope(): { widthIn: number; heightIn: number; topDepthIn: number } {
   const { rows, columns, tradeSize, separationIn, topDepthIn } = FIRST_BANK;
   const row = SPACERS.find((item) => item.tradeSize === tradeSize && item.separationIn === separationIn)!;

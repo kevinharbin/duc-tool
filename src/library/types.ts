@@ -64,6 +64,8 @@ export interface CableRow {
   overall_od_source?: CableSourceNote | null;
   shield_od_source?: CableSourceNote | null;
   metal_weight_source?: CableSourceNote | null;
+  /** Present when the sheet names a tape and prints no size for it. */
+  shield_tape_source?: CableSourceNote | null;
 }
 
 export type RowLabel = "vendor" | "EXAMPLE DATA" | "Generic";

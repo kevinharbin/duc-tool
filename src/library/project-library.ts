@@ -6,7 +6,8 @@
  */
 
 import { isRaw, rawList, type Raw } from "../schema/raw.ts";
-import { CONDUIT_TYPES, type ConduitType } from "./conduits.ts";
+import { CONDUIT_MATERIALS, CONDUIT_TYPES, type ConduitType } from "./conduits.ts";
+import { sizeSetOf } from "./size-set.ts";
 import { pitchNotes, SPACERS, type SpacerRow } from "./spacers.ts";
 
 export function projectRows(root: unknown, kind: "conduitTypes" | "spacers"): Raw[] {
@@ -37,6 +38,15 @@ export function projectConduitTypes(root: unknown): ConduitType[] {
 
 export function allConduitTypes(root: unknown): ConduitType[] {
   return [...CONDUIT_TYPES, ...projectConduitTypes(root)];
+}
+
+/** What the lists of the project offer: its set of built-in conduits, any other built-in type it already has, and its own. */
+export function offeredConduitTypes(root: unknown): ConduitType[] {
+  const set = sizeSetOf(root);
+  const offered = new Set<string>(CONDUIT_MATERIALS.filter((item) => item.set === set).map((item) => item.id));
+  const banks = isRaw(root) ? [...rawList(root.banks), ...(isRaw(root.bank) ? [root.bank] : [])] : [];
+  const used = new Set(banks.flatMap((bank) => rawList(bank.conduits).map((conduit) => conduit.typeId)));
+  return [...CONDUIT_TYPES.filter((type) => offered.has(type.material) || used.has(type.id)), ...projectConduitTypes(root)];
 }
 
 export function projectSpacers(root: unknown): SpacerRow[] {

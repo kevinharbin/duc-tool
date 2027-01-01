@@ -149,6 +149,11 @@ export function offeredAssumptions(circuits: readonly Raw[], units: UnitSystem, 
     const text = `${values} ${units === "us" ? "°C·cm/W" : "K·m/W"}. Cable sheets do not give the thermal resistivity, so it is the value for the material in ${OFFERED_RHO_SOURCE}.${insulationRho && /XLPE/.test(row.ins_material ?? "") ? " Annex B does not list XLPE, so the value for polyethylene is used." : ""}`;
     groups.set(text, [...(groups.get(text) ?? []), String(circuit.id)]);
   }
+  const taped = circuits.filter((circuit) => {
+    const id = isRaw(circuit.cable) ? circuit.cable.libraryId : null;
+    return typeof id === "string" && rowOf?.(id)?.shield_tape_source != null;
+  }).map((circuit) => String(circuit.id));
+  if (taped.length > 0) groups.set("the cable sheet names copper tape screens and does not give the tape. A tape of 0.127 mm (5 mil) lapped 25% is used, a common size. A thinner one has less screen loss.", taped);
   return [...groups].map(([text, ids]) => `${ids.length === 1 ? "Circuit" : "Circuits"} ${ids.join(", ")}: ${text}`);
 }
 

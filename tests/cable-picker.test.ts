@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand } from "../src/commands/dispatch.ts";
 import { defaultAlpha, proximityFactor, scaleResistance, skinFactor } from "../src/engine/electrical.ts";
+import { familySet } from "../src/library/size-set.ts";
 import { builtinCables, cableLibraryVersion, checkedCableIds } from "../src/library/builtin.ts";
 import { EXTRA_LEVELS, levelValue, pickRows, rowLabel, SPEC_LEVELS } from "../src/library/picker.ts";
 import { computeRac } from "../src/library/rac.ts";
@@ -12,10 +13,10 @@ import { parseProject } from "../src/schema/parse.ts";
 
 describe("cascading cable picker", () => {
   it("loads the built-in library as a versioned module", () => {
-    expect(builtinCables).toHaveLength(722);
-    expect(cableLibraryVersion).toBe("builtin-2026-12-24");
-    expect(checkedCableIds.size).toBe(722);
-    expect(new Set(builtinCables.map((row) => row.id)).size).toBe(722);
+    expect(builtinCables).toHaveLength(965);
+    expect(cableLibraryVersion).toBe("builtin-2027-01-01");
+    expect(checkedCableIds.size).toBe(965);
+    expect(new Set(builtinCables.map((row) => row.id)).size).toBe(965);
   });
 
   it("lists only values that exist above the current choice, with match counts", () => {
@@ -23,7 +24,7 @@ describe("cascading cable picker", () => {
     expect(top.nextLevel).toBe("family");
     expect(top.levels).toHaveLength(1);
     const familyCount = top.levels[0]!.choices.reduce((sum, choice) => sum + choice.count, 0);
-    expect(familyCount).toBe(722);
+    expect(familyCount).toBe(965);
     const l1 = top.levels[0]!.choices.find((choice) => choice.value === "L1");
     expect(l1?.count).toBe(builtinCables.filter((row) => row.family === "L1").length);
 
@@ -76,7 +77,7 @@ describe("cascading cable picker", () => {
     expect(response.picker?.resolved?.odIn).toBe(0.618);
     expect(response.picker?.resolved?.flags.some((flag) => flag === "EXAMPLE DATA")).toBe(false);
 
-    expect(builtinCables.filter((row) => rowLabel(row, checkedCableIds) === "EXAMPLE DATA")).toEqual([]);
+    expect(builtinCables.filter((row) => rowLabel(row, checkedCableIds) === "EXAMPLE DATA").map((row) => row.id)).toEqual(["PRY-RETENAX-AL-1x500", "PRY-N2XSY-18_30-1x500"]);
     expect(rowLabel(checked!, new Set())).toBe("EXAMPLE DATA");
     expect(rowLabel({ ...checked!, flags: ["suspected_vendor_typo:cond_od_in"] }, checkedCableIds)).toBe("EXAMPLE DATA");
   });
@@ -150,7 +151,7 @@ describe("cascading cable picker", () => {
 
     const response = executeCommand(createSession(), { command: "cable.pick", selection: selectionFor(row) });
     expect(response.ok).toBe(true);
-    expect(response.libraryRowCount).toBe(builtinCables.length);
+    expect(response.libraryRowCount).toBe(builtinCables.filter((row) => familySet(row.family) === "us").length);
     expect(response.picker?.resolved?.id).toBe(row.id);
     expect(response.picker?.resolved?.rac.racOhmPerFt).toBeGreaterThan(0);
   });

@@ -5,7 +5,7 @@
  * back what an import read. Nothing here fills in a missing value.
  */
 
-import { kcmilOf } from "./parallel-size.ts";
+import { kcmilOf, MM2 } from "./parallel-size.ts";
 import { defaultAlpha, rdc20OhmPerFt, scaleResistance } from "../engine/electrical.ts";
 import { isRaw, rawList } from "../schema/layout.ts";
 import type { CableRow } from "./types.ts";
@@ -50,7 +50,7 @@ export const VENDOR_COLUMNS: readonly VendorColumn[] = [
   col("insulation_level_pct", "enum", "100, 133 or 173", { options: ["100", "133", "173"] }),
   col("cores", "enum", "1 or 3", { ...ROW, options: ["1", "3"] }),
   col("cond_material", "enum", "Cu or Al", { ...ROW, options: ["Cu", "Al"] }),
-  col("cond_size", "text", "Such as 4/0 AWG or 500 kcmil", ROW),
+  col("cond_size", "text", "Such as 4/0 AWG, 500 kcmil, or 240 mm²", ROW),
   col("cond_area_kcmil", "number", "kcmil. Must match cond_size", ROW),
   col("stranding", "enum", "solid, Class B, compact, compressed or segmental", { ...ROW, options: ["solid", "Class B", "compact", "compressed", "segmental"] }),
   col("ks", "number", "Blank means 1. Needed for segmental, from a cited source"),
@@ -79,7 +79,7 @@ export const VENDOR_COLUMNS: readonly VendorColumn[] = [
   col("notes", "text", "Free text"),
   // New columns go last, because rows pasted without a header are read in this order.
   col("ground_count", "number", "Grounds built into a 3/C cable. Blank means 1 when a size is given"),
-  col("ground_size", "text", "Size of each built-in ground, such as 6 AWG"),
+  col("ground_size", "text", "Size of each built-in ground, such as 6 AWG or 16 mm²"),
   col("ground_insulated", "enum", "yes or no", { options: ["yes", "no"] }),
   col("ground_od_in", "length", "in. Outside of one built-in ground. Blank: a listed wire of that size"),
 ];
@@ -140,6 +140,8 @@ export interface RowCheck {
 
 /** "6" and "6 awg" as "6 AWG", "250 MCM" as "250 kcmil", as the built-in rows write them. */
 function sizeName(size: string): string {
+  const metric = MM2.exec(size.trim());
+  if (metric) return `${metric[1]} mm²`;
   const [, number, unit] = /^([\d./]+)\s*([a-z]*)$/i.exec(size.trim()) ?? [];
   return number ? `${number} ${/^(kcmil|mcm)$/i.test(unit ?? "") ? "kcmil" : "AWG"}` : size.trim();
 }
@@ -189,7 +191,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
   const size = text(row, "cond_size");
   const nominal = kcmilOf(size);
   const area = at("cond_area_kcmil");
-  if (size.trim() && nominal == null) error("cond_size", `'${size}' is not a size such as 4/0 AWG or 500 kcmil.`);
+  if (size.trim() && nominal == null) error("cond_size", `'${size}' is not a size such as 4/0 AWG, 500 kcmil, or 240 mm².`);
   else if (nominal && area && Math.abs(area / nominal - 1) > 0.01) error("cond_area_kcmil", `${area} kcmil does not match ${size}, which is ${Number(nominal.toPrecision(4))} kcmil [N15].`);
 
   const stranding = text(row, "stranding");
@@ -205,8 +207,10 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
     // A stranded conductor is 2% longer than its strands lie; a third core lies longer again.
     const lay = (stranding === "solid" ? 1 : 1.02) * (text(row, "cores") === "3" ? 1.02 : 1);
     const low = rdc20OhmPerFt(metal, nominal, 1) * 1000;
-    if (rdc < low * (1 - TOLERANCE) || rdc > low * lay * (1 + TOLERANCE)) {
-      error("rdc_20C_ohm_kft", `${Number(rdc.toPrecision(4))} ohm/kft is more than 3% from ${metal} ${size}, which is ${Number((low * lay).toPrecision(4))} at 20 °C [N15].`);
+    // A mm² size is a class of resistance, not an area: 50 mm² of copper is listed at 12% more than its area gives.
+    const over = MM2.test(size.trim()) ? 0.15 : TOLERANCE;
+    if (rdc < low * (1 - TOLERANCE) || rdc > low * lay * (1 + over)) {
+      error("rdc_20C_ohm_kft", `${Number(rdc.toPrecision(4))} ohm/kft is more than ${over * 100}% from ${metal} ${size}, which is ${Number((low * lay).toPrecision(4))} at 20 °C [N15].`);
     }
   }
 
@@ -242,7 +246,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
     const groundSize = text(row, "ground_size");
     const across = at("ground_od_in");
     if (!groundSize.trim()) error("ground_size", "Enter the size of the built-in ground, or clear its other columns.");
-    else if (kcmilOf(groundSize) == null) error("ground_size", `'${groundSize}' is not a size such as 6 AWG or 250 kcmil.`);
+    else if (kcmilOf(groundSize) == null) error("ground_size", `'${groundSize}' is not a size such as 6 AWG, 250 kcmil, or 16 mm².`);
     if (count != null && count > 0 && (!Number.isInteger(count) || count > 6)) error("ground_count", "Enter a whole number from 1 to 6.");
     if (across && overall && across >= overall) error("ground_od_in", "The ground is as large as the whole cable.");
   }
@@ -525,6 +529,9 @@ export function vendorRowFrom(row: CableRow, id: string): VendorRow {
 export function ratedKv(row: CableRow): string | null {
   const printed = row.voltage_rating ?? "";
   const one = /^(\d+)(?:\/\d+)?\s*(k?)V$/i.exec(printed);
+  // IEC cable prints U0/U. The second one is the voltage between phases.
+  const metric = /^\d+(?:\.\d+)?\/(\d+)\s*kV$/i.exec(printed);
+  if (metric) return metric[1]!;
   if (one && !printed.includes("/")) return String(one[2] ? Number(one[1]) : Number(one[1]) / 1000);
   return null;
 }

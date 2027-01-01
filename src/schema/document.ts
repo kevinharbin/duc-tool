@@ -342,6 +342,8 @@ const PROJECT: Schema = {
   comments: { input: true },
   units: { input: true, defaultTag: "default" },
   codeEdition: { input: true, defaultTag: "default" },
+  /** Which built-in cables and conduits the lists offer, "us" or "metric". It changes no value. */
+  sizes: {},
   revisionLog: { array: REVISION },
   /** A display preference, "combined" or "individual": how the drawings of all banks were last exported. */
   dxfPackaging: {},

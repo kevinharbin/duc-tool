@@ -3,16 +3,19 @@
   /** Project header fields and the unit system. */
   import type { ProjectHeader } from "../schema/parse.ts";
   import { PROJECT_COMMENT_LIMIT } from "../commands/limits.ts";
+  import type { SizeSet } from "../library/size-set.ts";
   import CommentBox from "./CommentBox.svelte";
   import Field from "./Field.svelte";
   import type { Edit } from "./edit-types.ts";
 
   interface Props {
     project: ProjectHeader;
+    /** The set of built-in cables and conduits the lists offer. */
+    sizes: SizeSet;
     locked: boolean;
     edit: Edit;
   }
-  let { project, locked, edit }: Props = $props();
+  let { project, sizes, locked, edit }: Props = $props();
 
   const EDITIONS = ["NFPA 70-2026"];
   let problem = $state("");
@@ -36,8 +39,14 @@
       <option value="si">SI (mm, m, K·m/W)</option>
     </select>
   </label>
+  <label data-tip="sizes"><span class="tip">Built-in cables and conduits</span>
+    <select value={sizes} disabled={locked} onchange={(event) => choose(event, "sizes")}>
+      <option value="us">AWG, kcmil, and trade sizes</option>
+      <option value="metric">mm² cables and mm conduits</option>
+    </select>
+  </label>
 </div>
-<p class="note">A bare number is read in these units. A unit can always be typed, such as 36 in or 914 mm. Switching units is one Undo step and does not change any result.</p>
+<p class="note">A bare number is read in these units. A unit can always be typed, such as 36 in or 914 mm. Switching units is one Undo step and does not change any result. The built-in set is only what the lists offer: cables and conduits already in the project stay, and your own are always listed.</p>
 {#if !EDITIONS.includes(project.codeEdition)}<p class="hint" role="status">This tool's [N#] references are for NFPA 70-2026.</p>{/if}
 
 <h3>User comments</h3>

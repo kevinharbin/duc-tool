@@ -21,7 +21,7 @@ describe("built-in cable filler assembly", () => {
     expect(m2.every((row) => coreAssemblyForRow(row) === "screened")).toBe(true);
     expect(m2.every((row) => row.shield_type === "copper tape")).toBe(true);
     const screened = builtinCables.filter((row) => coreAssemblyForRow(row) === "screened");
-    expect(screened.every((row) => row.family === "M2")).toBe(true);
+    expect(screened.every((row) => row.family === "M2" || row.family === "M8")).toBe(true);
     for (const family of ["L4", "L5", "L6"]) {
       const rows = builtinCables.filter((row) => row.family === family && row.cores === 3);
       expect(rows.length).toBeGreaterThan(0);

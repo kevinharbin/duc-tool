@@ -9,7 +9,8 @@
   import type { ProvenanceEntry } from "./schema/document.ts";
   import { stripJsonComments, type ProjectHeader } from "./schema/parse.ts";
   import { written } from "./commands/editor.ts";
-  import { allConduitTypes } from "./library/project-library.ts";
+  import { sizeSetOf } from "./library/size-set.ts";
+  import { offeredConduitTypes } from "./library/project-library.ts";
   import { bankChecks } from "./engine/bank-checks.ts";
   import { findConduitType } from "./library/conduits.ts";
   import { bankLayout, conduitSize, isRaw, rawBanks, rawList, type LayoutCable, type Raw } from "./schema/layout.ts";
@@ -170,7 +171,8 @@
   let checks = $derived(layout && found?.bank.installation !== "direct-buried-cable" ? ductChecks(layout, standards) : []);
   let onSpacer = $derived(found != null && spacerSetup(raw, found.bank) != null);
   let spacerNotes = $derived(found ? spacerIssues(raw, found.bank) : []);
-  let conduitTypes = $derived(allConduitTypes(raw));
+  let conduitTypes = $derived(offeredConduitTypes(raw));
+  let sizeSet = $derived(sizeSetOf(raw));
   let locked = $derived(readOnly);
   let modelSize = $derived(found ? rawBankSize(found.bank) : { conduits: 0, cables: 0 });
   let large = $derived(largeModel(modelSize));
@@ -1186,7 +1188,7 @@
         <label data-tip="envelopeWidth"><span class="tip">Width ({units === "us" ? "in" : "mm"})</span> <input bind:value={newBank.width} inputmode="decimal" placeholder={startSize?.width} /></label>
         <label data-tip="envelopeHeight"><span class="tip">Height</span> <input bind:value={newBank.height} inputmode="decimal" placeholder={startSize?.height} /></label>
         <label data-tip="topDepth"><span class="tip">Top depth</span> <input bind:value={newBank.topDepth} inputmode="decimal" placeholder={startSize?.topDepth} /></label>
-        {#if startSize}<p class="note">Leave the sizes blank to start with room for {FIRST_BANK.rows} × {FIRST_BANK.columns} conduits of {FIRST_BANK.tradeSize} in, {FIRST_BANK.separationIn} in apart. You can change them in the Geometry step.</p>{/if}
+        {#if startSize}<p class="note">Leave the sizes blank to start with room for {FIRST_BANK.rows} × {FIRST_BANK.columns} conduits of {sizeSet === "metric" ? "160 mm" : `${FIRST_BANK.tradeSize} in`}, {FIRST_BANK.separationIn} in apart. You can change them in the Geometry step.</p>{/if}
         <button type="submit">Add bank</button>
         {#if bankProblem}<p class="problem" role="alert">{bankProblem}</p>{/if}
       </form>
@@ -1353,6 +1355,7 @@
             unvalidatedPaths={view.unvalidatedPaths}
             ownCables={pickerCables(raw, true)}
             {conduitTypes}
+            {sizeSet}
             {checks}
             dryRun={tryEdit}
             commit={commitTable}
@@ -1373,7 +1376,7 @@
       <div class="step" tabindex="-1">
         {#if step === "project"}
           {#if project}
-            <ProjectPanel {project} {locked} {edit} />
+            <ProjectPanel {project} sizes={sizeSet} {locked} {edit} />
           {:else}
             <h2>Project</h2>
             <p>No project open.</p>
@@ -1398,6 +1401,7 @@
               {standards}
               fixed={onSpacer}
               types={conduitTypes}
+              {sizeSet}
               {layout}
               {units}
               {locked}

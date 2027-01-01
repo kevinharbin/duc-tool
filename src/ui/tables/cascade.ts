@@ -5,7 +5,7 @@
  * own. Cable levels reuse the section 9 picker.
  */
 
-import { CONDUIT_MATERIALS, CONDUIT_TYPES, type ConduitType } from "../../library/conduits.ts";
+import { CONDUIT_MATERIALS, CONDUIT_TYPES, sizeText, type ConduitType } from "../../library/conduits.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
 import { rowProblem } from "../../library/to-cable.ts";
 import { levelValue, pickRows, SPEC_LEVELS, type PickerLevel } from "../../library/picker.ts";
@@ -51,7 +51,7 @@ function conduitEntries(types: readonly ConduitType[]): ConduitEntry[] {
     return {
       typeId: type.id,
       size,
-      sizeLabel: !type.tradeSize ? type.id : twice ? `${type.tradeSize} in (${type.id})` : `${type.tradeSize} in`,
+      sizeLabel: !type.tradeSize ? type.id : twice ? `${sizeText(type)} (${type.id})` : sizeText(type),
       material: own ? `project:${clean(materialLabel)}` : type.material,
       materialLabel,
       own,
@@ -177,7 +177,7 @@ function clean(text: string): string {
 }
 
 function cleanSize(text: string): string {
-  return text.trim().toLowerCase().replace(/\s*in(?:ch(?:es)?)?$/, "").replace(/\s+/g, "").replace("_", "/");
+  return text.trim().toLowerCase().replace(/\s*(?:in(?:ch(?:es)?)?|mm)$/, "").replace(/\s+/g, "").replace("_", "/");
 }
 
 function normalizeSize(text: string | null | undefined, types: readonly ConduitType[]): string | null {

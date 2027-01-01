@@ -59,6 +59,8 @@ Diameters over insulation that a low-voltage sheet does not print are calculated
 | `OKO-2-10-135-23-3019` | The insulation shield is thinner than on the other sizes. This cable cannot be calculated |
 | Prysmian SPEC 6360 | 2 AWG (518 lb/1000 ft), 2/0 AWG (649) and 250 kcmil (1181) are heavier than the next larger size (488, 600 and 1032). No effect on ratings |
 | Prysmian SPEC 7350, five sizes | Copper weights are left blank. On 4/0, 250, 350 and 500 the lb/1000 ft and kg/km columns disagree. On 2/0 the weight is only 17 lb over 1/0. No effect on ratings |
+| `PRY-N2XSY-18_30-1x500` | The DC resistance is printed as 0.0356 Ω/km. The other 500 mm² copper cables of the catalog print 0.0366. This cable cannot be calculated |
+| `PRY-RETENAX-AL-1x500` | Resistance printed as 0.0755 Ω/km at 90 °C. The 0.0605 Ω/km at 20 °C in the Prysmian MV catalog is 0.0776 at 90 °C, and the other sizes of the two catalogs agree within 0.2%. This cable cannot be calculated |
 | Southwire SPEC 46405 and SPEC 46514, 2/0 AWG | Total weights (2401 and 877 lb/1000 ft) are higher than on 3/0 AWG (2359 and 829). No effect on ratings |
 
 ## Printed on a sheet, but not stored in the tool

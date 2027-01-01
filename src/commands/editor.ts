@@ -22,6 +22,7 @@ import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { CONDUIT_TYPES, findConduitType } from "../library/conduits.ts";
 import { readConduitCsv } from "../library/conduit-csv.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
+import { SIZE_SETS } from "../library/size-set.ts";
 import { tradeSizeOd } from "../library/spacers.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import type { CableRow } from "../library/types.ts";
@@ -48,7 +49,7 @@ import { blank } from "../schema/raw.ts";
 
 export interface EditorRequest {
   command?: string;
-  /** project.update: name, number, engineer, comments, codeEdition, units. */
+  /** project.update: name, number, engineer, comments, codeEdition, units, sizes. */
   project?: unknown;
   bankId?: string;
   /** Conduit or circuit id the command acts on. */
@@ -259,7 +260,7 @@ export function commentProblem(path: string, value: unknown): string | null {
 
 function projectUpdate(root: Raw, request: EditorRequest): Write[] {
   const given = isRaw(request.project) ? request.project : {};
-  onlyKeys(given, ["name", "number", "engineer", "comments", "codeEdition", "units"], "project.update");
+  onlyKeys(given, ["name", "number", "engineer", "comments", "codeEdition", "units", "sizes"], "project.update");
   if (Object.keys(given).length === 0) throw new Refusal("PROJECT", "Give a project field to set.");
   const writes: Write[] = [];
   for (const key of ["name", "number", "engineer", "comments", "codeEdition"]) {
@@ -272,6 +273,10 @@ function projectUpdate(root: Raw, request: EditorRequest): Write[] {
     if (given.units !== "us" && given.units !== "si") throw new Refusal("UNITS", "units must be us or si.");
     if (given.units !== unitsOf(root)) writes.push(...writeOutUnits(root, unitsOf(root)).map((write) => ({ ...write, keepTag: true })));
     writes.push({ path: "project.units", value: given.units });
+  }
+  if (given.sizes !== undefined) {
+    if (!(SIZE_SETS as readonly unknown[]).includes(given.sizes)) throw new Refusal("SIZES", "sizes must be us or metric.");
+    writes.push({ path: "project.sizes", value: given.sizes });
   }
   return writes;
 }

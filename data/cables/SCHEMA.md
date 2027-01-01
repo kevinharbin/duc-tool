@@ -16,7 +16,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | Field | Type / unit | Meaning |
 |---|---|---|
 | `id` | string | Stable id: `SW-<spec>-<size>[-<stock>]`, `PRY-<spec>-<catalog>`, `ENC-…`, `GEN-<fam>-<mat>-<cores>C-<size>` |
-| `family` | L1–L6, M1, M2, M5, M6 | Core spec v1.0 section 4 family |
+| `family` | L1–L8, M1, M2, M5–M8 | Core spec v1.0 section 4 family. L7, L8, M7, and M8 are the mm² sizes |
 | `source_kind` | `vendor` | All built-in rows are vendor rows (three-vendor rule, see below) |
 | `flags` | list of strings, optional | Machine-readable flags, e.g. `suspected_vendor_typo:cond_od_in` or `suspected_vendor_typo:rdc_25C_ohm_kft`. The value stays as printed. A row with this flag is not calculated and keeps the EXAMPLE DATA label |
 | `data_warnings` | list of strings, optional | What a user should know about the values, in plain words. Shown when the cable is chosen, on its circuit and in the report |
@@ -37,7 +37,7 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `insulation_level_pct` | 100 / 133 / "133/100" / null | MV only |
 | `cores` | int | Phase (circuit) conductors: 1, 3 or 4 |
 | `cond_material` | `Cu` / `Al` / `Cu (tinned)` | |
-| `cond_size` | string | `"4/0 AWG"`, `"500 kcmil"` |
+| `cond_size` | string | `"4/0 AWG"`, `"500 kcmil"`, `"240 mm²"` |
 | `cond_strands` | int / `"solid"` / null | Strand count as printed |
 | `cond_stranding_desc` | string | Stranding class/description from the sheet's construction text |
 | `cond_od_in` | in | Diameter over conductor |
@@ -60,6 +60,9 @@ All values are copied as printed on the cited sheet. Nothing is interpolated, sc
 | `weight_lb_kft`, `metal_weight_lb_kft`, `metal_weight_label` | lb/1000 ft | Net weight and conductor-metal weight; label says which metal |
 | `shield_cu_weight_lb_kft` | lb/1000 ft | Copper (tape) weight on Al MV rows, where printed |
 | `rdc_25C_ohm_kft` | Ω/1000 ft at 25 °C | Vendor DC resistance, verified against the PDF Table 2 line. Not converted to 20 °C. |
+| `rdc_printed` | string, metric rows | The resistance as printed, with its temperature, such as `0.387 Ω/km at 20 °C`. `rdc_25C_ohm_kft` is that value at 25 °C per 1000 ft |
+| `shield_tape_source` | object, metric rows | Present when the sheet names a copper tape and prints no thickness or overlap. Says which are used, and why |
+| `jacket_thk_source` | object, metric rows | Present when the jacket thickness is from another sheet of the same vendor for the same construction: URL, page, and printed line |
 | `temp_normal_C`, `temp_emerg_C`, `temp_sc_C` | °C | Only where the sheet states them; `temp_emerg_source` = `datasheet` when set |
 | `nulls` | {field: reason} | Why each missing field is null |
 | `notes` | [string] | Footnotes, anomalies and layer-sum check results |

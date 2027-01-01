@@ -10,7 +10,7 @@ import type { Issue } from "../engine/types.ts";
 import { M_PER_IN } from "../engine/units.ts";
 import type { BankLayout, LayoutConduit } from "../schema/layout.ts";
 import { BUILTIN_VALUES, type StandardsValues } from "../standards/values.ts";
-import { CONDUIT_TYPES, findConduitType, type ConduitType } from "./conduits.ts";
+import { CONDUIT_TYPES, findConduitType, sizeText, type ConduitType } from "./conduits.ts";
 
 export interface DuctCheck {
   conduitId: string;
@@ -146,7 +146,7 @@ function suggest(layout: BankLayout, conduit: LayoutConduit, diameters: number[]
   return {
     size: {
       typeId: next.id,
-      label: `${next.tradeSize} in ${next.materialLabel}`,
+      label: `${sizeText(next)} ${next.materialLabel}`,
       touches: sizeTouches(layout, conduit.id, next),
     },
     reason: null,

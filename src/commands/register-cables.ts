@@ -11,6 +11,7 @@ import { computeRac } from "../library/rac.ts";
 import { cableFromRow, groundDiameter, rowProblem, touchingSpacingM } from "../library/to-cable.ts";
 import { checkVendorRow, pickerCables, projectCables, toCableRow } from "../library/vendor-csv.ts";
 import { nominalCables, pickNominal, widestIn } from "../library/nominal.ts";
+import { familySet, sizeSetOf } from "../library/size-set.ts";
 import type { CableRow } from "../library/types.ts";
 import {
   COMMAND_INTERFACE_VERSION,
@@ -27,6 +28,7 @@ import { cableExtras } from "../library/cable-extras.ts";
 const nominal = nominalCables(builtinCables, checkedCableIds);
 /** The widest cable each nominal one stands for, inches, by row id. */
 export const nominalWidestIn: ReadonlyMap<string, number> = widestIn(nominal);
+const nominalOf = { us: nominal.filter((item) => familySet(item.row.family) === "us"), metric: nominal.filter((item) => familySet(item.row.family) === "metric") };
 const nominalIds = new Set(nominal.map((item) => item.row.id));
 
 registerCablePick((session, request) => pickCable(session, request));
@@ -51,7 +53,7 @@ registerCableExtras((id, given) => cableExtras(findRow(builtinCables, id) ?? und
 
 function pickCable(session: Session, request: CommandRequest): CommandResponse {
   if (request.nominal) {
-    const picked = pickNominal(nominal, request.selection ?? {});
+    const picked = pickNominal(nominalOf[sizeSetOf(session.document?.raw)], request.selection ?? {});
     const row = picked.resolvedId ? findRow(builtinCables, picked.resolvedId) : undefined;
     return {
       ok: true,
@@ -66,7 +68,10 @@ function pickCable(session: Session, request: CommandRequest): CommandResponse {
     };
   }
   const own = pickerCables(session.document?.raw, request.drafts === true);
-  const all: readonly CableRow[] = own.length ? [...own.map((item) => item.row), ...builtinCables] : builtinCables;
+  // The set the project offers, and the family a circuit already has.
+  const set = sizeSetOf(session.document?.raw);
+  const offered = builtinCables.filter((row) => familySet(row.family) === set || row.family === request.selection?.family);
+  const all: readonly CableRow[] = [...own.map((item) => item.row), ...offered];
   // Built-in rows only: a project row says itself what it still needs.
   const rows = request.usableOnly ? all.filter((row) => row.vendorRow || rowProblem(row) == null) : all;
   const checked = own.length ? new Set([...checkedCableIds, ...own.filter((item) => item.approved).map((item) => item.row.id)]) : checkedCableIds;

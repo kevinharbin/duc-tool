@@ -11,10 +11,16 @@ import type { CableRow } from "./types.ts";
 
 type RowLookup = (id: string) => CableRow | undefined;
 
-/** Area of a size such as 2 AWG, 1/0 AWG, or 250 kcmil, in kcmil. */
+/** A size such as 95 mm², as people type it. */
+export const MM2 = /^(\d+(?:\.\d+)?)\s*(?:mm²|mm2|mm\^2|sq\.?\s*mm)$/i;
+const KCMIL_PER_MM2 = 1.973525;
+
+/** Area of a size such as 2 AWG, 1/0 AWG, 250 kcmil, or 95 mm², in kcmil. */
 export function kcmilOf(size: string): number | null {
   const kcmil = /^(\d+(?:\.\d+)?)\s*(kcmil|mcm)$/i.exec(size.trim());
   if (kcmil) return Number(kcmil[1]);
+  const metric = MM2.exec(size.trim());
+  if (metric) return Number(metric[1]) * KCMIL_PER_MM2;
   const awg = /^(\d+)(\/0)?\s*(awg)?$/i.exec(size.trim());
   if (!awg) return null;
   const gauge = awg[2] ? 1 - Number(awg[1]) : Number(awg[1]);
