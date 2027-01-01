@@ -47,7 +47,7 @@ describe("IEC-style parts, by hand", () => {
   });
 });
 
-interface Options { method?: string; loadFactor?: number; steel?: boolean; bonding?: string; construction?: string; width?: string; single?: boolean; buried?: boolean; phases?: number }
+interface Options { method?: string; loadFactor?: number; steel?: boolean; bonding?: string; construction?: string; width?: string; single?: boolean; buried?: boolean; phases?: number; sets?: number; imbalance?: number }
 
 function bank(o: Options = {}) {
   const at = o.single ? [[8, 8]] : [[5, 5], [13, 5], [5, 13], [13, 13]];
@@ -60,7 +60,7 @@ function bank(o: Options = {}) {
       ...(o.buried ? { installation: "direct-buried-conduit" } : { installation: "duct-bank", envelope: { width: o.width ?? "18 in", height: "18 in", topDepth: "30 in" } }),
       conduits: at.map(([x, y], i) => ({ id: `D${i}`, x: `${x} in`, ...(o.buried ? { depth: "38 in" } : { y: `${y} in` }), innerDiameter: "4 in", wallThickness: "0.25 in", wallRho: "600 Ccm/W", metallic: !!o.steel, magnetic: !!o.steel })),
       circuits: at.map((_, i) => ({
-        id: `C${i}`, conduitId: `D${i}`, role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: "equilateral", phases: o.phases ?? 3, construction: o.construction ?? "1/C",
+        id: `C${i}`, conduitId: `D${i}`, role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: "equilateral", phases: o.phases ?? 3, sets: o.sets ?? 1, ...(o.imbalance != null ? { minorSectionImbalance: o.imbalance } : {}), construction: o.construction ?? "1/C",
         ...(shielded ? { bonding: o.bonding, runLength: "300 ft" } : {}),
         cable: {
           material: "Cu", sizeKcmil: 400, layFactor: 1.02, ks: 1, kp: 1, conductorDiameter: "0.72 in", insulationThickness: "0.1 in", insulationRho: "400 Ccm/W", tempNormalC: 90,
@@ -127,6 +127,32 @@ describe("IEC-style bank", () => {
     const yse = (bonding: string) => solve({ bonding }).normal!.conductors[0]!.yse!;
     expect(yse("both-ends")).toBe(0);
     expect(yse("single-point")).toBeGreaterThan(0);
+  });
+
+  it("takes 5% of the conductor's loss for cross-bonded shields, unless the file has an imbalance", () => {
+    const done = solve({ bonding: "cross-bonded" });
+    const cable = done.normal!.conductors[0]!;
+    expect(cable.ysc! / (1 + cable.yc!)).toBeCloseTo(0.05, 9);
+    const all = (report: typeof done) => report.assumptions.join(" ") + report.normal!.assumptions.join(" ");
+    expect(all(done)).toContain("5% of the conductor's loss");
+    expect(done.warnings.map((issue) => issue.code)).not.toContain("CROSS_BOND_IMBALANCE");
+    const entered = solve({ bonding: "cross-bonded", imbalance: 0 });
+    expect(entered.normal!.conductors[0]!.ysc).toBe(0);
+    expect(all(entered)).not.toContain("5% of the conductor's loss");
+    const neher = solve({ bonding: "cross-bonded", method: "neher-mcgrath" });
+    expect(neher.normal!.conductors[0]!.ysc).toBe(0);
+    expect(neher.warnings.map((issue) => issue.code)).toContain("CROSS_BOND_IMBALANCE");
+  });
+
+  it("uses the formula for two conductors in a single-phase circuit, in one set or two", () => {
+    const ycp = (o: Options) => solve({ single: true, ...o }).normal!.conductors[0]!.ycp!;
+    expect(ycp({ phases: 2, sets: 2 })).toBeCloseTo(ycp({ phases: 2 }), 4);
+    expect(ycp({ phases: 2, sets: 2 })).toBeLessThan(0.9 * ycp({ phases: 3, sets: 2 }));
+  });
+
+  it("says that a single-phase circuit takes the shield eddy formula for three cables", () => {
+    const said = (o: Options) => solve(o).normal!.assumptions.join(" ").includes("formula for three cables");
+    expect([said({ bonding: "single-point", phases: 2 }), said({ bonding: "single-point" }), said({ bonding: "both-ends", phases: 2 })]).toEqual([true, false, false]);
   });
 
   it("raises cable loss 1.5 times in steel, and gives the metal wall no resistance", () => {

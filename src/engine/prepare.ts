@@ -6,7 +6,7 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
-import { IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues } from "./iec.ts";
+import { IEC_CROSS_BOND_LOSS, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -210,7 +210,7 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
         });
       }
     }
-    if (circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null) {
+    if (bank.method !== "iec-style" && circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null) {
       warnings.push({
         code: "CROSS_BOND_IMBALANCE",
         message: `Circuit ${circuit.id} is cross-bonded with no minor-section imbalance. Circulating loss from imbalance is taken as zero. Enter an imbalance to include it.`,
@@ -539,6 +539,13 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     assumptions.push(
       "Steel conduit wall loss Yp uses the conductor spacing, the conduit inside diameter and Rdc (Neher-McGrath, AIEE 57-660, Calculation of Losses). A flat set, or a 1/C set whose arrangement is neither entered nor known from the drawing, uses the cradled formula. The formulas come from tests on pipe of about 8 in with three-phase cables; trade-size conduit is an extrapolation. Set pipeLossFactor to override Yp.",
     );
+  }
+  if (iec) {
+    const shielded = bank.circuits.filter((circuit) => circuit.bonding !== "none" && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield));
+    const guessed = shielded.filter((circuit) => circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null).map((circuit) => circuit.id);
+    if (guessed.length > 0) assumptions.push(`Cross-bonded with no lengths of the minor sections (${guessed.join(", ")}): the current that still circulates in the shields is taken to lose ${IEC_CROSS_BOND_LOSS * 100}% of the conductor's loss (Anders, section 8.3.5.5).`);
+    const pair = shielded.filter((circuit) => circuit.bonding !== "both-ends" && new Set(bank.conductors.filter((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase").map((conductor) => conductor.phase)).size < 3 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield && conductor.shield.form !== "wires")).map((circuit) => circuit.id);
+    if (pair.length > 0) assumptions.push(`Shield eddy loss of a single-phase circuit (${pair.join(", ")}) uses the formula for three cables, because the source has none for two. It gives more loss than two cables have.`);
   }
   if (iec && bank.conduits.some((conduit) => conduit.metallic || conduit.magnetic)) assumptions.push("The thermal resistance of a metal conduit wall is taken as zero.");
   if (!iec && bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {

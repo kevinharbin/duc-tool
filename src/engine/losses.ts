@@ -7,7 +7,7 @@
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
 import { packDuct } from "./pack.ts";
-import { iecEddy, iecLayer, iecProximityOfTwo, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
+import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { phaseAngleDeg, solveSheathCurrents, type CablePlace, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
@@ -208,6 +208,11 @@ function setMates(prep: Prepared, work: WorkConductor, circuit: WorkCircuit): Wo
   return mates.length > 0 ? mates : phases;
 }
 
+/** A line-to-line circuit. Parallel sets in one conduit are one list of cables, so the count does not tell. */
+function hasTwoPhases(mates: WorkConductor[]): boolean {
+  return new Set(mates.map((work) => work.src.phase ?? work.src.id)).size === 2;
+}
+
 function proximitySpacing(
   prep: Prepared,
   work: WorkConductor,
@@ -354,7 +359,7 @@ function shieldLoss(
   // Losses inside the cable rise in magnetic conduit. Exactly 1 elsewhere.
   const inPipe = conduit.src.magnetic ? (prep.iec ? IEC_STEEL_CABLE_LOSS_FACTOR : MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR) : 1;
   const layer = prep.iec ? iecLayer : cylindricalResistance;
-  const proximity = prep.iec && setMates(prep, work, circuit).length === 2 ? iecProximityOfTwo : proximityFactor;
+  const proximity = prep.iec && hasTwoPhases(setMates(prep, work, circuit)) ? iecProximityOfTwo : proximityFactor;
   if (order === "sheath-matrix") {
     // Bit-compatibility: (1 + Ycs + Ycp) and I*I*Rac*Ri, as the old sheath helper wrote them.
     const ri = layer(work.insRho, work.insOuterIn, work.diameterIn);
@@ -433,6 +438,8 @@ function shieldLoss(
     geometryNote = [geometryNote, xmGeom.note, xm.note].filter(Boolean).join(" ") || null;
     const yscSolid = inPipe * circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
     yscClosed = bonding === "cross-bonded" ? (circuit.src.minorSectionImbalance ?? 0) * yscSolid : bonding === "both-ends" ? yscSolid : 0;
+    // The source gives this against the loss with skin and proximity, and Ysc is against I²Rdc.
+    if (prep.iec && bonding === "cross-bonded" && circuit.src.minorSectionImbalance == null) yscClosed = IEC_CROSS_BOND_LOSS * (1 + yc);
     if (matrixYsc !== undefined) {
       ysc = inPipe * matrixYsc;
       geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");

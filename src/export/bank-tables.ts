@@ -7,6 +7,7 @@
 
 import type { DuctCheck } from "../library/duct-checks.ts";
 import { ANNEX_MARK, usesPvcWall } from "../library/offered-values.ts";
+import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { ConduitType } from "../library/conduits.ts";
@@ -55,7 +56,6 @@ export interface BankTablesInput {
 }
 
 const EXAMPLE = "EXAMPLE DATA";
-export const IEC_TEXT = "IEC-style, unverified. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.";
 const ROLE: Record<string, string> = { "solve-for": "Solve for", "fixed-current": "Fixed current", "fixed-temperature": "Fixed temp." };
 /** Entry columns that hold a quantity. All others are text, so an id such as 1-2 is never read as a date or a number. */
 const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor", "requiredA"]);
@@ -109,7 +109,7 @@ function about(input: BankTablesInput): ExportTable {
       ...(project.number ? [["Project number", project.number, null]] : []),
       ...(project.comments.trim() ? [["User comments", project.comments.trim(), null]] : []),
       ["Duct bank", layout.name, null],
-      ["Method", iec ? IEC_TEXT : "Neher-McGrath, steady state [N1]", null],
+      ["Method", iec ? IEC_NOTICE : "Neher-McGrath, steady state [N1]", null],
       ["Solve mode", methodCaption("", run?.summary.solveMode ?? (shown(raw.solveMode) || "B")), null],
       ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)", null],
       ["Exported", input.at.slice(0, 10), null],
@@ -135,7 +135,7 @@ function entryTable(kind: TableKind, label: string, input: BankTablesInput): Exp
   const text = (id: string, value: string) => (id === "role" ? ROLE[value] : id === "bonding" ? BONDING[value] : undefined) ?? (value || null);
   return {
     name: label,
-    caption: [raw.method === "iec-style" ? `${label}. IEC-style, unverified` : label, footnoteFor(kind, conduits, rawList(raw.circuits), project.units)].filter(Boolean).join(". "),
+    caption: [raw.method === "iec-style" ? `${label}. ${IEC_LABEL}` : label, footnoteFor(kind, conduits, rawList(raw.circuits), project.units)].filter(Boolean).join(". "),
     head: [...columns.map((column) => column.header), ...(kind === "conduits" ? ["Thermal"] : [])],
     rows: rows.map((row, index) => [
       ...columns.map(({ id }) => (PLAIN.has(id) || WITH_UNIT[id] ? quantity(row.values[id] || row.empty?.[id] || "", WITH_UNIT[id], project.units) : text(id, row.values[id] ?? ""))),

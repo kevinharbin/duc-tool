@@ -19,8 +19,17 @@ import { kmPerWToThermalOhmFt, M_PER_IN } from "./units.ts";
 
 export const IEC_LABEL = "IEC-style, unverified";
 
+/** Shown with the method wherever it is chosen or gives a result. */
+export const IEC_NOTICE = `${IEC_LABEL}. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.`;
+
 /** Skin, proximity and shield loss in a steel conduit, against the same cables outside it. Section 7.2.2.4 and the note to 8.3.5.6. */
 export const IEC_STEEL_CABLE_LOSS_FACTOR = 1.5;
+
+/**
+ * Circulating shield loss of a cross-bonded circuit in conduit, against the conductor's own loss,
+ * where the lengths of the minor sections are not known. Section 8.3.5.5.
+ */
+export const IEC_CROSS_BOND_LOSS = 0.05;
 
 /** The envelope formula holds for a concrete section up to this many times as long one way as the other. Section 9.6.5.1. */
 export const IEC_ENVELOPE_RATIO_MAX = 3;

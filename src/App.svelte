@@ -28,6 +28,7 @@
   import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
   import AutosavePanel from "./ui/AutosavePanel.svelte";
   import DrawingExport from "./ui/DrawingExport.svelte";
+  import { IEC_LABEL } from "./engine/iec.ts";
   import { groupMessages, isAccuracyNote } from "./results/group-messages.ts";
   import { issueText } from "./ui/issue-text.ts";
   import CommandPalette from "./ui/CommandPalette.svelte";
@@ -79,7 +80,6 @@
     type CircuitResultRow,
     formatResultNumber,
     highlightedIds,
-    IEC_NOTICE,
     shellView,
     STEPS,
     type Selection,
@@ -1151,7 +1151,7 @@
             <button type="button" class:pressed={item.id === selectedBankId} use:markPressed={item.id === selectedBankId} onclick={() => selectBank(item.id)}>
               {item.name}
             </button>
-            <span class="meta">{item.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath"}, mode {item.solveMode}, {item.conduitCount} {item.conduitCount === 1 ? "conduit" : "conduits"}, {item.circuitCount} {item.circuitCount === 1 ? "circuit" : "circuits"}</span>
+            <span class="meta">{item.method === "iec-style" ? IEC_LABEL : "Neher-McGrath"}, mode {item.solveMode}, {item.conduitCount} {item.conduitCount === 1 ? "conduit" : "conduits"}, {item.circuitCount} {item.circuitCount === 1 ? "circuit" : "circuits"}</span>
             {#if review.some((entry) => entry.changes?.some((change) => change.target.bank === item.id && change.state !== "reverted" && change.state !== "gone"))}<span class="ai">AI change</span>{/if}
           </li>
         {/each}
@@ -1465,7 +1465,7 @@
 
     <section class="results" aria-label="Results">
       <h2>Results</h2>
-      {#if view.iec}<p class="notice">{IEC_NOTICE}</p>{/if}
+      {#if view.notice}<p class="notice">{view.notice}</p>{/if}
       {#if shownRun.response}
         {#if summary && summary.unfinished.length > 0}<p class="error" role="alert">Not final. This run gave no result for: {summary.unfinished.join(", ")}.</p>{/if}
         {#each shownRun.response.errors as issue, i (i)}<p class="error">{issueText(issue, raw)}</p>{/each}

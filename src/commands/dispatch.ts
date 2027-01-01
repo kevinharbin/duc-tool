@@ -7,6 +7,7 @@
  */
 
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS, largeModel, largeModelMessage } from "../engine/limits.ts";
+import { IEC_LABEL } from "../engine/iec.ts";
 import { solveBank, type BankSolveReport } from "../engine/solve.ts";
 import type { PickerState } from "../library/picker.ts";
 import type { RacComputation } from "../library/rac.ts";
@@ -853,7 +854,7 @@ function bankSheets(session: Session, found: ReturnType<typeof rawBanks>[number]
     reinforced: bankLayout(raw, found.id, "reinforced"),
     units: session.parsed?.project?.units === "si" ? "si" : "us",
     projectName: session.parsed?.project?.name ?? "",
-    method: summaries(session).find((item) => item.id === found.id)?.method === "iec-style" ? "IEC-style, unverified" : "Neher-McGrath",
+    method: summaries(session).find((item) => item.id === found.id)?.method === "iec-style" ? IEC_LABEL : "Neher-McGrath",
     buried: String(found.bank.installation ?? "").startsWith("direct-buried"),
     options,
     circuitComments: rawList(found.bank.circuits).map((circuit) => ({ id: String(circuit.id ?? ""), comment: String(circuit.comment ?? "") })),

@@ -5,6 +5,7 @@
  * Rebar is drawn on the Reinforced view and is not an input to the result.
  */
 
+import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { ProvenanceEntry } from "../schema/document.ts";
@@ -16,7 +17,6 @@ import { loadEntered } from "../results/summary.ts";
 
 export { isCitedTag, isThermalPath, unvalidatedThermalPaths, type ExampleFlag } from "../results/example-data.ts";
 
-export const IEC_NOTICE = "IEC-style, unverified. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.";
 
 export const SOLVE_MODES = [
   { id: "A", label: "Uniform ampacity", about: "All solve-for circuits rise together until one reaches its temperature limit. Fixed loads stay as entered." },
@@ -182,7 +182,8 @@ export function shellView(input: {
   /** Finds a built-in cable, to tell an offered value from a typed one. */
   cableRow?: RowLookup;
 }): ShellView {
-  const iec = input.method === "iec-style" || input.bank?.method === "iec-style" || input.report?.method === "iec-style";
+  // The method of the numbers on the page. A bank just switched to the other method still shows its last run.
+  const iec = (input.report?.method ?? input.bank?.method ?? input.method) === "iec-style";
   const unvalidatedPaths = input.bank ? unvalidatedThermalPaths(input.provenance, input.bankIndex, input.raw, input.units, input.cableRow) : [];
   const exampleFlags = exampleFlagsOf(input.report, input.reinforced);
   const drawing = input.bank ? drawBank(input.bank) : null;
@@ -194,7 +195,7 @@ export function shellView(input: {
     exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,
     unvalidatedPaths,
     exampleFlags,
-    methodLabel: input.report?.methodLabel ?? (iec ? "IEC-style, unverified" : input.bank ? "Neher-McGrath" : ""),
+    methodLabel: input.report?.methodLabel ?? (iec ? IEC_LABEL : input.bank ? "Neher-McGrath" : ""),
     solveMode: input.report?.solveMode ?? input.bank?.solveMode ?? "",
   };
 }

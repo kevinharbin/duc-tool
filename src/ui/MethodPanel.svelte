@@ -4,7 +4,8 @@
   import type { Raw } from "../schema/layout.ts";
   import Field from "./Field.svelte";
   import { shown, type Edit } from "./edit-types.ts";
-  import { IEC_NOTICE, SOLVE_MODES } from "./model.ts";
+  import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
+  import { SOLVE_MODES } from "./model.ts";
 
   interface Props {
     bankId: string;
@@ -26,7 +27,7 @@
 <label data-tip="method"><span class="tip">Method</span>
   <select value={method} disabled={locked} onchange={(event) => choose(event, "method")}>
     <option value="neher-mcgrath">Neher-McGrath</option>
-    <option value="iec-style">IEC-style, unverified</option>
+    <option value="iec-style">{IEC_LABEL}</option>
   </select>
 </label>
 {#if method === "iec-style"}<p class="notice" role="status">{IEC_NOTICE}</p>{/if}
