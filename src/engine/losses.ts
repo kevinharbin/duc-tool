@@ -10,6 +10,7 @@ import { packDuct } from "./pack.ts";
 import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
+import { solveParallelCurrents, type ParallelCable } from "./parallel.ts";
 import { phaseAngleDeg, solveSheathCurrents, type CablePlace, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
 import {
   circulatingLossFraction,
@@ -63,6 +64,11 @@ function pipeLossYp(prep: Prepared, conduit: WorkConduit, circuit: WorkCircuit, 
   });
 }
 
+/** Current of an equal share. The splits of a phase need not average 1, because its currents are not in step. */
+function meanCurrent(phases: WorkConductor[]): number {
+  return phases.reduce((sum, work) => sum + work.currentA, 0) / phases.reduce((sum, work) => sum + work.split, 0);
+}
+
 function syncNeutralCurrents(prep: Prepared): void {
   for (const circuit of prep.circuits.values()) {
     if (!(circuit.neutralFraction > 0)) continue;
@@ -70,7 +76,7 @@ function syncNeutralCurrents(prep: Prepared): void {
       .map((id) => prep.conductors.get(id))
       .filter((work): work is WorkConductor => work != null && work.src.kind === "phase");
     if (phases.length === 0) continue;
-    const phaseCurrent = phases.reduce((sum, work) => sum + work.currentA, 0) / phases.length;
+    const phaseCurrent = meanCurrent(phases);
     for (const id of prep.order) {
       const work = prep.conductors.get(id)!;
       if (work.src.circuitId === circuit.src.id && work.src.kind === "neutral") {
@@ -305,7 +311,7 @@ function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkC
     .map((id) => prep.conductors.get(id))
     .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.shield?.form === "wires");
   if (phases.length === 0) return 0;
-  const mean = phases.reduce((sum, other) => sum + other.currentA, 0) / phases.length;
+  const mean = meanCurrent(phases);
   // Each parallel set brings back its own neutral current, in its own shields.
   const inThisShield = (circuit.neutralFraction * mean * (circuit.src.sets ?? 1)) / phases.length;
   const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
@@ -485,6 +491,7 @@ function shieldLoss(
 
 /** Angle of one phase current. The two lines of a line-to-line circuit carry opposite currents. */
 function currentAngleDeg(prep: Prepared, work: WorkConductor, circuit: WorkCircuit): number {
+  if (work.angleDeg != null) return work.angleDeg;
   const labels = [...new Set(circuit.phaseIds.map((id) => prep.conductors.get(id)!.src.phase))];
   return labels.length === 2 ? 180 * labels.indexOf(work.src.phase) : phaseAngleDeg(work.src.phase);
 }
@@ -555,6 +562,108 @@ function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<strin
     }
   }
   return out;
+}
+
+/** Parallel cables in more than one conduit. In one conduit their places are not known, so they stay equal. */
+export function setsInSeveralDucts(prep: Prepared, circuit: WorkCircuit): boolean {
+  if ((circuit.src.sets ?? 1) < 2 || circuit.src.singlePhase || circuit.src.construction === "3/C") return false;
+  return new Set(circuit.phaseIds.map((id) => prep.conductors.get(id)!.src.conduitId)).size > 1;
+}
+
+export interface Split {
+  split: number;
+  angleDeg: number | null;
+}
+
+/** Under this the current of a circuit is too small to measure a split against. */
+const SPLIT_FLOOR_A = 1;
+
+/**
+ * The split of every parallel cable at the present currents and temperatures, with the
+ * other circuits of the bank counted. Distances follow sheath.ts: duct centers between
+ * ducts. Cables of one duct turn about one another, so each pair there has the mean
+ * distance of them all, and two of one phase in a duct share equally. The cables of a
+ * circuit take their mean resistance: a warmer one would take a little less than this.
+ */
+export function parallelSplits(prep: Prepared): Map<string, Split> {
+  const out = new Map<string, Split>();
+  const uneven = [...prep.circuits.values()].filter((circuit) => setsInSeveralDucts(prep, circuit));
+  if (uneven.length === 0) return out;
+  const works = prep.order.map((id) => prep.conductors.get(id)!).filter((work) => work.src.kind === "phase");
+  const places = new Map(works.map((work) => [work.src.id, laidCenter(prep, work)]));
+  const ducts = new Map<string, string[]>();
+  for (const work of works) ducts.set(work.src.conduitId, [...(ducts.get(work.src.conduitId) ?? []), work.src.id]);
+  const inside = new Map([...ducts].map(([duct, ids]) => {
+    const distances = ids.flatMap((id, i) => ids.slice(i + 1).map((other) => {
+      const [from, to] = [places.get(id)!, places.get(other)!];
+      return Math.max(0.01, Math.hypot(from.xIn - to.xIn, from.yIn - to.yIn));
+    }));
+    return [duct, distances.length > 0 ? geometricMean(distances) : 0.01] as const;
+  }));
+  const distance = (a: ParallelCable, b: ParallelCable): number => {
+    if (a.ductId === b.ductId) return inside.get(a.ductId)!;
+    const [from, to] = [prep.conduits.get(a.ductId)!, prep.conduits.get(b.ductId)!];
+    return Math.hypot(from.xIn - to.xIn, from.depthIn - to.depthIn);
+  };
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const resistance = new Map([...prep.circuits.values()].filter((circuit) => circuit.phaseIds.length > 0).map((circuit) => {
+    const losses = circuit.phaseIds.map((id) => shieldLoss(prep, prep.conductors.get(id)!, undefined, false, "sheath-matrix"));
+    return [circuit.src.id, { conductor: mean(losses.map((loss) => loss.racOhmPerFt)) * 1e6, shield: mean(losses.map((loss) => loss.shieldResistanceOhmPerFt ?? 0)) * 1e6 }] as const;
+  }));
+  const solve = (only: WorkCircuit | null): void => {
+    const cables = works.filter((work) => !only || work.src.circuitId === only.src.id).map((work): ParallelCable => {
+      const circuit = prep.circuits.get(work.src.circuitId)!;
+      const ohms = resistance.get(circuit.src.id)!;
+      const each = only ? 100 : work.currentA / work.split;
+      const shared = setsInSeveralDucts(prep, circuit);
+      const mates = circuit.phaseIds.filter((id) => prep.conductors.get(id)!.src.phase === work.src.phase).length;
+      // A concentric neutral brings its part of a single-phase current back in the same cable.
+      const outside = circuit.src.singlePhase && work.src.shield?.form === "wires" ? Math.max(0, 1 - circuit.neutralFraction) : 1;
+      return {
+        id: work.src.id,
+        group: shared ? `${circuit.src.id} ${work.src.phase}` : null,
+        ductId: work.src.conduitId,
+        currentA: shared ? each * mates : each * outside,
+        phaseDeg: currentAngleDeg(prep, { ...work, angleDeg: null }, circuit),
+        resistanceMicroOhmPerFt: ohms.conductor,
+        conductorDiameterIn: work.diameterIn,
+        ...(circuit.src.bonding === "both-ends" && work.src.shield && ohms.shield > 0
+          ? { shield: { resistanceMicroOhmPerFt: ohms.shield, meanDiameterIn: work.src.shield.meanDiameterM * IN_PER_M } }
+          : {}),
+      };
+    });
+    if (!only) {
+      for (const circuit of prep.circuits.values()) {
+        returnCurrents(prep, circuit).forEach((back, i) => cables.push({
+          id: `${circuit.src.id} return ${i}`, group: null, ductId: back.duct!.id, currentA: back.currentA, phaseDeg: back.phaseDeg, resistanceMicroOhmPerFt: 0, conductorDiameterIn: 0,
+        }));
+      }
+    }
+    for (const [id, current] of solveParallelCurrents(cables, distance, prep.frequency)) {
+      const work = prep.conductors.get(id)!;
+      const each = only ? 100 : work.currentA / work.split;
+      if (!(each >= SPLIT_FLOOR_A)) continue;
+      const split = current.currentA / each;
+      const phaseDeg = currentAngleDeg(prep, { ...work, angleDeg: null }, prep.circuits.get(work.src.circuitId)!);
+      const turn = Math.abs(current.phaseDeg - phaseDeg);
+      // Rounding is not a split.
+      out.set(id, Math.abs(split - 1) < 1e-9 && turn < 1e-7 ? { split: 1, angleDeg: null } : { split, angleDeg: current.phaseDeg });
+    }
+  };
+  solve(null);
+  // A circuit with no current to speak of takes the split it has alone.
+  for (const circuit of uneven) if (!out.has(circuit.phaseIds[0]!)) solve(circuit);
+  return out;
+}
+
+/** Sets the split of each parallel cable and keeps the current of its circuit. */
+export function applySplits(prep: Prepared, splits: Map<string, Split>): void {
+  for (const [id, { split, angleDeg }] of splits) {
+    const work = prep.conductors.get(id)!;
+    work.currentA = (work.currentA / work.split) * split;
+    work.split = split;
+    work.angleDeg = angleDeg;
+  }
 }
 
 /** Dielectric loss of one conductor, W/ft. Only the phases have voltage to ground. */

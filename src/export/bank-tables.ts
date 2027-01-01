@@ -205,7 +205,7 @@ function resultTables(input: BankTablesInput): ExportTable[] {
     head: ["Variant", "Rating", "Conduit", mode === "C" ? "Load per conductor (A)" : "Ampacity per conductor (A)", "Hottest conductor (°C)", "Limit (°C)", "Notes"],
     rows: each((found) => found.conduits.map((duct) => [
       duct.conduitId,
-      duct.currents.map((item) => `${item.circuitId}${item.split && item.phases ? ` (${item.phases})` : ""} ${item.currentA == null ? "—" : item.currentA.toFixed(1)}${item.entered && mode !== "C" ? " entered load" : ""}`).join(", ") || null,
+      duct.currents.map((item) => `${item.circuitId}${item.split && item.phases ? ` (${item.phases})` : ""} ${item.currentA == null ? "—" : item.currentA.toFixed(1)}${item.entered && mode !== "C" ? " load" : ""}`).join(", ") || null,
       one(duct.temperatureC), one(duct.limitC), duct.overLimit ? "over its limit" : null,
     ])),
   });

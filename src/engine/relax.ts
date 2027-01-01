@@ -32,12 +32,12 @@ export interface RelaxResult {
   mutuals: Map<string, MutualRise>;
 }
 
-/** A circuit whose current is unknown. One current flows in all its phases, so it has one unknown. */
+/** A circuit whose current is unknown. Each phase carries the same current, so it has one unknown. */
 interface Unknown {
   circuitId: string;
   /** Conductors that can set the limit. One of them is held at its setpoint; the others are cooler. */
   candidates: string[];
-  /** I² of each conductor as a multiple of the circuit's I². A neutral carries its fraction. */
+  /** I² of each conductor as a multiple of the circuit's I². Parallel cables carry their split, a neutral its fraction. */
   weights: Map<string, number>;
 }
 
@@ -52,7 +52,7 @@ function unknownsOf(prep: Prepared): Unknown[] {
       circuitId: circuit.src.id,
       // The entered temperature of a fixed-temperature circuit is that of its phases.
       candidates: circuit.src.role === "solve-for" ? [...phases, ...neutrals] : phases,
-      weights: new Map([...phases.map((id) => [id, 1] as const), ...neutrals.map((id) => [id, circuit.neutralFraction ** 2] as const)]),
+      weights: new Map([...phases.map((id) => [id, prep.conductors.get(id)!.split ** 2] as const), ...neutrals.map((id) => [id, circuit.neutralFraction ** 2] as const)]),
     });
   }
   return out;
@@ -227,10 +227,11 @@ function relax(prep: Prepared, control: RelaxControl): RelaxResult {
     residualC = 0;
     residualA = 0;
     solveUnknownCurrents(prep, snap, fields, unknowns).forEach((p, i) => {
-      const iNew = Math.sqrt(p);
+      const each = Math.sqrt(p);
       for (const id of unknowns[i]!.weights.keys()) {
         const work = prep.conductors.get(id)!;
         if (!work.currentUnknown) continue;
+        const iNew = each * work.split;
         residualA = Math.max(residualA, Math.abs(iNew - work.currentA));
         // Full step: the currents are solved together. A short damp keeps the
         // gap-temperature feedback from stepping over the root.

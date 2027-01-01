@@ -382,7 +382,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     "Steady state, with daily load variation by the load-factor method.",
     `One soil thermal resistivity for the whole site${bank.envelope && !inEarth ? ", plus the concrete envelope" : ""}.`,
     ...(circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
-    ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets share the current equally."] : []),
+    ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets in one conduit share the current equally. In separate conduits the split is calculated from where the cables are drawn."] : []),
     "Voltage drop and charging current are not included.",
     "Grounds carry 0 A. A neutral makes heat only when it is set as current-carrying.",
     "Data marked Generic or EXAMPLE DATA has no cited source. The inputs and the thermal resistivities are the user's responsibility.",

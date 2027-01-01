@@ -409,7 +409,7 @@
     {@const answer = solved(id)}
     <section class="circuit" aria-label={`Circuit ${id}`}>
       <h3>Circuit {id}{#if isSplit(circuit)} <span class="badge">{setsApart(circuit) ? "Sets apart" : "Split"}</span>{/if}{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</h3>
-      {#if isSplit(circuit)}<p class="note">{placesText(circuit)}. Conductors in separate conduits carry equal current in each parallel set.</p>{/if}
+      {#if isSplit(circuit)}<p class="note">{placesText(circuit)}.{setCountOf(circuit) > 1 ? " The split of the current between the parallel cables is calculated." : ""}</p>{/if}
       <p class="cable">
         {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => openForm(id)}>Change cable</button>

@@ -15,7 +15,9 @@ import { sourceHeats, type ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
 import { IEC_ASSUMPTIONS, IEC_LABEL } from "./iec.ts";
-import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
+import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared, type WorkConductor } from "./prepare.ts";
+import { applySplits, parallelSplits, type Split } from "./losses.ts";
+import { UNEVEN_SHARE } from "./parallel.ts";
 import { AMP_TOL_A, safeRelax, type RelaxControl, type RelaxResult } from "./relax.ts";
 import {
   inputHash,
@@ -233,7 +235,9 @@ function solveEmergency(
   for (const [id, work] of prepared.conductors) {
     if (work.emergencyNa) {
       const reported = normal.conductors.find((c) => c.id === id);
-      work.currentA = reported?.currentA ?? 0;
+      // The split is solved again from an equal share.
+      const circuit = work.src.kind === "phase" ? normal.circuits.find((c) => c.id === work.src.circuitId) : undefined;
+      work.currentA = circuit?.currentA ?? reported?.currentA ?? 0;
       work.currentUnknown = false;
       work.tempUnknown = true;
       work.limitC = null;
@@ -302,7 +306,57 @@ function nonConvergence(prep: Prepared, bank: NormalizedBank, rating: RatingKind
   return finish(prep, bank, rating, null, relaxed, null);
 }
 
+/** Splits that move less than this from one pass to the next are settled. */
+const SPLIT_TOL = 1e-4;
+const SPLIT_PASSES = 60;
+
+/**
+ * Parallel cables in separate conduits do not share equally. The split needs the currents
+ * of every circuit and the currents need the split, so the two are solved in turn.
+ */
 function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind, b8Comparison: boolean, runtime: SolveRuntime): RatingReport {
+  let splits = prep.errors.length > 0 ? new Map<string, Split>() : parallelSplits(prep);
+  if (splits.size === 0) return solveAtSplits(prep, bank, rating, b8Comparison, runtime);
+  const before = prep.warnings.length;
+  for (let pass = 1; ; pass++) {
+    applySplits(prep, splits);
+    prep.warnings.length = before;
+    const report = solveAtSplits(prep, bank, rating, b8Comparison, runtime);
+    if (!report.final) return report;
+    const next = parallelSplits(prep);
+    const moved = Math.max(...[...next].map(([id, item]) => Math.abs(item.split - splits.get(id)!.split)));
+    if (moved < SPLIT_TOL) {
+      if (rating === "normal") noteSplits(prep);
+      return report;
+    }
+    if (pass === SPLIT_PASSES) {
+      prep.errors.push({ code: "NON_CONVERGENCE", message: "The split of the current between parallel cables did not settle. Not a final result." });
+      return { ...report, ok: false, final: false, converged: false };
+    }
+    splits = next;
+  }
+}
+
+/** What the split is, for the report. A warning when it is large enough to act on. */
+function noteSplits(prep: Prepared): void {
+  prep.assumptions.push(
+    "Parallel cables in separate conduits share the current by their resistance and by where they are drawn (Anders, section 8.3.5.9). The other circuits are counted, in step with the same phase. Parallel cables in one conduit share equally. All are taken as the same length, joined at both ends.",
+  );
+  for (const circuit of prep.circuits.values()) {
+    const cables = circuit.phaseIds.map((id) => prep.conductors.get(id)!);
+    const high = cables.reduce((best, work) => (work.split > best.split + 1e-6 ? work : best));
+    const low = cables.reduce((best, work) => (work.split < best.split - 1e-6 ? work : best));
+    if (!(high.split > UNEVEN_SHARE)) continue;
+    const says = (work: WorkConductor) => `phase ${work.src.phase} in ${work.src.conduitId} carries ${Math.round(work.split * 100)}%`;
+    prep.warnings.push({
+      code: "PARALLEL_UNEVEN",
+      message: `Circuit ${circuit.src.id}: its parallel cables do not share the current equally. Of an equal share, ${says(high)} and ${says(low)}. The results count this. A complete set in each conduit (One set per conduit) shares it more evenly.`,
+      path: circuit.src.id,
+    });
+  }
+}
+
+function solveAtSplits(prep: Prepared, bank: NormalizedBank, rating: RatingKind, b8Comparison: boolean, runtime: SolveRuntime): RatingReport {
   if (prep.errors.length > 0) {
     return finish(prep, bank, rating, null, {
       iterations: 0,
@@ -332,7 +386,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
   const applyScale = (scale: number) => {
     for (const id of scaledIds) {
       const work = prep.conductors.get(id)!;
-      work.currentA = scale * work.share;
+      work.currentA = scale * work.share * work.split;
     }
   };
   const overLimit = (): { fixedCurrent: string[]; fixedTemp: string[]; scaled: string[] } => {
@@ -425,7 +479,7 @@ function solvePrepared(prep: Prepared, bank: NormalizedBank, rating: RatingKind,
     const work = prep.conductors.get(id)!;
     prep.warnings.push({
       code: "LIMITED_BY_FIXED_CURRENT",
-      message: `Limited by fixed-current circuit ${work.src.circuitId} at ${work.currentA.toFixed(1)} A; the uniform ampacity is set by a fixed load, not by the scaled circuits.`,
+      message: `Limited by fixed-current circuit ${work.src.circuitId} at ${(work.currentA / work.split).toFixed(1)} A; the uniform ampacity is set by a fixed load, not by the scaled circuits.`,
       path: work.src.circuitId,
     });
   }
@@ -462,7 +516,7 @@ function conductorsAtLimit(prep: Prepared, state: RelaxResult): { fixedCurrent: 
 function fixedCurrentBlockingMessage(prep: Prepared, ids: string[]): string {
   return ids.map((id) => {
     const work = prep.conductors.get(id)!;
-    return `Fixed-current circuit ${work.src.circuitId} is already over its limit at ${work.currentA.toFixed(1)} A (${work.tempC.toFixed(2)} °C, limit ${work.limitC} °C) with the scaled circuits at 0 A. No uniform ampacity is reported.`;
+    return `Fixed-current circuit ${work.src.circuitId} is already over its limit at ${(work.currentA / work.split).toFixed(1)} A (${work.tempC.toFixed(2)} °C, limit ${work.limitC} °C) with the scaled circuits at 0 A. No uniform ampacity is reported.`;
   }).join(" ");
 }
 
@@ -471,6 +525,7 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
   if (!shielded) return null;
   // A second independent prepare keeps the full-method state intact.
   const copy = prepare(bank, rating);
+  applySplits(copy, new Map([...prep.conductors].map(([id, work]) => [id, { split: work.split, angleDeg: work.angleDeg }])));
   // Second solve with shields removed, so B.8 can multiply that ampacity by I2/I1.
   for (const work of copy.conductors.values()) {
     work.src = { ...work.src, shield: null };
@@ -483,7 +538,7 @@ function solveIgnoringShield(prep: Prepared, bank: NormalizedBank, rating: Ratin
     let lo = 0;
     let hi = 1;
     const apply = (scale: number) => {
-      for (const id of scaledIds) copy.conductors.get(id)!.currentA = scale * copy.conductors.get(id)!.share;
+      for (const id of scaledIds) copy.conductors.get(id)!.currentA = scale * copy.conductors.get(id)!.share * copy.conductors.get(id)!.split;
     };
     const hits = () => copy.order.some((id) => {
       const work = copy.conductors.get(id)!;
@@ -669,7 +724,8 @@ function finish(
     return {
       id: circuit.id,
       role: circuit.role,
-      currentA: phase?.currentA ?? null,
+      // One conductor's equal share, so that times the sets it is the phase current.
+      currentA: phase?.currentA == null ? null : phase.currentA / (prep.conductors.get(phase.id)?.split ?? 1),
       temperatureC: hottest?.temperatureC ?? null,
       limitC: phase?.limitC ?? null,
       overLimit: hottest?.overLimit ?? false,

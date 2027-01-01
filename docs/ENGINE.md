@@ -363,12 +363,33 @@ The source has no air-gap constants for PVC, so nonmetallic conduit uses those f
 
 `tests/iec-style.test.ts` checks each equation against a value worked by hand, and one duct in earth against the whole calculation worked step by step.
 
+## 14. Current split between parallel cables
+
+Parallel cables of one phase are joined at both ends, so each has the same voltage drop. Where the cables of a circuit are in more than one conduit, the engine solves for how the phase current splits (G. J. Anders, *Rating of Electric Power Cables*, 1997, section 8.3.5.9; `src/engine/parallel.ts`). It applies to both methods. With every current a phasor:
+
+```
+Rac · Ii + j Σk Xik · Ik = V      the same V for every cable of the phase
+Σ Ii = phase current
+Xik = K · log10(Dref / dik),  i ≠ k        Xii = K · log10(Dref / GMR),  GMR = (d/2) · e^(−1/4)
+```
+
+`K` is that of section 6, and `Dref` cancels. `GMR` is that of a solid round conductor; stranding changes it by about 1%. Shields bonded at both ends are added as one group of conductors whose currents add to zero, as in section 6.
+
+- `dik` is between duct centers for cables in different ducts, for the reason given in section 6. Inside one duct every pair has the geometric mean distance of the cables there, so two cables of one phase in the same duct share equally. One complete set in each conduit therefore comes out equal.
+- `Rac`, and the shield resistance, are the mean of the circuit's cables at their own temperatures. A warmer cable has a little more resistance and would take a little less, so the share of the hottest cable is not understated.
+- Every circuit of the bank is solved together, in step with the same phase. A neighbor can change a split by 10% or more.
+- The split needs the currents and the currents need the split, so the two are solved in turn until no share moves by 0.0001. If they do not settle in 60 passes the result is not final.
+- The split is steady for the whole run: same length, joined at both ends, and no transposition. The current a neighbor drives around the parallel cables of a circuit under 1 A is left out.
+- A single-phase circuit with a neutral, and 3/C cables (each its own circuit), keep equal shares.
+
+A circuit's ampacity is that of an equal share, so that times the sets it is the phase current. Each conductor reports the current it carries. Shares are magnitudes of currents that are not in step, so they need not average 100%. A cable over 105% gives the `PARALLEL_UNEVEN` warning, which names the highest and the lowest. Until 2027-01-01 every set was taken as equal, which rated some layouts too high.
+
 ## 7. Solve modes (Core §5)
 
 The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
 
 - **A.** One scale on every solve-for circuit (`I = scale · share`, `share` default 1). Fixed-current circuits stay at the entered load. Fixed-temperature circuits are solved so the conductor stays at the entered temperature. The search keeps the largest scale at which every limited conductor is within its limit.
-- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. Each row of a bank can have a different ampacity. One current flows in all phases of a circuit, so the hottest conductor sits at the limit and the others are cooler. This matters when the phases are in different ducts or have different shield loss. A current-carrying neutral that is hotter than its own limit sets the current too.
+- **B.** Each solve-for circuit is held at its temperature limit and its current is solved. Each row of a bank can have a different ampacity. Each phase of a circuit carries the same current, so the hottest conductor sits at the limit and the others are cooler. This matters when the phases are in different ducts or have different shield loss. A current-carrying neutral that is hotter than its own limit sets the current too.
 - **C.** Currents are fixed, including a solve-for circuit, which must have a load. Temperatures are solved.
 - **D.** Each circuit uses its own role.
 
