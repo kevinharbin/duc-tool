@@ -54,6 +54,25 @@ const GAP = {
   "nonmetallic-in-concrete": { U: 5.2, V: 0.91, Y: 0.01 },
 } as const;
 
+/** Three round cores that touch, in the circle around them: its diameter over that of one core. */
+const TOUCHING_BORE = 1 + 2 / Math.sqrt(3);
+
+/**
+ * From the cores of a three-conductor cable with no shields to the inside of its jacket, for the
+ * heat of all three. Sections 9.2.2.3 and 9.2.2.4. The plain layer of each core's insulation is left
+ * out, because the engine has that on its own.
+ * The source takes the inside of the jacket as one temperature, as it is under a metal sheath.
+ * Room in the jacket past three touching cores is a ring of filler around them.
+ */
+export function iecThreeCoreFiller(input: { conductorIn: number; coreIn: number; boreIn: number; insulationRhoCcmPerW: number; fillerRhoCcmPerW: number }): number {
+  const { conductorIn: d, coreIn, boreIn, insulationRhoCcmPerW: ri, fillerRhoCcmPerW: rf } = input;
+  // Insulation thickness over conductor diameter. Between two conductors there is twice as much.
+  const x = (coreIn - d) / 2 / d;
+  const geometric = 0.85 * Math.log(8.3 * x + 1);
+  const perCore = perLn(ri) * geometric + kmPerWToThermalOhmFt((0.031 * (rf - ri) * Math.exp(0.67 * x)) / 100);
+  return (perCore - iecLayer(ri, coreIn, d)) / 3 + iecLayer(rf, boreIn, TOUCHING_BORE * coreIn);
+}
+
 /** Air between the cables and the conduit. `groupDiameterIn` is the circle around the group. */
 export function iecGap(medium: NormalizedConduit["ductMedium"], meanGapC: number, groupDiameterIn: number): number {
   const { U, V, Y } = medium === "metallic" || medium === "nonmetallic-in-air" ? GAP[medium] : GAP["nonmetallic-in-concrete"];
@@ -138,9 +157,9 @@ export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOh
 /** What the method does not do yet. */
 export function iecScopeIssues(bank: NormalizedBank): Issue[] {
   const say = (message: string, path: string) => ({ code: "IEC_SCOPE", message: `${IEC_LABEL}: ${message} Use Neher-McGrath for this bank.`, path });
-  const three = bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id);
+  const three = bank.circuits.filter((circuit) => circuit.construction === "3/C" && (circuit.coreAssembly === "screened" || bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase" && conductor.shield))).map((circuit) => circuit.id);
   return [
-    ...(three.length > 0 ? [say(`three-conductor cable is not calculated by this method (${three.join(", ")}).`, three[0]!)] : []),
+    ...(three.length > 0 ? [say(`three-conductor cable with a shield on each conductor is not calculated by this method (${three.join(", ")}).`, three[0]!)] : []),
   ];
 }
 

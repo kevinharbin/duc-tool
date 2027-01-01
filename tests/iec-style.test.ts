@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { proximityFactor, solveBank } from "../src/engine/index.ts";
-import { iecEarth, iecEddy, iecGap, iecLayer, iecMutual, iecProximityOfTwo, iecTouching } from "../src/engine/iec.ts";
+import { iecEarth, iecEddy, iecGap, iecLayer, iecMutual, iecProximityOfTwo, iecThreeCoreFiller, iecTouching } from "../src/engine/iec.ts";
+import { threeCoreInteriorResistance } from "../src/engine/three-core.ts";
 import { parseProject } from "../src/schema/parse.ts";
 
 /** Thermal ohm-feet to K·m/W. */
@@ -24,6 +25,17 @@ describe("IEC-style parts, by hand", () => {
     expect(si(iecMutual({ rhoEarthCcmPerW: 100, mu: 0.5, spacingIn: 10, imageSpacingIn: 100 }))).toBeCloseTo(0.183233, 5);
     // In concrete at ρ 0.5 with Gb = 1: 0.5 ln 10 for the path and 0.5 ln 10 for the earth.
     expect(si(iecMutual({ rhoEarthCcmPerW: 100, mu: 1, spacingIn: 10, imageSpacingIn: 100, concrete: { rhoCcmPerW: 50, gb: 1 } }))).toBeCloseTo(0.366467, 5);
+  });
+
+  it("three touching cores to the jacket, against the exact heat flow with the jacket at one temperature", () => {
+    for (const [d, t] of [[0.092, 0.045], [0.292, 0.045], [0.789, 0.065], [0.789, 0.095]] as const) {
+      const core = d + 2 * t;
+      const bore = 2.155 * core;
+      const mine = 3 * si(iecThreeCoreFiller({ conductorIn: d, coreIn: core, boreIn: bore, insulationRhoCcmPerW: 400, fillerRhoCcmPerW: 1000 }));
+      const exact = 3 * threeCoreInteriorResistance({ conductorRadius: d / 2, insulationRadius: core / 2, coreRadius: core / 2, boreRadius: bore / 2, outerRadius: bore / 2 + 1e-6, insulationRho: 4, fillerRho: 10, jacketRho: 1e-6, tapeThickness: 0, outside: { film: 1e-9 } });
+      const insulation = 4 * 0.159155 * Math.log(core / d);
+      expect(Math.abs((mine + insulation) / (exact + insulation) - 1), `${d}`).toBeLessThan(0.035);
+    }
   });
 
   it("air gap of a 50 mm group at 50 °C", () => {
@@ -146,6 +158,7 @@ function bank(o: Options = {}) {
       conduits: at.map(([x, y], i) => ({ id: `D${i}`, x: `${x} in`, ...(o.buried ? { depth: "38 in" } : { y: `${y} in` }), innerDiameter: "4 in", wallThickness: "0.25 in", wallRho: "600 Ccm/W", metallic: !!o.steel, magnetic: !!o.steel })),
       circuits: at.map((_, i) => ({
         id: `C${i}`, conduitId: `D${i}`, role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: "equilateral", phases: o.phases ?? 3, sets: o.sets ?? 1, ...(o.imbalance != null ? { minorSectionImbalance: o.imbalance } : {}), construction: o.construction ?? "1/C",
+        ...(o.construction === "3/C" ? { overallDiameter: "2.1 in" } : {}),
         ...(shielded ? { bonding: o.bonding, runLength: "300 ft" } : {}),
         cable: {
           material: "Cu", sizeKcmil: 400, layFactor: 1.02, ks: 1, kp: 1, conductorDiameter: "0.72 in", insulationThickness: "0.1 in", insulationRho: "400 Ccm/W", tempNormalC: 90,
@@ -253,8 +266,34 @@ describe("IEC-style bank", () => {
     expect(codes("60 in")).toContain("IEC_ENVELOPE_SHAPE");
   });
 
-  it("refuses three-conductor cable and gives no numbers for it", () => {
-    const done = solve({ construction: "3/C" });
+  it("rates three-conductor cable with no shields a little above Neher-McGrath, and says why", () => {
+    const o: Options = { construction: "3/C", single: true };
+    const ratio = amps(o) / amps({ ...o, method: "neher-mcgrath" });
+    expect(ratio).toBeGreaterThan(1);
+    expect(ratio).toBeLessThan(1.06);
+    const text = solve(o).normal!.assumptions.join(" ");
+    expect(text).toContain("up to about 5% high");
+    expect(text).toContain("The filler between the cores is taken as 1000");
+    expect(text).not.toContain("exact heat flow");
+  });
+
+  it("adds up from a conductor of a three-conductor cable to the earth, layer by layer", () => {
+    const report = solve({ construction: "3/C", single: true, buried: true }).normal!;
+    const perLn = 1 / (2 * Math.PI);
+    const conductor = report.conductors[0]!;
+    const watts = conductor.losses.conductorWPerM!;
+    const x = 0.1 / 0.72;
+    const core = 4 * perLn * 0.85 * Math.log(8.3 * x + 1) + 0.031 * 6 * Math.exp(0.67 * x);
+    const ring = 10 * perLn * Math.log(2.1 / ((1 + 2 / Math.sqrt(3)) * 0.92));
+    const mean = report.conduits[0]!.gapMeanC;
+    const gap = 5.2 / (1 + 0.1 * (0.91 + 0.01 * mean) * 2.1 * 25.4);
+    const earth = 0.9 * perLn * Math.acosh(76 / 4.5);
+    const rise = watts * (core + 3 * (ring + gap + 6 * perLn * Math.log(4.5 / 4) + earth));
+    expect(Math.abs(20 + rise - 90)).toBeLessThan(0.05);
+  });
+
+  it("refuses three-conductor cable with shielded conductors and gives no numbers for it", () => {
+    const done = solve({ construction: "3/C", bonding: "both-ends" });
     expect(done).toMatchObject({ ok: false, normal: null, verified: false });
     expect(done.errors[0]).toMatchObject({ code: "IEC_SCOPE", message: expect.stringContaining("three-conductor cable") });
   });
