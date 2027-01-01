@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { proximityFactor, solveBank } from "../src/engine/index.ts";
-import { iecEarth, iecEddy, iecGap, iecLayer, iecMutual, iecProximityOfTwo } from "../src/engine/iec.ts";
+import { iecEarth, iecEddy, iecGap, iecLayer, iecMutual, iecProximityOfTwo, iecTouching } from "../src/engine/iec.ts";
 import { parseProject } from "../src/schema/parse.ts";
 
 /** Thermal ohm-feet to K·m/W. */
@@ -44,6 +44,91 @@ describe("IEC-style parts, by hand", () => {
     const r = 8 * Math.PI * 60 * 1e-7;
     expect(iecProximityOfTwo(r, 1, 60, 0.01, 0.02)).toBeCloseTo((2.9 * 0.25) / 192.8, 9);
     expect(iecProximityOfTwo(r, 1, 60, 0.01, 0.02)).toBeLessThan(proximityFactor(r, 1, 60, 0.01, 0.02));
+  });
+});
+
+describe("cable laid in the earth with no conduit", () => {
+  /** One circuit, 0.9 in cables 36 in deep. Each spot holds the phases named. */
+  function buried(o: { spots?: string[]; apartIn?: number; shield?: "tape" | "wires"; arrangement?: string; bonding?: string; phases?: number; method?: string; loadFactor?: number; neutral?: boolean } = {}) {
+    const spots = o.spots ?? ["ABC"];
+    const parsed = parseProject({
+      fileType: "duc.dbank", schemaVersion: 1, project: { name: "made up", units: "us" },
+      banks: [{
+        id: "B", name: "B", method: o.method ?? "iec-style", solveMode: "B", frequencyHz: 60, ambientEarthC: 20, earthRho: "100 Ccm/W", diffusivity: { mode: "from-rho" },
+        installation: "direct-buried-conduit",
+        conduits: spots.map((_, i) => ({ id: `D${i + 1}`, directBuried: true, x: `${20 + i * (o.apartIn ?? 10)} in`, depth: "36 in" })),
+        circuits: [{
+          id: "C1", conduitId: "D1", role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: o.arrangement ?? "equilateral", phases: o.phases ?? 3,
+          ...(spots.length > 1 ? { placements: spots.flatMap((names, i) => [...names].map((phase) => ({ phase, conduitId: `D${i + 1}` }))) } : {}),
+          ...(o.neutral ? { neutral: { currentCarrying: true } } : {}),
+          ...(o.shield ? { bonding: o.bonding ?? "single-point", runLength: "300 ft" } : {}),
+          cable: {
+            material: "Cu", sizeKcmil: 250, layFactor: 1.02, conductorDiameter: "0.5 in", insulationThickness: "0.1 in", insulationRho: "350 Ccm/W", tempNormalC: 90, jacketThickness: "0.08 in", jacketRho: "400 Ccm/W",
+            ...(o.shield === "tape" ? { shield: { form: "tape", thickness: "0.005 in", meanDiameter: "0.715 in", rdc20: "700 uohm/ft", alphaPerC: 0.00393 } } : {}),
+            ...(o.shield === "wires" ? { shield: { form: "wires", wireDiameter: "0.02 in", meanDiameter: "0.73 in", rdc20: "700 uohm/ft", alphaPerC: 0.00393 } } : {}),
+          },
+        }],
+      }],
+    });
+    expect(parsed.errors).toEqual([]);
+    const done = solveBank(parsed.banks[0]!, { b8Comparison: false });
+    expect(done.errors).toEqual([]);
+    expect(done.normal!.final).toBe(true);
+    return done.normal!;
+  }
+
+  it("gives each touching group the earth resistance of its own formula", () => {
+    // ln 2u for one cable, u = 40, and the diameter that stands for the group, per watt of the group.
+    const group = (count: number, row: boolean, shield: "tape" | "wires" | null) => 3 * (Math.log(80) - Math.log(iecTouching(count, row, shield).diameter));
+    expect(iecTouching(1, false, "tape")).toEqual({ diameter: 1, insulation: 1, jacket: 1 });
+    // A shielded triangle, per cable: 3 (ln 2u − 0.630) in units of ρ/2π.
+    for (const shield of ["tape", "wires"] as const) expect(group(3, false, shield)).toBeCloseTo(3 * (Math.log(80) - 0.63), 9);
+    // Unshielded: ln 2u + 2 ln u.
+    expect(group(3, false, null)).toBeCloseTo(Math.log(80) + 2 * Math.log(40), 9);
+    // A row: the middle cable has both neighbors one diameter away, or the fitted 0.297.
+    expect(group(3, true, "tape")).toBeCloseTo(Math.log(80) + 2 * Math.log(40), 9);
+    expect(group(3, true, "wires")).toBeCloseTo(3 * (Math.log(80) - 0.297), 9);
+    expect([iecTouching(2, false, "tape"), iecTouching(2, false, null)].map((item) => Number(Math.log(item.diameter).toFixed(6)))).toEqual([0.451, 0.295]);
+    expect(iecTouching(6, false, null)).toEqual(iecTouching(3, false, null));
+  });
+
+  for (const shield of ["tape", "wires", undefined] as const) {
+    it(`a triangle with ${shield ?? "no"} shield adds up, layer by layer`, () => {
+      const report = buried({ shield });
+      const cable = report.conductors[0]!;
+      const perLn = 1 / (2 * Math.PI);
+      const [core, all] = [cable.losses.conductorWPerM!, cable.losses.conductorWPerM! + cable.losses.shieldWPerM!];
+      const jacketIn = shield === "tape" ? 0.72 : shield === "wires" ? 0.75 : 0.7;
+      const over = jacketIn + 0.16;
+      const insulation = 3.5 * perLn * Math.log(0.7 / 0.5) * (shield ? 1.07 : 1);
+      const jacket = 4 * perLn * Math.log(over / jacketIn) * (shield ? 1.6 : 1);
+      const group = over * Math.exp(shield ? 0.63 : (2 / 3) * Math.log(2));
+      const earth = perLn * Math.acosh(72 / group);
+      expect(Math.abs(20 + core * insulation + all * (jacket + 3 * earth) - 90)).toBeLessThan(0.05);
+      if (shield === "tape") expect(all).toBeGreaterThan(core);
+    });
+  }
+
+  it("rates an unshielded triangle as Neher-McGrath does, and cables apart higher", () => {
+    const of = (o: Parameters<typeof buried>[0]) => buried(o).circuits[0]!.currentA!;
+    expect(Math.abs(of({}) / of({ method: "neher-mcgrath" }) - 1)).toBeLessThan(0.005);
+    expect(of({ loadFactor: 0.7 })).toBeGreaterThan(of({}));
+    expect(of({ arrangement: "flat" })).toBeLessThan(of({}));
+    expect(of({ spots: ["A", "B", "C"] })).toBeGreaterThan(of({}));
+  });
+
+  it("cross-bonded shields lose 3% in the earth, and the report says so", () => {
+    const report = buried({ shield: "tape", bonding: "cross-bonded" });
+    const cable = report.conductors[0]!;
+    expect(cable.ysc! / (1 + cable.yc!)).toBeCloseTo(0.03, 9);
+    expect(report.assumptions.join(" ")).toContain("3% of the conductor's loss");
+    expect(report.assumptions.join(" ")).toContain("touch one another");
+  });
+
+  it("counts a loaded neutral, and says what it does with four cables", () => {
+    const report = buried({ neutral: true });
+    expect(report.circuits[0]!.currentA).toBeLessThan(buried().circuits[0]!.currentA!);
+    expect(report.assumptions.join(" ")).toContain("More than three cables");
   });
 });
 

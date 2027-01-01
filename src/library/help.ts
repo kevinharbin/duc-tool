@@ -16,7 +16,7 @@ export const HELP = {
   envelopeHeight: "Overall height of the concrete, from its top face to its bottom face.",
   topDepth: "Distance from finished grade down to the top of the concrete. A deeper bank runs hotter, because the heat has further to go.",
   cover: "Concrete between a face of the bank and the outside of the nearest conduit.",
-  method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard. It covers single-conductor cable in conduit. For the same inputs it is usually close to Neher-McGrath. In steel conduit with heavy shields it can be several percent higher, because it counts less extra loss there.",
+  method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard. It covers single-conductor cable, in conduit or laid in the earth. For the same inputs it is usually close to Neher-McGrath. In steel conduit with heavy shields it can be several percent higher, because it counts less extra loss there.",
   terminationLimit: "The highest temperature that the equipment terminals allow [NEC 110.14(C)]. The normal rating of every cable of 2 kV or less in this bank stays within it. A lower limit on one circuit still counts. Medium-voltage cables keep their own limit, and so does every emergency rating.",
   solveMode: "What the run looks for. A raises every circuit by the same share until one reaches its limit. B finds each circuit's own limit. C keeps the entered loads and finds temperatures. D follows each circuit's own load setting.",
 
