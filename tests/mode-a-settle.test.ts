@@ -49,5 +49,6 @@ describe("the join of the two skin-effect ranges", () => {
       expect(found.final).toBe(true);
       expect(Math.max(...found.conductors.map((item) => item.temperatureC!)), ambient.toFixed(2)).toBeCloseTo(75, 1);
     }
-  });
+    // 150 solves: more time than the default on a busy machine.
+  }, 20_000);
 });

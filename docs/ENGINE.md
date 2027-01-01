@@ -346,7 +346,7 @@ With no envelope, ρc is ρe and the Gb terms drop out. All of the heat that rea
 
 Losses, where they differ:
 
-- **Proximity of two conductors** (a single-phase circuit): `2.9 · F(x) · (d/s)²`, section 7.2.2.3. Three conductors use the formula of section 2.
+- **Proximity of two conductors** (a single-phase circuit, in one set or more): `2.9 · F(x) · (d/s)²`, section 7.2.2.3. Three conductors use the formula of section 2.
 - **Shield eddy loss**, section 8.4.5, with `m = ω·10⁻⁷/Rs` and `g = Dsm/2s`:
 
 ```
@@ -355,7 +355,8 @@ touching, one duct    λ0 = 3g²·m²/(1+m²)    Δ = (1.14·m^2.45 + 0.33)·g^(
 in a row, or split    λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.7)
 ```
 
-  The row formula is the one for the middle cable, used for all three, which is the cautious choice. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
+  The row formula is the one for the middle cable, used for all three, which is the cautious choice. A single-phase circuit uses these formulas too, because the source has none for two cables. They give more loss than two cables have. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
+- **Cross-bonded shields** with no minor-section imbalance entered: circulating loss is 5% of the conductor's loss, the value of section 8.3.5.5 for cable in ducts. Neher-McGrath takes it as zero, with a warning. An imbalance in the file replaces it in both.
 - **Magnetic steel conduit**: skin, proximity, and shield loss are 1.5 times their value outside it, where Neher-McGrath uses 1.7. Section 7.2.2.4 gives 1.5 for skin and proximity. For shields, section 8.3.5.7 prints 1.7, and the note to section 8.3.5.6 says an amendment to the IEC standard was to change it to 1.5. Wall loss uses the coefficients of section 6.
 
 The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.

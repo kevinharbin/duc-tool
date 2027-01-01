@@ -2,11 +2,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSession, executeCommand } from "../src/commands/dispatch.ts";
+import { IEC_NOTICE } from "../src/engine/iec.ts";
 import { M_PER_IN } from "../src/engine/units.ts";
 import { loadDocument } from "../src/schema/document.ts";
 import { stripJsonComments } from "../src/schema/parse.ts";
 import {
-  IEC_NOTICE,
   STEPS,
   conduitBoxes,
   formatResultNumber,
@@ -117,6 +117,10 @@ describe("editor shell", () => {
     expect(view.iec).toBe(true);
     expect(view.notice).toBe(IEC_NOTICE);
     expect(view.methodLabel).toBe("IEC-style, unverified");
+    // A bank switched back keeps the notice with the old numbers, and not without them.
+    const back = { ...got.bank!, method: "neher-mcgrath" as const };
+    const shown = (report: typeof ran.result | null) => shellView({ bank: back, report: report ?? null, method: "iec-style", provenance: [], bankIndex: 0 }).notice;
+    expect([shown(ran.result), shown(null)]).toEqual([IEC_NOTICE, null]);
     expect(view.rows!.length).toBeGreaterThan(0);
   });
 

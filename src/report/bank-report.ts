@@ -6,6 +6,7 @@
  */
 
 import { bankSvg, showLength } from "../drawing/bank-svg.ts";
+import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
 import type { BankSolveReport, CircuitReport } from "../engine/report.ts";
 import type { Issue, NormalizedBank, NormalizedCircuit } from "../engine/types.ts";
 import { edgeDistanceM } from "../engine/reinforced.ts";
@@ -69,7 +70,6 @@ export interface BankReportInput {
 }
 
 const EXAMPLE = '<span class="example">EXAMPLE DATA</span>';
-const IEC_LABEL = "IEC-style, unverified";
 const DASH = "—";
 /** A table with no more rows than this is kept on one page. */
 const KEEP_ROWS = 20;
@@ -216,7 +216,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const section = (title: string, ...given: string[]) => add(sections, "", title, given);
   section("Case basis and inputs",
     `<table class="head"><tbody>${basis.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join("")}</tbody></table>`,
-    iec ? `<p class="notice">${IEC_LABEL}. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.</p>` : "",
+    iec ? `<p class="notice">${IEC_NOTICE}</p>` : "",
     table("Inputs", ["Input", "Value", "Source"], inputs),
     `<p>A blank source is a value entered for this bank.</p>`,
     table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs),
