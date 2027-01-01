@@ -2,7 +2,7 @@
 
 Neher-McGrath steady state for cables in a concrete duct bank, as used for the calculation under NEC 310.14(B) [N1]. This note is the engine's own notation. It does not reproduce NEC, IEEE or IEC text or tables.
 
-The IEC-style method in Core section 5 is not in this build. Where the name appears, it is **IEC-style, unverified**.
+Sections 1 to 12 are Neher-McGrath, the default and the validated reference. Section 13 is the second method of Core section 5, **IEC-style, unverified**. A bank runs the method that is set for it.
 
 Code lives in `src/engine/` and has no UI imports. Internal storage and the CLI result are SI. A few thermal expressions are evaluated in inches and thermal ohm-feet, because that is the form the 1957 paper gives them in, then converted.
 
@@ -322,6 +322,46 @@ These also block a run: a negative or zero value that must be positive (resistiv
 
 A bank with a field that cannot be read is not run, so a circuit is never left out of the heat without a message.
 
+## 13. IEC-style, unverified
+
+Built from G. J. Anders, *Rating of Electric Power Cables* (1997), cited here by section. It has not been checked against IEC 60287-1-1 or 60287-2-1, so every result has the label and `verified: false`. What differs from Neher-McGrath is in `src/engine/iec.ts`. The solve loop, the modes, the geometry, the conductor DC resistance, skin effect, the circulating-current matrix, dielectric loss, Dx and the envelope factor Gb are the same code.
+
+It covers single-conductor cable in conduit, shielded or not. Three-conductor cable and cable with no conduit are refused (`IEC_SCOPE`).
+
+Lengths are in meters and ρ is in K·m/W, except where said. `μ` is the loss factor, `L` the depth to the conduit center, `De` the conduit outside diameter, `Dg` the circle around the cables in it.
+
+```
+layer        = ρ/2π · ln(Dout/Din)                                     9.2.1, 9.4, 9.6.4.2
+metal wall   = 0                                                       9.6.4.2
+air gap      = 5.2 / (1 + 0.1·(V + Y·θm)·Dg)          Dg in mm         9.6.4.1
+               V, Y = 0.91, 0.010 nonmetallic in concrete
+                      0.83, 0.006 nonmetallic in air
+                      1.40, 0.011 metallic
+own earth    = ρc/2π · [ln(Dx/De) + μ·(ln(u + √(u²−1)) − ln(Dx/De))]   9.6.1, 9.6.7
+               + μ·(ρe − ρc)/2π · ln 10 · Gb           u = 2L/De       9.6.5.1
+mutual       = μ · [ρc/2π · ln(d′/d) + (ρe − ρc)/2π · ln 10 · Gb]      9.6.2, 9.6.7
+```
+
+With no envelope, ρc is ρe and the Gb terms drop out. All of the heat that reaches another conduit is at the loss factor. Neher-McGrath keeps the part inside Dx at full heat. Dielectric heat is at a loss factor of 1 in both.
+
+Losses, where they differ:
+
+- **Proximity of two conductors** (a single-phase circuit): `2.9 · F(x) · (d/s)²`, section 7.2.2.3. Three conductors use the formula of section 2.
+- **Shield eddy loss**, section 8.4.5, with `m = ω·10⁻⁷/Rs` and `g = Dsm/2s`:
+
+```
+Yse = Rs/Rdc · λ0 · (1 + Δ)
+touching, one duct    λ0 = 3g²·m²/(1+m²)    Δ = (1.14·m^2.45 + 0.33)·g^(0.92m + 1.66)
+in a row, or split    λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.7)
+```
+
+  The row formula is the one for the middle cable, used for all three, which is the cautious choice. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
+- **Magnetic steel conduit**: skin and proximity are 1.5 times their value outside it, section 7.2.2.4, where Neher-McGrath uses 1.7. The source gives 1.5 for skin and proximity. This build uses it for shield loss too. Wall loss uses the coefficients of section 6.
+
+The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.
+
+`tests/iec-style.test.ts` checks each equation against a value worked by hand, and one duct in earth against the whole calculation worked step by step.
+
 ## 7. Solve modes (Core §5)
 
 The loop is a damped fixed-point iteration on `I` and `T` (damping 0.45), at most 200 iterations or 60 s, stopping when the change is under 0.001 °C and 0.001 A. Otherwise the result is not final.
@@ -340,6 +380,8 @@ A fixed-current circuit that is already over its limit at scale 0 is a blocking 
 Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit is held at its normal-run current and reported n/a. Only the steady-state emergency rating is implemented.
 
 ## 8. What this build does not do
+
+The IEC-style method for three-conductor cable and for cable with no conduit (section 13).
 
 Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 

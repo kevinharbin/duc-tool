@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/**
+ * The parts of the IEC-style method that differ from Neher-McGrath.
+ *
+ * Source: G. J. Anders, "Rating of Electric Power Cables" (1997), by section.
+ * The equations are in this engine's own notation, and no text or table of the
+ * book or of an IEC standard is copied. The method has not been checked against
+ * IEC 60287, so every result is labeled "IEC-style, unverified".
+ * docs/ENGINE.md section 13 lists what the two methods share and where they part.
+ *
+ * Lengths are inches and resistivities °C·cm/W, as in thermal.ts. Results are
+ * thermal ohm-feet per watt of the heat that passes.
+ */
+
+import { besselArgument, besselLossFraction } from "./electrical.ts";
+import type { EarthResistanceInput } from "./thermal.ts";
+import type { Issue, NormalizedBank, NormalizedConduit } from "./types.ts";
+import { kmPerWToThermalOhmFt, M_PER_IN } from "./units.ts";
+
+export const IEC_LABEL = "IEC-style, unverified";
+
+/** Skin and proximity loss in a steel conduit, against the same cables outside it. Section 7.2.2.4. */
+export const IEC_STEEL_CABLE_LOSS_FACTOR = 1.5;
+
+/** The envelope formula holds for a concrete section up to this many times as long one way as the other. Section 9.6.5.1. */
+export const IEC_ENVELOPE_RATIO_MAX = 3;
+
+/** ρ / 2π, as thermal ohm-feet. Multiply by a natural logarithm. */
+const perLn = (rhoCcmPerW: number): number => kmPerWToThermalOhmFt(rhoCcmPerW / 100 / (2 * Math.PI));
+
+/** ln(u + √(u² − 1)) for a cylinder of this diameter with its center at this depth. */
+const buriedLn = (depthIn: number, diameterIn: number): number => Math.acosh((2 * depthIn) / diameterIn);
+
+/** Insulation, jacket or plastic conduit wall: any layer between two circles. Sections 9.2.1, 9.4 and 9.6.4.2. */
+export function iecLayer(rhoCcmPerW: number, outerIn: number, innerIn: number): number {
+  return outerIn > innerIn && innerIn > 0 ? perLn(rhoCcmPerW) * Math.log(outerIn / innerIn) : 0;
+}
+
+/** U, V and Y of the air gap, K·m/W with the diameter in mm. Section 9.6.4.1. */
+const GAP = {
+  metallic: { U: 5.2, V: 1.4, Y: 0.011 },
+  "nonmetallic-in-air": { U: 5.2, V: 0.83, Y: 0.006 },
+  "nonmetallic-in-concrete": { U: 5.2, V: 0.91, Y: 0.01 },
+} as const;
+
+/** Air between the cables and the conduit. `groupDiameterIn` is the circle around the group. */
+export function iecGap(medium: NormalizedConduit["ductMedium"], meanGapC: number, groupDiameterIn: number): number {
+  const { U, V, Y } = medium === "metallic" || medium === "nonmetallic-in-air" ? GAP[medium] : GAP["nonmetallic-in-concrete"];
+  const denom = 1 + 0.1 * (V + Y * meanGapC) * groupDiameterIn * M_PER_IN * 1000;
+  if (!Number.isFinite(denom) || !(denom > 0)) throw new Error("Duct air-gap temperature is not finite.");
+  return kmPerWToThermalOhmFt(U / denom);
+}
+
+/**
+ * Outside of the conduit to ambient earth. Sections 9.6.1, 9.6.5.1 and 9.6.7.
+ * The whole path is at the concrete ρ, and the envelope term puts right the part
+ * that is earth. Past the fictitious diameter Dx the heat is at the loss factor.
+ */
+export function iecEarth(input: EarthResistanceInput): number {
+  const { outerDiameterIn: De, depthIn, mu } = input;
+  if (!(De > 0) || !(2 * depthIn > De)) throw new Error("A conduit must be wholly below grade.");
+  const rho = input.hasConcrete ? input.rhoConcreteCcmPerW : input.rhoEarthCcmPerW;
+  const all = buriedLn(depthIn, De);
+  const near = Math.min(all, Math.log(Math.max(input.dxIn, De) / De));
+  const envelope = input.hasConcrete ? mu * perLn(input.rhoEarthCcmPerW - rho) * Math.LN10 * input.gb : 0;
+  return perLn(rho) * (near + mu * (all - near)) + envelope;
+}
+
+/** Between two conduits, or an outside heat source and a conduit. Sections 9.6.2 and 9.6.7: all of it at the loss factor. */
+export function iecMutual(input: { rhoEarthCcmPerW: number; mu: number; spacingIn: number; imageSpacingIn: number; concrete?: { rhoCcmPerW: number; gb: number } | null }): number {
+  const { spacingIn, imageSpacingIn, concrete, rhoEarthCcmPerW } = input;
+  if (!(spacingIn > 0) || !(imageSpacingIn > spacingIn)) throw new Error("Image spacing must exceed the center spacing.");
+  const rho = concrete ? concrete.rhoCcmPerW : rhoEarthCcmPerW;
+  return input.mu * (perLn(rho) * Math.log(imageSpacingIn / spacingIn) + (concrete ? perLn(rhoEarthCcmPerW - rho) * Math.LN10 * concrete.gb : 0));
+}
+
+/** Proximity loss of two conductors. Section 7.2.2.3. Three conductors use the same formula as Neher-McGrath. */
+export function iecProximityOfTwo(rdcOhmPerM: number, kp: number, frequencyHz: number, conductorDiameterM: number, spacingM: number): number {
+  if (!(spacingM > 0) || !(conductorDiameterM > 0)) return 0;
+  return 2.9 * besselLossFraction(besselArgument(rdcOhmPerM, kp, frequencyHz)) * (conductorDiameterM / spacingM) ** 2;
+}
+
+/**
+ * Shield eddy loss over I²Rdc. Section 8.4.5, for thin shields.
+ * None for shields bonded at both ends (8.3.5), or for a shield of wires (8.4.1).
+ * Cables in a row all take the loss of the middle one, which is the largest.
+ */
+export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOhmPerM: number; shieldMeanDiameterM: number; spacingM: number; frequencyHz: number; row: boolean }): number {
+  const { shieldResistanceOhmPerM: rs, conductorRdcOhmPerM: rdc, spacingM: s } = input;
+  if (!(rs > 0) || !(rdc > 0) || !(s > 0) || !(input.shieldMeanDiameterM > 0)) return 0;
+  const m = (2 * Math.PI * input.frequencyHz * 1e-7) / rs;
+  const g = input.shieldMeanDiameterM / (2 * s);
+  const first = ((input.row ? 6 : 3) * g * g * m * m) / (1 + m * m);
+  const second = input.row ? 0.86 * m ** 3.08 * g ** (1.4 * m + 0.7) : (1.14 * m ** 2.45 + 0.33) * g ** (0.92 * m + 1.66);
+  return (rs / rdc) * first * (1 + second);
+}
+
+/** What the method does not do yet. */
+export function iecScopeIssues(bank: NormalizedBank): Issue[] {
+  const say = (message: string, path: string) => ({ code: "IEC_SCOPE", message: `${IEC_LABEL}: ${message} Use Neher-McGrath for this bank.`, path });
+  const three = bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id);
+  const buried = bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => conduit.id);
+  return [
+    ...(three.length > 0 ? [say(`three-conductor cable is not calculated by this method (${three.join(", ")}).`, three[0]!)] : []),
+    ...(buried.length > 0 ? [say(`cable with no conduit is not calculated by this method (${buried.join(", ")}).`, buried[0]!)] : []),
+  ];
+}
+
+/** Said with every result of this method. */
+export const IEC_ASSUMPTIONS = [
+  "The method is IEC-style: built from G. J. Anders, Rating of Electric Power Cables (1997), chapters 4 and 7 to 9. It has not been checked against IEC 60287-1-1 or 60287-2-1, so it is labeled unverified.",
+  "Mutual heating uses the concrete thermal resistivity between conduits in the concrete, with the envelope correction. Without an envelope it uses the earth thermal resistivity.",
+  "For a loss factor below 1, a conduit's own heat past the fictitious diameter Dx, and all of its heat that reaches the other conduits, are at the loss factor.",
+  "The source gives no air-gap constants for PVC conduit. Nonmetallic conduit uses those for fiber duct, as Neher-McGrath does.",
+  "The air-gap temperature is the average of the cable surface and the inner conduit wall, updated each iteration.",
+  "Conductors that share a conduit are one external heat source at the conduit center.",
+];

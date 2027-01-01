@@ -4,7 +4,10 @@
  * The page and the report use it. A run still returns each warning by itself.
  */
 
-const AIR_GAP = /^((?:Reinforced: )?)Conduit (\S+) at x .*? in, depth [\d.]+ in: (.*?)\. (The Neher-McGrath air-gap correlation .*)$/;
+/** Notes that leave the user nothing to correct: the result is only less certain. */
+export const isAccuracyNote = (issue: { code: string }): boolean => issue.code === "AIR_GAP_RANGE" || issue.code === "IEC_ENVELOPE_SHAPE";
+
+const AIR_GAP = /^((?:Reinforced: )?)Conduit (\S+) at x .*? in, depth [\d.]+ in: (.*?)\. (The \S+ air-gap correlation .*)$/;
 const BAR = /^((?:Reinforced: )?)Bar (\S+) (cover is .*)$/;
 const COLUMN = /^((?:Reinforced: )?)Column (\d+): (.*)$/;
 

@@ -53,7 +53,7 @@ export function displayRun(input: {
     return { response: input.held!.response.result ? null : input.held!.response, stale: false, showNumbers: false };
   }
   const response = input.held!.response;
-  const showNumbers = Boolean(response.result?.normal?.final && response.result.method !== "iec-style");
+  const showNumbers = Boolean(response.result?.normal?.final);
   const stale = input.held!.stale || input.held!.fingerprint !== input.fingerprint;
   return { response, stale, showNumbers };
 }

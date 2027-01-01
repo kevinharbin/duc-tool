@@ -89,13 +89,13 @@ describe("schema and commands", () => {
     console.log(`Emergency hand direction: normal ${normalI.toFixed(2)} A at 75 °C, emergency ${emergI.toFixed(2)} A at 90 °C`);
   });
 
-  it("labels IEC-style, unverified and does not pretend it ran", () => {
+  it("labels a run as IEC-style, unverified", () => {
     const project = tinyBank();
     (project.banks[0] as { method: string }).method = "iec-style";
     const session = createSession();
     executeCommand(session, { command: "project.open", project });
     const ran = executeCommand(session, { command: "calc.run" });
-    expect(ran.ok).toBe(false);
+    expect(ran.ok).toBe(true);
     expect(ran.method).toBe("iec-style");
     expect(ran.verified).toBe(false);
     expect(ran.result?.methodLabel).toBe("IEC-style, unverified");

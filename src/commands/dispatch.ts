@@ -417,7 +417,6 @@ function reportProblem(session: Session, found: ReturnType<typeof rawBanks>[numb
   const errors = bankInputErrors(session, found.id);
   const bank = findBank(session, found.id);
   if (errors.length > 0 || !bank) return say("INPUTS", `Bank ${found.name} has inputs that are missing or cannot be read. Complete them, then export the report.`, errors);
-  if (bank.method === "iec-style") return null;
   const last = session.runs.get(found.id);
   const stale = last?.response.result != null && last.inputHash !== inputHash(session.document?.raw, found.bank);
   if (!last?.response.result || stale) {
@@ -501,8 +500,8 @@ function exportTables(session: Session, request: CommandRequest, format: "csv" |
   const layout = found ? bankLayout(root, found.id) : null;
   if (!document || !found || !project || !layout) return refuse("BANK", "Bank not found.");
   const iec = found.bank.method === "iec-style";
-  const problem = iec ? null : reportProblem(session, found)?.[0] ?? null;
-  const last = iec || problem ? undefined : session.runs.get(found.id)?.response;
+  const problem = reportProblem(session, found)?.[0] ?? null;
+  const last = problem ? undefined : session.runs.get(found.id)?.response;
   const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank, unitsOf(session.document?.raw), editorLibrary()?.row);
   const noResults = problem ? NO_RESULTS_REASON[problem.code] ?? problem.message : null;
   const warnings = noResults ? [{ code: "NO_RESULTS", message: `The file has no results. ${noResults}`, path: found.name }] : [];
@@ -545,7 +544,7 @@ function exportReport(session: Session, request: CommandRequest): CommandRespons
   const bank = findBank(session, found.id)!;
   const unvalidatedPaths = unvalidatedThermalPaths(document.provenance, banks.indexOf(found), found.bank, unitsOf(session.document?.raw), editorLibrary()?.row);
   const iec = bank.method === "iec-style";
-  const last = iec ? undefined : session.runs.get(found.id);
+  const last = session.runs.get(found.id);
   const result = last?.response.result;
   const loaded = (of: NormalizedBank | null) => {
     const loads = !of || !result || result.solveMode === "C" ? null : loadedBank(of);
@@ -731,7 +730,6 @@ function exportDrawing(session: Session, request: CommandRequest): CommandRespon
     if (!known) return refuse("LAYER", `There is no layer '${layer}'. Ask for ${DXF_OPTIONS.join(", ")}.`);
     if (known === "heat-map" && summary.solveMode === "B") return refuse("HEAT_MAP", "A mode B bank has no heat map, so it cannot be exported.");
     if (format !== "dxf") return refuse(known === "heat-map" ? "HEAT_MAP" : "LAYER", `The ${known} layer is only in a DXF drawing. Ask for dxf.`);
-    if (known !== "comments" && summary.method === "iec-style") return refuse(known === "heat-map" ? "HEAT_MAP" : "NO_RESULTS", "IEC-style, unverified. No calculation is run for this method, so there are no results to draw.");
     options.add(known);
   }
   const units = session.parsed?.project?.units === "si" ? "si" : "us";
@@ -801,16 +799,14 @@ function exportDrawings(session: Session, request: CommandRequest): CommandRespo
   const drawn = banks.map((found, i): DrawnBank => {
     const say = (code: string, message: string) => warnings.push({ code, message: `Bank ${found.name}: ${message}`, path: found.name });
     const summary = summaries(session).find((item) => item.id === found.id)!;
-    const iec = summary.method === "iec-style";
     const problem = reportProblem(session, found)?.[0] ?? null;
     const reason = problem ? NO_RESULTS_REASON[problem.code] ?? problem.message : "";
     if (problem) say(problem.code, reason);
-    const allowed = new Set([...options].filter((layer) => layer === "comments" || (!iec && !problem && !(layer === "heat-map" && summary.solveMode === "B"))));
+    const allowed = new Set([...options].filter((layer) => layer === "comments" || (!problem && !(layer === "heat-map" && summary.solveMode === "B"))));
     const leftOut = [...options].filter((layer) => !allowed.has(layer));
     // The warning about the results says it for a bank with a problem.
     if (!problem) for (const layer of leftOut) {
-      const why = iec ? "IEC-style, unverified, has no results" : "mode B has no heat map";
-      say("LAYER_LEFT_OUT", `drawn without the ${layer} layer, because ${why}.`);
+      say("LAYER_LEFT_OUT", `drawn without the ${layer} layer, because mode B has no heat map.`);
     }
     const sheets = bankSheets(session, found, allowed, packaging === "combined" ? taken : new Set());
     for (const issue of sheets.warnings) say(issue.code, issue.message);

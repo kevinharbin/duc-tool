@@ -9,7 +9,7 @@
   }
   let { banks, units }: Props = $props();
 
-  let run = $derived(banks.filter((bank) => bank.result?.normal?.final && bank.result.method !== "iec-style").map((bank) => ({ ...bank, normal: bank.result!.normal!, atLoad: bank.result!.solveMode === "C" })));
+  let run = $derived(banks.filter((bank) => bank.result?.normal?.final).map((bank) => ({ ...bank, normal: bank.result!.normal!, atLoad: bank.result!.solveMode === "C" })));
   let rows = $derived([...new Set(run.flatMap((bank) => bank.normal.circuits.map((item) => item.id)))].map((id) => {
     const cells = run.map((bank) => ({ bank, circuit: bank.normal.circuits.find((item) => item.id === id) ?? null }));
     // The same id with another cable is another circuit.
@@ -34,7 +34,7 @@
   {:else}
     <div class="table-wrap" data-all-banks>
       <table>
-        <thead><tr><th>Circuit</th>{#each run as bank (bank.id)}<th>{bank.name}{bank.stale ? " (STALE)" : ""}</th>{/each}</tr></thead>
+        <thead><tr><th>Circuit</th>{#each run as bank (bank.id)}<th>{bank.name}{bank.result?.verified ? "" : ` (${bank.result?.methodLabel})`}{bank.stale ? " (STALE)" : ""}</th>{/each}</tr></thead>
         <tbody>
           {#each rows as row (row.id)}
             <tr><td>{row.id}</td>{#each row.cells as cell (cell.key)}<td class={{ lowest: cell.lowest, over: cell.over }}>{cell.text}{cell.over ? " over limit" : ""}{cell.lowest ? " lowest" : ""}</td>{/each}</tr>

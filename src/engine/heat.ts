@@ -3,6 +3,7 @@
  * Thermal field of one solve state: gap, duct, earth, and mutual heating.
  */
 
+import { iecEarth, iecGap, iecLayer, iecMutual } from "./iec.ts";
 import type { Snapshot } from "./losses.ts";
 import type { Prepared } from "./prepare.ts";
 import type { MutualContribution } from "./report.ts";
@@ -49,8 +50,11 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
     const gap = bare
       ? { resistance: 0, circumscribingIn: 0, capped: false }
       : gapResistancePerTotalWatt(conduit.gap, conduit.tmC, conduit.gapCableOdIn, conduit.gapCableCount);
+    if (prep.iec && !bare) gap.resistance = iecGap(conduit.src.ductMedium, conduit.tmC, gap.circumscribingIn);
     const rduct = bare || !(conduit.wallIn > 0)
       ? 0
+      : prep.iec
+      ? (conduit.src.metallic || conduit.src.magnetic ? 0 : iecLayer(conduit.wallRho, conduit.odIn, conduit.idIn))
       : conduit.src.magnetic
         ? steelDuctWallPerTotalWatt(conduit.wallRho, conduit.odIn, conduit.idIn)
         : ductWallPerTotalWatt(conduit.wallRho, conduit.wallIn, conduit.odIn);
@@ -60,7 +64,7 @@ export function fieldOf(prep: Prepared, snap: Map<string, Snapshot>): Map<string
     const de = conduit.effectiveDiameterIn != null && conduit.effectiveDiameterIn > 0
       ? conduit.effectiveDiameterIn
       : conduit.odIn;
-    const earth = (mu: number) => earthResistancePerTotalWatt({
+    const earth = (mu: number) => (prep.iec ? iecEarth : earthResistancePerTotalWatt)({
       rhoConcreteCcmPerW: prep.rhoConcrete,
       rhoEarthCcmPerW: prep.rhoEarth,
       mu,
@@ -151,7 +155,7 @@ export function mutualRise(prep: Prepared, fields: Map<string, ThermalField>, wi
 
 /** Earth resistance between a line source and a point, thermal ohm-feet. */
 function lineOhmFt(prep: Prepared, mu: number, a: { xIn: number; depthIn: number }, b: { xIn: number; depthIn: number }): number {
-  return mutualResistancePerTotalWatt({
+  return (prep.iec ? iecMutual : mutualResistancePerTotalWatt)({
     rhoEarthCcmPerW: prep.rhoEarth,
     mu,
     spacingIn: Math.hypot(a.xIn - b.xIn, a.depthIn - b.depthIn),
@@ -174,7 +178,7 @@ export function sourceHeats(prep: Prepared, fields: Map<string, ThermalField>): 
       const steady = field?.qDielectric ?? 0;
       return sum + ((field?.qEarth ?? 0) - steady) * lineOhmFt(prep, from.mu, from, at[i]!) + (steady > 0 ? steady * lineOhmFt(prep, 1, from, at[i]!) : 0);
     }, 0);
-    return { ohmFt: 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: rise - fromCables };
+    return { ohmFt: prep.iec ? iecLayer(prep.rhoEarth, u + Math.sqrt(u * u - 1), 1) : 0.012 * prep.rhoEarth * Math.log10(u + Math.sqrt(u * u - 1)), riseC: rise - fromCables };
   });
   for (let pass = 0; pass < 30; pass++) {
     wanted.forEach((item, i) => {
@@ -217,7 +221,7 @@ function mutualBetween(prep: Prepared, fromId: string, toId: string, steady: boo
   const spacing = Math.hypot(to.xIn - from.xIn, to.depthIn - from.depthIn);
   const image = Math.hypot(to.xIn - from.xIn, to.depthIn + from.depthIn);
   if (!(spacing > 0) || !(image > spacing)) return 0;
-  return mutualResistancePerTotalWatt({
+  return (prep.iec ? iecMutual : mutualResistancePerTotalWatt)({
     rhoEarthCcmPerW: prep.rhoEarth,
     mu: steady ? 1 : from.mu,
     spacingIn: spacing,

@@ -98,14 +98,14 @@ describe("editor shell", () => {
     );
   });
 
-  it("shows the IEC notice and no result rows", () => {
+  it("shows the IEC-style notice with its result rows", () => {
     const project = exampleProject();
     project.banks[0]!.method = "iec-style";
     const session = createSession();
     executeCommand(session, { command: "project.open", project });
     const ran = executeCommand(session, { command: "calc.run", bankId: "DB-EX" });
     const got = executeCommand(session, { command: "bank.get", bankId: "DB-EX" });
-    expect(ran.ok).toBe(false);
+    expect(ran.ok).toBe(true);
     expect(ran.verified).toBe(false);
     const view = shellView({
       bank: got.bank!,
@@ -116,9 +116,8 @@ describe("editor shell", () => {
     });
     expect(view.iec).toBe(true);
     expect(view.notice).toBe(IEC_NOTICE);
-    expect(view.rows).toBeNull();
-    expect(view.notice).not.toMatch(/\d/);
-    expect(JSON.stringify(view.rows)).toBe("null");
+    expect(view.methodLabel).toBe("IEC-style, unverified");
+    expect(view.rows!.length).toBeGreaterThan(0);
   });
 
   it("hides the EXAMPLE DATA banner when every thermal value is cited and the run flags none", () => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Neher-McGrath steady-state solver. Modes A–D and steady-state emergency.
+ * Steady-state solver for both methods. Modes A–D and steady-state emergency.
  * Core spec section 5. Dielectric loss is counted for shielded cable.
  *
  * The iteration is a damped fixed-point loop on conductor temperature and
@@ -14,6 +14,7 @@
 import { sourceHeats, type ThermalField } from "./heat.ts";
 import { STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import { DEFAULT_MAX_ITERATIONS, DEFAULT_TIME_CAP_MS } from "./limits.ts";
+import { IEC_ASSUMPTIONS, IEC_LABEL } from "./iec.ts";
 import { IDLE_CURRENT_A, prepare, structuralIssues, type Prepared } from "./prepare.ts";
 import { AMP_TOL_A, safeRelax, type RelaxControl, type RelaxResult } from "./relax.ts";
 import {
@@ -75,12 +76,15 @@ interface SolveRuntime {
   shouldCancel?: () => boolean;
 }
 
-export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSolveReport {
-  const baseWarnings: Issue[] = [];
-  const assumptions: string[] = [
-    bank.circuits.some((circuit) => circuit.dielectricWPerM > 0)
-      ? "Dielectric loss is steady heat, so the earth outside the cable carries it at a loss factor of 1."
-      : "Dielectric loss is zero (Wd = 0).",
+/** How a method is named wherever it gives a result. */
+function named(bank: NormalizedBank): Pick<BankSolveReport, "method" | "methodLabel" | "verified"> {
+  return bank.method === "iec-style"
+    ? { method: "iec-style", methodLabel: IEC_LABEL, verified: false }
+    : { method: "neher-mcgrath", methodLabel: "Neher-McGrath", verified: true };
+}
+
+function neherAssumptions(bank: NormalizedBank): string[] {
+  return [
     "Neher-McGrath is the method. The IEC-style method is not run.",
     "Thermal-ohm-foot formulas use the rounded factor 0.012, not ln(10)/(2π·30.48) = 0.012023.",
     bank.envelope && bank.installation !== "duct-bank"
@@ -90,38 +94,23 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
     "Gap mean temperature is the average of the cable-surface temperature and the inner duct-wall temperature, updated each iteration.",
     "Conductors that share a conduit are one external heat source at the conduit center. Offsets inside the conduit are not given their own images.",
   ];
+}
 
-  if (bank.method === "iec-style") {
-    return {
-      ok: false,
-      final: false,
-      method: "iec-style",
-      methodLabel: "IEC-style, unverified",
-      verified: false,
-      solveMode: bank.solveMode,
-      units: "si",
-      inputHash: inputHash(bank),
-      warnings: [],
-      errors: [
-        {
-          code: "METHOD_NOT_IN_THIS_BUILD",
-          message: "IEC-style, unverified is not calculated in this build. Neher-McGrath is the validated reference method.",
-        },
-      ],
-      assumptions,
-      normal: null,
-      emergency: null,
-    };
-  }
+export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSolveReport {
+  const baseWarnings: Issue[] = [];
+  const assumptions: string[] = [
+    bank.circuits.some((circuit) => circuit.dielectricWPerM > 0)
+      ? "Dielectric loss is steady heat, so the earth outside the cable carries it at a loss factor of 1."
+      : "Dielectric loss is zero (Wd = 0).",
+    ...(bank.method === "iec-style" ? IEC_ASSUMPTIONS : neherAssumptions(bank)),
+  ];
 
   const structural = structuralIssues(bank);
   if (structural.errors.length > 0) {
     return {
       ok: false,
       final: false,
-      method: "neher-mcgrath",
-      methodLabel: "Neher-McGrath",
-      verified: true,
+      ...named(bank),
       solveMode: bank.solveMode,
       units: "si",
       inputHash: inputHash(bank),
@@ -141,9 +130,7 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
     return {
       ok: false,
       final: false,
-      method: "neher-mcgrath",
-      methodLabel: "Neher-McGrath",
-      verified: true,
+      ...named(bank),
       solveMode: bank.solveMode,
       units: "si",
       inputHash: inputHash(bank),
@@ -169,9 +156,7 @@ export function solveBank(bank: NormalizedBank, options?: SolveOptions): BankSol
   return {
     ok,
     final,
-    method: "neher-mcgrath",
-    methodLabel: "Neher-McGrath",
-    verified: true,
+    ...named(bank),
     solveMode: bank.solveMode,
     units: "si",
     inputHash: inputHash(bank),
@@ -266,9 +251,7 @@ function emptyRating(bank: NormalizedBank, rating: RatingKind): RatingReport {
     ok: false,
     final: false,
     rating,
-    method: "neher-mcgrath",
-    methodLabel: "Neher-McGrath",
-    verified: true,
+    ...named(bank),
     solveMode: bank.solveMode,
     iterations: 0,
     residualC: 0,
@@ -310,7 +293,7 @@ function noteAirGapValidity(prep: Prepared, fields: Map<string, ThermalField>): 
     prep.warnings.push({
       code: "AIR_GAP_RANGE",
       path: id,
-      message: `${where}: ${reasons.join("; ")}. The Neher-McGrath air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged. ${AIR_GAP_RANGE_SOURCE}.`,
+      message: `${where}: ${reasons.join("; ")}. The ${prep.iec ? "IEC-style" : "Neher-McGrath"} air-gap correlation was fitted for equivalent diameters of about 1–4 in and a cable-to-duct drop near 20 °C. The gap formula is unchanged. ${AIR_GAP_RANGE_SOURCE}.`,
     });
   }
 }
@@ -779,9 +762,7 @@ function finish(
     ok: final,
     final,
     rating,
-    method: "neher-mcgrath",
-    methodLabel: "Neher-McGrath",
-    verified: true,
+    ...named(bank),
     solveMode: bank.solveMode,
     iterations: relaxed.iterations,
     residualC: relaxed.residualC,

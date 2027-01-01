@@ -6,6 +6,7 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
+import { IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -118,6 +119,8 @@ export interface WorkCircuit {
 }
 
 export interface Prepared {
+  /** IEC-style rather than Neher-McGrath. iec.ts has what differs. */
+  iec: boolean;
   conductors: Map<string, WorkConductor>;
   conduits: Map<string, WorkConduit>;
   circuits: Map<string, WorkCircuit>;
@@ -146,6 +149,7 @@ export interface Prepared {
 export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warnings: Issue[] } {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
+  if (bank.method === "iec-style") errors.push(...iecScopeIssues(bank));
   const sized = sizeIssues(normalizedSize(bank));
   errors.push(...sized.errors);
   warnings.push(...sized.warnings);
@@ -338,6 +342,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
   const rhoEarth = bank.earthRhoKmPerW / 0.01;
   const rhoConcrete = bank.concreteRhoKmPerW / 0.01;
   const hasConcrete = bank.installation === "duct-bank";
+  const iec = bank.method === "iec-style";
   let alpha: number;
   if (bank.diffusivity.mode === "from-rho") {
     alpha = diffusivityFromRho(rhoEarth);
@@ -363,6 +368,10 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     const widthIn = bank.envelope.widthM * IN_PER_M;
     const heightIn = bank.envelope.heightM * IN_PER_M;
     rbIn = equivalentRadiusIn(widthIn, heightIn);
+    const ratio = Math.max(widthIn / heightIn, heightIn / widthIn);
+    if (iec && ratio > IEC_ENVELOPE_RATIO_MAX) {
+      warnings.push({ code: "IEC_ENVELOPE_SHAPE", message: `${IEC_LABEL}: the concrete is ${ratio.toFixed(1)} times as ${widthIn > heightIn ? "wide as it is high" : "high as it is wide"}. The formula for its effect holds up to ${IEC_ENVELOPE_RATIO_MAX} to 1, so the result is less certain. It tends to be low where the earth ρ is above the concrete ρ.` });
+    }
     depthToCenterIn = (bank.envelope.topDepthM + bank.envelope.heightM / 2) * IN_PER_M;
     gb = geometricFactorGb(depthToCenterIn, rbIn);
     if (gb == null) {
@@ -519,16 +528,20 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
 
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
   if (steel.length > 0) {
-    assumptions.push(
+    if (iec) assumptions.push(
+      `In magnetic steel conduit, skin, proximity and shield loss are ${IEC_STEEL_CABLE_LOSS_FACTOR} times their value outside it (Anders, section 7.2.2.4). The source gives that for skin and proximity loss, and it is used for shield loss too. Conduit wall loss uses the formulas of section 8.3.7. ${STEEL_CONDUIT_EXTRAPOLATED}`,
+    );
+    else assumptions.push(
       `In magnetic steel conduit, skin, proximity and shield loss are ${MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR} times their value outside it. ${STEEL_CONDUIT_LOSS_SOURCE} ${STEEL_CONDUIT_EXTRAPOLATED}`,
     );
   }
-  if (steel.some((conduit) => conduit.pipeLossFactor == null)) {
+  if (!iec && steel.some((conduit) => conduit.pipeLossFactor == null)) {
     assumptions.push(
       "Steel conduit wall loss Yp uses the conductor spacing, the conduit inside diameter and Rdc (Neher-McGrath, AIEE 57-660, Calculation of Losses). A flat set, or a 1/C set whose arrangement is neither entered nor known from the drawing, uses the cradled formula. The formulas come from tests on pipe of about 8 in with three-phase cables; trade-size conduit is an extrapolation. Set pipeLossFactor to override Yp.",
     );
   }
-  if (bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {
+  if (iec && bank.conduits.some((conduit) => conduit.metallic || conduit.magnetic)) assumptions.push("The thermal resistance of a metal conduit wall is taken as zero.");
+  if (!iec && bank.conduits.some((conduit) => conduit.magnetic && !conduit.directBuried && conduit.outerDiameterM > conduit.innerDiameterM)) {
     assumptions.push(
       `A magnetic steel conduit wall uses T = (ρ_th / 2π) · ln(Do/Di), evaluated as 0.012·ρ·log10(Do/Di) thermal ohm-ft per total watt (ρ in °C·cm/W). Reported Rd is that value times the phase count. Omitted wallRho uses 0.020 K·m/W (2.0 °C·cm/W). ${STEEL_WALL_THERMAL_RESISTIVITY_SOURCE}. A supplied wallRho replaces that resistivity.`,
     );
@@ -632,6 +645,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
   });
 
   return {
+    iec,
     conductors,
     conduits,
     circuits,
