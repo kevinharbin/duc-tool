@@ -356,7 +356,7 @@ in a row, or split    λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.
 ```
 
   The row formula is the one for the middle cable, used for all three, which is the cautious choice. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
-- **Magnetic steel conduit**: skin and proximity are 1.5 times their value outside it, section 7.2.2.4, where Neher-McGrath uses 1.7. The source gives 1.5 for skin and proximity. This build uses it for shield loss too. Wall loss uses the coefficients of section 6.
+- **Magnetic steel conduit**: skin, proximity, and shield loss are 1.5 times their value outside it, where Neher-McGrath uses 1.7. Section 7.2.2.4 gives 1.5 for skin and proximity. For shields, section 8.3.5.7 prints 1.7, and the note to section 8.3.5.6 says an amendment to the IEC standard was to change it to 1.5. Wall loss uses the coefficients of section 6.
 
 The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.
 

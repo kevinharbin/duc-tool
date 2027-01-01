@@ -529,7 +529,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
   const steel = bank.conduits.filter((conduit) => conduit.magnetic && !conduit.directBuried);
   if (steel.length > 0) {
     if (iec) assumptions.push(
-      `In magnetic steel conduit, skin, proximity and shield loss are ${IEC_STEEL_CABLE_LOSS_FACTOR} times their value outside it (Anders, section 7.2.2.4). The source gives that for skin and proximity loss, and it is used for shield loss too. Conduit wall loss uses the formulas of section 8.3.7. ${STEEL_CONDUIT_EXTRAPOLATED}`,
+      `In magnetic steel conduit, skin, proximity and shield loss are ${IEC_STEEL_CABLE_LOSS_FACTOR} times their value outside it (Anders, section 7.2.2.4 for skin and proximity, and the note to section 8.3.5.6 for shields, which says the older 1.7 was to become 1.5). Conduit wall loss uses the formulas of section 8.3.7. ${STEEL_CONDUIT_EXTRAPOLATED}`,
     );
     else assumptions.push(
       `In magnetic steel conduit, skin, proximity and shield loss are ${MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR} times their value outside it. ${STEEL_CONDUIT_LOSS_SOURCE} ${STEEL_CONDUIT_EXTRAPOLATED}`,

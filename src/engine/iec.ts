@@ -19,7 +19,7 @@ import { kmPerWToThermalOhmFt, M_PER_IN } from "./units.ts";
 
 export const IEC_LABEL = "IEC-style, unverified";
 
-/** Skin and proximity loss in a steel conduit, against the same cables outside it. Section 7.2.2.4. */
+/** Skin, proximity and shield loss in a steel conduit, against the same cables outside it. Section 7.2.2.4 and the note to 8.3.5.6. */
 export const IEC_STEEL_CABLE_LOSS_FACTOR = 1.5;
 
 /** The envelope formula holds for a concrete section up to this many times as long one way as the other. Section 9.6.5.1. */
