@@ -18,6 +18,7 @@ export const HELP = {
   cover: "Concrete between a face of the bank and the outside of the nearest conduit.",
   method: "How heat is worked out. Neher-McGrath is the validated method and the default. 'IEC-style, unverified' is built from public secondary sources and has not been checked against the IEC standard. It covers single-conductor cable and three-conductor cable with no shields, in conduit or laid in the earth. For the same inputs it is usually close to Neher-McGrath. In steel conduit with heavy shields it can be several percent higher, because it counts less extra loss there.",
   terminationLimit: "The highest temperature that the equipment terminals allow [NEC 110.14(C)]. The normal rating of every cable of 2 kV or less in this bank stays within it. A lower limit on one circuit still counts. Medium-voltage cables keep their own limit, and so does every emergency rating.",
+  frequency: "Frequency of the power system. North America uses 60 Hz. Much of South America, and Europe, use 50 Hz. It changes the extra loss in the conductors, the shields, and steel conduit, so 50 Hz gives a slightly higher ampacity. A new bank takes the frequency of the bank before it.",
   solveMode: "What the run looks for. A raises every circuit by the same share until one reaches its limit. B finds each circuit's own limit. C keeps the entered loads and finds temperatures. D follows each circuit's own load setting.",
 
   // Project
