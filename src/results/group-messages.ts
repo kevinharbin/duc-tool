@@ -5,7 +5,7 @@
  */
 
 /** Notes that leave the user nothing to correct: the result is only less certain. */
-export const isAccuracyNote = (issue: { code: string }): boolean => issue.code === "AIR_GAP_RANGE" || issue.code === "IEC_ENVELOPE_SHAPE";
+export const isAccuracyNote = (issue: { code: string }): boolean => issue.code === "AIR_GAP_RANGE";
 
 const AIR_GAP = /^((?:Reinforced: )?)Conduit (\S+) at x .*? in, depth [\d.]+ in: (.*?)\. (The \S+ air-gap correlation .*)$/;
 const BAR = /^((?:Reinforced: )?)Bar (\S+) (cover is .*)$/;

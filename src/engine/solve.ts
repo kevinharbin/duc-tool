@@ -810,10 +810,6 @@ function finish(
       message: `Stopped after ${relaxed.iterations} iterations (residual ${residualC} °C, ${residualA} A). ${worstPosition(prep)} Not a final result.`,
     });
   }
-  if (prep.gb == null && prep.hasConcrete) {
-    // already recorded
-  }
-
   return {
     ok: final,
     final,

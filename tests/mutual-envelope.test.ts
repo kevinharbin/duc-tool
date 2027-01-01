@@ -6,6 +6,7 @@
  * Every input here is made up for the test.
  */
 import { describe, expect, it } from "vitest";
+import { envelopeAddition } from "../src/engine/envelope.ts";
 import { solveBank } from "../src/engine/index.ts";
 import { mutualResistancePerTotalWatt } from "../src/engine/thermal.ts";
 import { parseProject } from "../src/schema/parse.ts";
@@ -110,6 +111,28 @@ describe("mutual heating in a concrete envelope", () => {
     const error = (bank.external[hottest]! - expected) / expected;
     console.log(`${size}x${size} ${earthRho}/${concreteRho}: ${bank.external[hottest]!.toFixed(3)} vs ${expected.toFixed(3)} K·m/W, ${(100 * error).toFixed(2)}%`);
     expect(Math.abs(error)).toBeLessThan(0.02);
+  });
+
+  // Concrete 11.5 in high and 41.5 in or 64 in wide, and the same on end.
+  it.each([
+    [5, 1, 90, 55],
+    [8, 1, 90, 55],
+    [8, 1, 55, 100],
+    [1, 6, 120, 60],
+  ])("%i by %i bank, past the shape Gb stands for, matches at every conduit at earth %i, concrete %i", (columns, rows, earthRho, concreteRho) => {
+    const bank = solve(columns, rows, earthRho, concreteRho);
+    for (const at of [0, Math.floor(bank.external.length / 2)]) {
+      const expected = reference(bank, at, earthRho, concreteRho);
+      expect(Math.abs(bank.external[at]! / expected - 1)).toBeLessThan(0.005);
+    }
+  });
+
+  it("adds nothing at equal resistivities, and the same from one conduit to another as back", () => {
+    const shape = { widthIn: 64, heightIn: 11.5, topIn: 30 };
+    const points = [{ xIn: 5.75, depthIn: 35.75 }, { xIn: 35, depthIn: 37 }];
+    expect(envelopeAddition(shape, points, 0.9, 0.9)).toEqual([[0, 0], [0, 0]]);
+    const [[, there], [back]] = envelopeAddition(shape, points, 0.55, 0.9) as [[number, number], [number, number]];
+    expect(there).toBeCloseTo(back, 3);
   });
 
   it("puts the load factor on the envelope term and on the path beyond Dx", () => {
