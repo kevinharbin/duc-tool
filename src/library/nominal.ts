@@ -10,6 +10,7 @@ import { isRaw, type Raw } from "../schema/layout.ts";
 import type { UnitSystem } from "../schema/unit-fields.ts";
 import { isOffer, offeredText, offeredValues } from "./offered-values.ts";
 import { rowLabel, sizeRank } from "./picker.ts";
+import { familySet } from "./size-set.ts";
 import { cableFromRow, isShieldedRow, rowProblem } from "./to-cable.ts";
 import { NOMINAL_CHOICES } from "./nominal-choices.ts";
 import type { CableRow } from "./types.ts";
@@ -21,17 +22,18 @@ export type NominalKind = Record<NominalLevel, string>;
 const LABELS: Record<NominalLevel, string> = { voltage: "Voltage", insulation: "Insulation level", type: "Type", material: "Conductor", size: "Size" };
 /** In the order they are listed. The first insulation level that exists is the default. */
 const ORDER: Record<Exclude<NominalLevel, "size">, string[]> = {
-  voltage: ["600 V", "5/8 kV", "15 kV", "25 kV", "35 kV"],
+  voltage: ["600 V", "5/8 kV", "15 kV", "25 kV", "35 kV", "0.6/1 kV", "3.6/6 kV", "6/10 kV", "8.7/15 kV", "12/20 kV", "18/30 kV"],
   insulation: ["", "133%", "5 kV at 133%, or 8 kV at 100%", "8 kV at 133%", "100%", "5 kV at 100%"],
   type: [
     "Single conductors, THHN/THWN-2", "Single conductors, XHHW-2", "Single conductors, RHH/RHW-2/USE-2", "Three-conductor tray cable, XHHW-2", "Three-conductor VFD cable",
     "Single conductors, tape shield", "Three-conductor cable, tape shield",
+    "Single conductors, XLPE", "Three-conductor cable, XLPE", "Single conductors, XLPE, tape screen", "Three-conductor cable, XLPE, tape screens",
   ],
   material: ["Cu", "Al"],
 };
-const [THHN, XHHW, RHH, TRAY, VFD, MV_SINGLE, MV_THREE] = ORDER.type as [string, string, string, string, string, string, string];
+const [THHN, XHHW, RHH, TRAY, VFD, MV_SINGLE, MV_THREE, METRIC_SINGLE, METRIC_THREE, METRIC_MV_SINGLE, METRIC_MV_THREE] = ORDER.type as [string, string, string, string, string, string, string, string, string, string, string];
 /** Families that are not here have no nominal cable. */
-const TYPE_OF: Record<string, string> = { L1: THHN, L2: XHHW, L3: RHH, L4: TRAY, L6: VFD, M1: MV_SINGLE, M6: MV_SINGLE, M2: MV_THREE };
+const TYPE_OF: Record<string, string> = { L1: THHN, L2: XHHW, L3: RHH, L4: TRAY, L6: VFD, M1: MV_SINGLE, M6: MV_SINGLE, M2: MV_THREE, L7: METRIC_SINGLE, L8: METRIC_THREE, M7: METRIC_MV_SINGLE, M8: METRIC_MV_THREE };
 
 /** The kind of a row, or null when the row cannot stand for one. */
 export function nominalKind(row: CableRow): NominalKind | null {
@@ -39,6 +41,7 @@ export function nominalKind(row: CableRow): NominalKind | null {
   const material = row.cond_material === "Al" ? "Al" : row.cond_material?.startsWith("Cu") ? "Cu" : null;
   if (!type || !material || !row.cond_size || (row.cores !== 1 && row.cores !== 3)) return null;
   const kind = { type, material, size: row.cond_size };
+  if (familySet(row.family) === "metric") return { voltage: String(row.voltage_rating), insulation: "", ...kind };
   if (/^L/.test(row.family!)) return { voltage: "600 V", insulation: "", ...kind };
   const rating = String(row.voltage_rating ?? "");
   const level = String(row.insulation_level_pct ?? "");

@@ -128,10 +128,14 @@ describe("built-in cable library", () => {
       "L4.json",
       "L5.json",
       "L6.json",
+      "L7.json",
+      "L8.json",
       "M1.json",
       "M2.json",
       "M5.json",
       "M6.json",
+      "M7.json",
+      "M8.json",
     ]);
     const seen = new Map<string, string>();
     const dupes: string[] = [];
@@ -147,7 +151,7 @@ describe("built-in cable library", () => {
       }
     }
     expect(dupes).toEqual([]);
-    expect(seen.size).toBe(722);
+    expect(seen.size).toBe(965);
   });
 
   it("gives every row a sheet id, page, revision or date, and URL", () => {
@@ -219,7 +223,7 @@ describe("built-in cable library", () => {
     const calculable = lv.filter((row) => num(row, "cond_od_in") && num(row, "ins_thk_mil"));
     expect(calculable.filter((row) => num(row, "ins_od_in") == null).map((row) => row.id)).toEqual([]);
     const calculated = lv.filter((row) => kindOf(row) === "calculated");
-    expect(calculated.length).toBe(237);
+    expect(calculated.length).toBe(255);
     for (const row of calculated) {
       expect(num(row, "ins_od_in"), row.id).toBeCloseTo(sum(row), 4);
       expect((row.ins_od_source as Record<string, unknown>).vendor_data, row.id).toBe(false);

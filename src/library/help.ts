@@ -27,6 +27,7 @@ export const HELP = {
   engineer: "The engineer responsible for this project.",
   projectComments: "Where values came from, the assumptions made, and the site standards or specifications to follow. It is saved in the file, printed in the report of every bank, and does not affect the results.",
   codeEdition: "The electrical code edition the project is designed to. It is a record only: the checks here follow the 2026 edition.",
+  sizes: "Which built-in cables and conduits the lists offer. You can change it at any time. Cables and conduits you add yourself are always offered.",
   units: "How plain numbers are read and shown. Switching writes the old unit onto the values already entered, so no result changes.",
 
   // Array layout

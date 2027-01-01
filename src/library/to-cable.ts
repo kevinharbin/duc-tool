@@ -8,6 +8,7 @@
 import { awgDiameterMil } from "../engine/units.ts";
 import { defaultAlpha, scaleResistance } from "../engine/electrical.ts";
 import { coreAssemblyForRow } from "./core-assembly.ts";
+import { familySet } from "./size-set.ts";
 import type { CableRow } from "./types.ts";
 import { builtInGrounds, cellNumber, cellText, ratedKv, VENDOR_COLUMNS, type VendorRow } from "./vendor-csv.ts";
 import { blank } from "../schema/raw.ts";
@@ -212,18 +213,21 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
 /** Sheet value first, then the Core spec section 3 defaults: MV-105 140 °C, LV thermoset 130 °C, LV thermoplastic none. */
 function emergencyLimit(row: CableRow): { value: number; source: "datasheet" | "default-standard" } | null {
   if (typeof row.temp_emerg_C === "number") return { value: row.temp_emerg_C, source: "datasheet" };
+  // The defaults are for cable to North American standards.
+  if (familySet(row.family) === "metric") return null;
   if (/^M/.test(row.family ?? "") && row.temp_normal_C === 105) return { value: 140, source: "default-standard" };
   if (/^L/.test(row.family ?? "") && /XLPE|EPR/.test(row.ins_material ?? "")) return { value: 130, source: "default-standard" };
   return null;
 }
 
 /**
- * Outside diameter of a ground wire, inches, from the L1 single-conductor rows
+ * Outside diameter of a ground wire, inches, from the L1 single-conductor rows,
+ * or the L7 ones for a size in mm²,
  * of the same size and metal: the conductor when bare, the whole wire when
  * insulated. Null when no row has that size.
  */
 export function groundDiameter(rows: readonly CableRow[], size: string, material: string, bare: boolean): { odIn: number; rowId: string } | null {
-  const row = rows.find((item) => item.family === "L1" && item.cores === 1 && item.cond_size === size && item.cond_material === material);
+  const row = rows.find((item) => item.family === (/mm²$/.test(size) ? "L7" : "L1") && item.cores === 1 && item.cond_size === size && item.cond_material === material);
   const odIn = bare ? row?.cond_od_in : row?.overall_od_in;
   return row && typeof odIn === "number" ? { odIn, rowId: row.id } : null;
 }

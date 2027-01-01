@@ -117,11 +117,11 @@ describe("dielectric loss", () => {
       }
       shielded += 1;
       kv.add(made.value.cable.ratedKv);
-      expect(made.value.cable.insulationLossFactor, row.id).toBe(row.family === "M6" ? 0.0003 : 0.008);
+      expect(made.value.cable.insulationLossFactor, row.id).toBe(/^M[678]$/.test(row.family!) ? 0.0003 : 0.008);
       if (row.voltage_rating === "5 kV 133% / 8 kV 100%") expect(made.value.cable.ratedKv, row.id).toBe(8);
     }
     expect(shielded).toBeGreaterThan(200);
-    expect([...kv].sort((a, b) => Number(a) - Number(b))).toEqual([5, 8, 15, 25, 35]);
+    expect([...kv].sort((a, b) => Number(a) - Number(b))).toEqual([5, 6, 8, 10, 15, 20, 25, 30, 35]);
     // By hand for one 15 kV cable, from the diameters its circuit holds.
     const low = bank(["SW-46301-1_0-672622"]);
     const [outer, inner] = [cableOf(low).dielectricOuterDiameter, cableOf(low).dielectricInnerDiameter].map((value) => parseFloat(String(value)));

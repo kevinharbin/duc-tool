@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** The conduit and spacer rows with their citations. A copy becomes a project row that can be edited. */
+  import { sizeText } from "../library/conduits.ts";
   import type { CommandRequest, CommandResponse } from "../commands/dispatch.ts";
   import { readConduitCsv } from "../library/conduit-csv.ts";
   import type { CellIssue } from "../library/vendor-csv.ts";
@@ -99,7 +100,7 @@
       <tbody>
         {#each types as type (type.id)}
           <tr>
-            <td>{type.tradeSize} in {type.materialLabel}{own.has(type.id) ? " (project)" : ""}</td><td>{type.odIn}</td><td>{type.wallIn}</td><td>{(type.odIn - 2 * type.wallIn).toFixed(3)}</td>
+            <td>{sizeText(type)} {type.materialLabel}{own.has(type.id) ? " (project)" : ""}</td><td>{type.odIn}</td><td>{type.wallIn}</td><td>{(type.odIn - 2 * type.wallIn).toFixed(3)}</td>
             <td class="notes">{type.source || "EXAMPLE DATA"}</td>
             <td><button type="button" disabled={locked} aria-label={`Copy ${type.id} to the project`} onclick={() => send({ command: "conduitType.add", copyOf: type.id })}>Copy</button>{#if own.has(type.id)} <button type="button" aria-label={`Edit ${type.id}`} aria-expanded={openId === type.id} onclick={() => (openId = openId === type.id ? null : type.id)}>{openId === type.id ? "Close" : "Edit"}</button>{/if}</td>
           </tr>

@@ -62,7 +62,7 @@ describe("nominal cables", () => {
     expect(pick({ voltage: "5/8 kV" }).levels[1]!.selected).toBe("5 kV at 133%, or 8 kV at 100%");
     // Low voltage has no insulation level to ask for.
     expect(pick(LV).levels.map((level) => level.level)).toEqual(["voltage", "type", "material", "size"]);
-    expect(pick({}).levels[0]!.choices).toEqual(["600 V", "5/8 kV", "15 kV", "25 kV", "35 kV"]);
+    expect(pick({}).levels[0]!.choices).toEqual(["600 V", "5/8 kV", "15 kV", "25 kV", "35 kV", "0.6/1 kV", "3.6/6 kV", "6/10 kV", "8.7/15 kV", "12/20 kV", "18/30 kV"]);
   });
 
   it("keep a lower choice only while it still exists", () => {

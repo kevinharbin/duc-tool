@@ -24,6 +24,7 @@
   import Term from "./Term.svelte";
   import Field from "./Field.svelte";
   import { carryValues, fillValues, isOffer, OFFERED_RHO_SOURCE, offeredText } from "../library/offered-values.ts";
+  import { sizeSetOf } from "../library/size-set.ts";
   import { selectionOf, sizeRank, sourceTag } from "../library/picker.ts";
   import { diametersWith } from "../library/duct-checks.ts";
   import { parallelSizeWarnings } from "../library/parallel-size.ts";
@@ -60,7 +61,7 @@
   }
   let { bankId, circuits, conduits, conduit, layout, standards, report, units, locked, changed, edit, session, raw }: Props = $props();
 
-  const GROUND_SIZES = [...new Set<string>(builtinCables.filter((row) => row.family === "L1" && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean).sort((a, b) => sizeRank(a) - sizeRank(b));
+  let groundSizes = $derived([...new Set<string>(builtinCables.filter((row) => row.family === (sizeSetOf(raw) === "metric" ? "L7" : "L1") && row.cores === 1).map((row) => row.cond_size ?? ""))].filter(Boolean).sort((a, b) => sizeRank(a) - sizeRank(b)));
 
   let conduitIds = $derived(conduits.map((item) => item.id));
   let conduitId = $derived(conduit?.id ?? null);
@@ -556,7 +557,7 @@
       <p class="ground">
         <select data-tip="groundSize" aria-label={`Ground size for ${id}`} bind:value={groundSize[id]} disabled={locked}>
           <option value={undefined}>Size</option>
-          {#each GROUND_SIZES as size (size)}<option value={size}>{size}</option>{/each}
+          {#each groundSizes as size (size)}<option value={size}>{size}</option>{/each}
         </select>
         <label class="check" data-tip="groundBare"><input type="checkbox" checked={groundBare[id] ?? true} disabled={locked} onchange={(event) => (groundBare[id] = event.currentTarget.checked)} /> <span class="tip">Bare</span></label>
         <button type="button" disabled={locked} onclick={() => addGround(circuit)}>Add ground</button>

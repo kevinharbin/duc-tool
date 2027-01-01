@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** The findings of a trial with three typical banks prepared in the tool, 2026-12-24. */
+import { familySet } from "../src/library/size-set.ts";
 import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
@@ -166,7 +167,7 @@ describe("cable picker", () => {
   it("leaves out cables that cannot be calculated, and fills in single choices", () => {
     const plain = pick({});
     const short = pick({}, { usableOnly: true });
-    expect(short.hiddenRowCount).toBe(builtinCables.filter((row) => rowProblem(row)).length);
+    expect(short.hiddenRowCount).toBe(builtinCables.filter((row) => rowProblem(row) && familySet(row.family) === "us").length);
     expect(short.picker!.levels[0]!.choices.some((choice) => choice.unusableCount > 0)).toBe(false);
     expect(plain.picker!.levels[0]!.choices.some((choice) => choice.value === "L5")).toBe(true);
     expect(short.picker!.levels[0]!.choices.some((choice) => choice.value === "L5")).toBe(false);

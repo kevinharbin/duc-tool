@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
+  import type { SizeSet } from "../library/size-set.ts";
   import type { Snippet } from "svelte";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
-  import { CONDUIT_MATERIALS, findConduitType, pvcWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
+  import { sizeText, CONDUIT_MATERIALS, findConduitType, pvcWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, LayoutConduit, Raw } from "../schema/layout.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -27,6 +28,8 @@
     fixed: boolean;
     /** Built-in types and the project's own. */
     types: ConduitType[];
+    /** The set of built-in conduits the project offers. */
+    sizeSet: SizeSet;
     units: "us" | "si";
     locked: boolean;
     selectedId: string | null;
@@ -43,9 +46,12 @@
     /** The circuits of the conduit, for the new layout. It leaves out the list, which the tables have, and puts the chosen conduit first. */
     circuitPanel?: Snippet;
   }
-  let { bankId, conduits, circuits, layout, standards, checks, fixed, types, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry, circuitPanel }: Props = $props();
+  let { bankId, conduits, circuits, layout, standards, checks, fixed, types, sizeSet, units, locked, selectedId, placing, origin, changed, edit, onselect, onplacing, ongeometry, circuitPanel }: Props = $props();
 
-  let material = $state<ConduitMaterial | "project" | "other" | "none">("sch40-pvc");
+  // A material of the other set gives way to the first one of the set the project offers.
+  let materials = $derived(CONDUIT_MATERIALS.filter((item) => item.set === sizeSet));
+  let chosen = $state<ConduitMaterial | "project" | "other" | "none">("sch40-pvc");
+  let material = $derived(CONDUIT_MATERIALS.some((item) => item.id === chosen) && !materials.some((item) => item.id === chosen) ? materials[0]!.id : chosen);
   let beside = $state(false);
   let outside = $derived(!layout.noConcrete && (fixed || beside));
   let size = $state("");
@@ -115,7 +121,7 @@
   function typeLabel(conduit: Raw): string {
     if (conduit.directBuried === true) return "No conduit";
     const type = findConduitType(shown(conduit.typeId), types);
-    return type ? `${type.tradeSize} in ${type.materialLabel}` : "Entered size";
+    return type ? `${sizeText(type)} ${type.materialLabel}` : "Entered size";
   }
 
   const HEADS = [["id", "Id"], ["type", "Type"], ["x", "x"], ["y", "y"]] as const;
@@ -258,8 +264,8 @@
 {#if !fixed && !layout.noConcrete}<label class="check" data-tip="besideConcrete"><input type="checkbox" bind:checked={beside} disabled={locked} /> <span class="tip">Beside the concrete, in the earth</span></label>{/if}
 <div class="grid">
   <label data-tip="conduitType"><span class="tip">Type</span>
-    <select bind:value={material} disabled={locked} onchange={() => { size = ""; onplacing(null); }}>
-      {#each CONDUIT_MATERIALS as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
+    <select value={material} disabled={locked} onchange={(event) => { chosen = event.currentTarget.value as typeof chosen; size = ""; onplacing(null); }}>
+      {#each materials as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
       {#if types.some((type) => type.material === "project")}<option value="project">Project types</option>{/if}
       <option value="other">Other</option>
       <option value="none">No conduit (cable in earth)</option>
@@ -273,7 +279,7 @@
     <label data-tip="tradeSize"><span class="tip">Trade size</span>
       <select bind:value={size} disabled={locked} onchange={() => onplacing(null)}>
         <option value="">Choose</option>
-        {#each sizes as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.material === "project" ? type.materialLabel : ""} (OD {type.odIn})</option>{/each}
+        {#each sizes as type (type.id)}<option value={type.id}>{sizeText(type)} {type.material === "project" ? type.materialLabel : ""} (OD {type.odIn})</option>{/each}
       </select>
     </label>
   {/if}

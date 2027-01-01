@@ -18,7 +18,7 @@ describe("built-in rows", () => {
   it("cites a source on every row", () => {
     for (const row of [...CONDUIT_TYPES, ...SPACERS]) expect(row.source.length, row.id).toBeGreaterThan(10);
     expect(new Set(SPACERS.map((row) => row.id)).size).toBe(SPACERS.length);
-    expect(CONDUIT_TYPES).toHaveLength(35);
+    expect(CONDUIT_TYPES).toHaveLength(35 + 11);
     expect(SPACERS).toHaveLength(19 + 14);
   });
 

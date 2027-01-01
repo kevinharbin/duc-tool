@@ -16,7 +16,7 @@ import { ABOUT, BONDING } from "../library/help.ts";
 import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredAssumptions, offeredRhos, usesPvcWall } from "../library/offered-values.ts";
 import { nominalAssumptions } from "../library/nominal.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
-import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
+import { PVC_WALL_LINE, pvcWallRho, sizeText as conduitSizeText, type ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
 import { groupMessages, isAccuracyNote } from "../results/group-messages.ts";
 import { groupFlags } from "../results/example-data.ts";
@@ -265,7 +265,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     return {
       type,
       place,
-      size: place?.buried ? "No conduit" : type ? `${type.tradeSize} in` : place ? `${length(place.innerDiameterM)} ID` : DASH,
+      size: place?.buried ? "No conduit" : type ? conduitSizeText(type) : place ? `${length(place.innerDiameterM)} ID` : DASH,
       material: place?.buried ? "Cable in the earth" : type?.materialLabel ?? (conduit.metallic === false ? "Nonmetallic" : conduit.magnetic === false ? "Metallic, nonmagnetic" : "Metallic"),
     };
   };

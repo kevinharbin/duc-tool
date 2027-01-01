@@ -3,7 +3,7 @@
   /** Rows, columns and spacing. Each Apply is one command. */
   import Term from "./Term.svelte";
   import { gridOf, spacerFor, spacerPlacements, spacerSetup } from "../library/array-layout.ts";
-  import { pvcWallText, type ConduitType } from "../library/conduits.ts";
+  import { sizeText, pvcWallText, type ConduitType } from "../library/conduits.ts";
   import { M_PER_IN } from "../engine/units.ts";
   import { allSpacers } from "../library/project-library.ts";
   import { CUSTOM_SPACER } from "../library/spacers.ts";
@@ -157,7 +157,7 @@
         <label data-tip="arrayConduit"><span class="tip">Conduit for new positions</span>
           <select bind:value={form.typeId}>
             <option value="">Choose</option>
-            {#each types as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.materialLabel}</option>{/each}
+            {#each types as type (type.id)}<option value={type.id}>{sizeText(type)} {type.materialLabel}</option>{/each}
           </select>
         </label>
         <label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={form.wallRho} inputmode="decimal" placeholder={pvcWallText(form.typeId, units)} /></label>
@@ -213,7 +213,7 @@
             <td>
               <select data-tip="tradeSize" aria-label={`Size of ${item.id}`} value={typeId} disabled={locked} onchange={(event) => retype(item.id, event.currentTarget.value)}>
                 {#if !typeId}<option value="">Entered size</option>{/if}
-                {#each types as type (type.id)}<option value={type.id}>{type.tradeSize} in {type.materialLabel}</option>{/each}
+                {#each types as type (type.id)}<option value={type.id}>{sizeText(type)} {type.materialLabel}</option>{/each}
               </select>
             </td>
             <td class="holder">{holder(item)}</td>

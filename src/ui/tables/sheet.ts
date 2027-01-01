@@ -5,6 +5,7 @@
  * action, and a valid action is one undo step.
  */
 
+import { familySet, type SizeSet } from "../../library/size-set.ts";
 import type { ConduitType } from "../../library/conduits.ts";
 import { carryValues } from "../../library/offered-values.ts";
 import { isShieldedRow } from "../../library/to-cable.ts";
@@ -57,6 +58,8 @@ export interface SheetContext {
   ownCables?: { row: CableRow }[];
   /** Built-in conduit types and the project's own. */
   conduitTypes?: readonly ConduitType[];
+  /** The set of built-in cables the project offers. */
+  sizeSet?: SizeSet;
   /** Units of the project. */
   units: "us" | "si";
 }
@@ -137,7 +140,7 @@ export function choicesFor(column: SheetColumn, row: SheetRow, ctx: SheetContext
   const selection = cableSelectionOfRow(row);
   const choices = column.select === "libraryId"
     ? cableRowsFor(selection).map((item) => ({ value: item.id, label: item.id }))
-    : cableLevelChoices(selection, CABLE_LEVEL[column.select]!);
+    : cableLevelChoices(selection, CABLE_LEVEL[column.select]!).filter((choice) => column.select !== "family" || familySet(choice.value) === (ctx.sizeSet ?? "us"));
   return withCurrent(choices, row.values[column.id]);
 }
 

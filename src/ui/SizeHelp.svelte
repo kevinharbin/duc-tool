@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** Which trade sizes the cables fit, and the smallest that clears fill and jam. */
-  import { findConduitType } from "../library/conduits.ts";
+  import { sizeText, findConduitType } from "../library/conduits.ts";
   import { sizeFits, sizeTouches } from "../library/duct-checks.ts";
   import type { BankLayout } from "../schema/layout.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -35,7 +35,7 @@
   let touches = $derived(best && here && best.type.odIn > here.type.odIn ? [...new Set(plan.conduits.flatMap((item) => sizeTouches(layout, item.id, best.type)))] : []);
 
   function use(typeId: string) {
-    const question = `A smaller conduit runs hotter and lowers the ampacity. In test banks, the smallest size that fits carried 3 to 7% less than an 8 in conduit. Run the bank again after the change.\n\nChange ${names} from ${here?.type.tradeSize} in to ${best?.type.tradeSize} in?`;
+    const question = `A smaller conduit runs hotter and lowers the ampacity. In test banks, the smallest size that fits carried 3 to 7% less than an 8 in conduit. Run the bank again after the change.\n\nChange ${names} from ${here ? sizeText(here.type) : ""} to ${best ? sizeText(best.type) : ""}?`;
     if (smaller && !window.confirm(question)) return;
     const changes = plan.conduits.map((item) => ({ command: "conduit.update", bankId, id: item.id, conduit: { typeId } }));
     problem = edit(changes.length === 1 ? changes[0]! : { command: "batch", summary: `Size of ${names}`, commands: changes }) ?? "";
@@ -44,15 +44,15 @@
 
 {#if current && here}
   <div class="sizes" role="status">
-    {#if planned}<p>{names} with this cable: {here.type.tradeSize} in {current.materialLabel}, {here.fillPercent.toFixed(1)}% full, limit {here.limitPercent}% [N11].
+    {#if planned}<p>{names} with this cable: {sizeText(here.type)} {current.materialLabel}, {here.fillPercent.toFixed(1)}% full, limit {here.limitPercent}% [N11].
       {here.fits ? "" : here.fillPercent > here.limitPercent ? "That is too full." : `The jam ratio is ${here.jamRatio?.toFixed(2)}, so the cables can jam in a bend [N12].`}</p>{/if}
     {#if best}
-      <p>{current.materialLabel} sizes that pass fill and jam: {fitting.map((item) => item.type.tradeSize).join(", ")} in.
-        {best.type.id === here.type.id ? `${names} ${many ? "are" : "is"} already the smallest.` : `The smallest is ${best.type.tradeSize} in, ${best.fillPercent.toFixed(1)}% full.`}
+      <p>{current.materialLabel} sizes that pass fill and jam: {fitting.map((item) => sizeText(item.type)).join(", ")}.
+        {best.type.id === here.type.id ? `${names} ${many ? "are" : "is"} already the smallest.` : `The smallest is ${sizeText(best.type)}, ${best.fillPercent.toFixed(1)}% full.`}
         {wider ? "This allows for the widest cable of the nominal kind." : ""}</p>
       {#if best.type.id !== here.type.id}
-        {#each touches as item (item)}<p class="problem">At {best.type.tradeSize} in: {item}</p>{/each}
-        <button type="button" disabled={locked} onclick={() => use(best.type.id)}>Change {names} to {best.type.tradeSize} in</button>
+        {#each touches as item (item)}<p class="problem">At {sizeText(best.type)}: {item}</p>{/each}
+        <button type="button" disabled={locked} onclick={() => use(best.type.id)}>Change {names} to {sizeText(best.type)}</button>
       {/if}
     {:else}
       <p class="problem">No built-in {current.materialLabel} size passes with these cables.</p>

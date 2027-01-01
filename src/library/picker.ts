@@ -42,6 +42,10 @@ export const FAMILY_NAMES: Record<string, string> = {
   M2: "MV-105 EPR, 3/C, tape shield",
   M5: "MV-105 EPR, 1/C, concentric neutral",
   M6: "MV-105 TR-XLPE, 1/C, tape shield",
+  L7: "LV 0.6/1 kV: XLPE, 1/C, mm² sizes",
+  L8: "LV 0.6/1 kV: XLPE, 3/C, mm² sizes",
+  M7: "MV XLPE, 1/C, tape screen, mm² sizes",
+  M8: "MV XLPE, 3/C, tape screens, mm² sizes",
 };
 
 const EXTRA_NOTE = "More than one cable fits the choices so far, so the picker asks for more detail until one is left.";
@@ -195,6 +199,8 @@ export function sizeRank(value: string): number {
   if (aught) return 1000 + Number(aught[1]);
   const kcmil = /^(\d+(?:\.\d+)?) kcmil$/i.exec(value);
   if (kcmil) return 2000 + Number(kcmil[1]);
+  const metric = /^(\d+(?:\.\d+)?) mm²$/i.exec(value);
+  if (metric) return 5000 + Number(metric[1]);
   return 9000;
 }
 
