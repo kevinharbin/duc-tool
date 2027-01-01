@@ -17,7 +17,7 @@ import { nominalAssumptions } from "../library/nominal.ts";
 import { rowLabel, sourceTag } from "../library/picker.ts";
 import { PVC_WALL_LINE, pvcWallRho, type ConduitType } from "../library/conduits.ts";
 import type { CableRow } from "../library/types.ts";
-import { groupMessages } from "../results/group-messages.ts";
+import { groupMessages, isAccuracyNote } from "../results/group-messages.ts";
 import { groupFlags } from "../results/example-data.ts";
 import { ductLabel, heatColor, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
@@ -48,7 +48,6 @@ export interface BankReportInput {
   /** Where the bank is in the file, such as banks[0]. */
   path: string;
   layout: BankLayout;
-  /** Null for a bank that is not calculated, which is an IEC-style one. */
   run: { result: BankSolveReport; summary: ResultsSummary; warnings: Issue[]; inputHash: string } | null;
   /** The bank solved at its entered loads, by circuit. Null when it was not. */
   atLoad: BankSolveReport | null;
@@ -116,7 +115,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const lengthUnit = us ? "in" : "mm";
   const length = (meters: number) => `${showLength(meters * IN_PER_M, units)} ${lengthUnit}`;
   const rho = (value: number) => (us ? `${neat(value * 100)} °C·cm/W` : `${neat(value)} K·m/W`);
-  const caption = iec ? `${IEC_LABEL} · no calculation is run` : `Basic · ${shown!.caption}`;
+  const caption = `Basic · ${shown!.caption}`;
   const example = shown ? shown.exampleData : input.unvalidatedPaths.length > 0;
   const mark = example ? ` ${EXAMPLE}` : "";
   const circuits = rawList(raw.circuits);
@@ -201,7 +200,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const basis: string[][] = [
     ["Duct bank", esc(layout.name)],
     ["Method", iec ? IEC_LABEL : esc(bank.method === "neher-mcgrath" ? "Neher-McGrath, steady state [N1]" : bank.method)],
-    ...(shown && !iec ? [["Solve mode", esc(modeText(shown))]] : []),
+    ...(shown ? [["Solve mode", esc(modeText(shown))]] : []),
     ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)"],
     ...(input.reinforced ? [["Reinforced variant", "This bank has a Reinforced (road crossing) variant. See the appendix."]] : []),
   ];
@@ -217,7 +216,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const section = (title: string, ...given: string[]) => add(sections, "", title, given);
   section("Case basis and inputs",
     `<table class="head"><tbody>${basis.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join("")}</tbody></table>`,
-    iec ? `<p class="notice">${IEC_LABEL}. No calculation is run for this method, so this report has no results. Neher-McGrath is the validated reference.</p>` : "",
+    iec ? `<p class="notice">${IEC_LABEL}. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.</p>` : "",
     table("Inputs", ["Input", "Value", "Source"], inputs),
     `<p>A blank source is a value entered for this bank.</p>`,
     table("Circuit inputs", ["Circuit", "Load factor", "Loss factor μ", "Insulation limit", "Emergency limit", "Emergency limit source", "Insulation ρ, jacket ρ"], circuitInputs),
@@ -227,7 +226,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   if (run && rating) section("Summary", summaryTable({ result: run.result, atLoad: input.atLoad, atLoadNote: input.atLoadNote, rating }, bank, circuits, caption + mark, cableText, conduitsText));
 
   // ---- 3. Warnings
-  const ofRun = (accuracy: boolean) => groupMessages((run?.warnings ?? []).filter((issue) => (issue.code === "AIR_GAP_RANGE") === accuracy).map((issue) => issue.message));
+  const ofRun = (accuracy: boolean) => groupMessages((run?.warnings ?? []).filter((issue) => isAccuracyNote(issue) === accuracy).map((issue) => issue.message));
   const warnings = ofRun(false);
   /** Notes that ask for nothing but care. They are listed with the warnings and counted apart. */
   const accuracy = ofRun(true).map((message) => `Note on accuracy. ${message} There is nothing to correct. Treat the result as less certain, and keep a margin.`);
@@ -286,7 +285,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   })));
   const resultHead = shown?.solveMode === "C" ? "Result (°C at load)" : "Result (A)";
   if (circuits.length > 0) section("Circuit schedule",
-    table(iec ? `Circuits${mark}` : caption + mark, ["ID", "Conduit", "Cable", "Sets per phase", "Neutral", "Grounds", "Load (A)", ...(rating ? [resultHead] : []), "Comment"], circuits.map((circuit) => {
+    table(caption + mark, ["ID", "Conduit", "Cable", "Sets per phase", "Neutral", "Grounds", "Load (A)", ...(rating ? [resultHead] : []), "Comment"], circuits.map((circuit) => {
       const id = text(circuit.id);
       const sets = setCountOf(circuit);
       const solved = run?.result.normal?.circuits.find((item) => item.id === id);
@@ -380,7 +379,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
 
   // ---- end matter
   const assumptions = list([
-    ...(iec ? [] : ["Steady state, with daily load variation by the load-factor method."]),
+    "Steady state, with daily load variation by the load-factor method.",
     `One soil thermal resistivity for the whole site${bank.envelope && !inEarth ? ", plus the concrete envelope" : ""}.`,
     ...(circuits.some((circuit) => isSplit(circuit) && !setsApart(circuit)) ? ["A split circuit is allowed only in nonmetallic conduit. Unequal phase spacing uses the geometric mean distance, which is approximate."] : []),
     ...(circuits.some((circuit) => setCountOf(circuit) > 1) ? ["Parallel sets share the current equally."] : []),
@@ -391,7 +390,8 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...soilAssumptions(raw),
     ...nominalAssumptions(circuits, units, input.library),
     ...offeredAssumptions(circuits, units, input.library?.row),
-    ...(run?.result.assumptions ?? []).filter((item) => !/IEC-style/.test(item)),
+    // The front page names the method, so the line that says which one ran is left out.
+    ...(run?.result.assumptions ?? []).filter((item) => !/^Neher-McGrath is the method/.test(item)),
   ]);
   const everything = [...sections, ...appendix, assumptions].join("");
   const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
@@ -416,12 +416,12 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     ...(extraNotes.length > 0 ? [`${extraNotes.length} more for the Reinforced variant, in the appendix`] : []),
     ...(input.override ? ["Replaced standards values in use"] : []),
   ].join(" · ") || "None";
-  const front = `<div class="front"><h1>${esc(layout.name)} ${iec ? "duct bank" : "ampacity"} report</h1>
+  const front = `<div class="front"><h1>${esc(layout.name)} ampacity report</h1>
 <p class="notice">${esc(ABOUT.alphaText)}</p>
 <table class="head"><tbody>${[
     ["Project", [project.number, project.name].filter((item) => item.trim()).join(" · ")],
     ["Engineer", project.engineer],
-    ["Method", iec ? IEC_LABEL : shown!.caption],
+    ["Method", shown!.caption],
     ["App version", `${ABOUT.name} ${ABOUT.versionText}`],
     ["Report date", date],
     ["Flags", flagLine],

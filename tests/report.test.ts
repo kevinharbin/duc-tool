@@ -43,7 +43,7 @@ it("says on the front page and in the header of every page that this is an alpha
   for (const method of ["neher-mcgrath", "iec-style"]) {
     const session = start();
     if (method === "iec-style") must(session, { command: "bank.update", bank: { method } });
-    else must(session, { command: "calc.run", bankId: "North" });
+    must(session, { command: "calc.run", bankId: "North" });
     const { html } = must(session, { command: "report.export", bankId: "North" }).report!;
     expect(/<thead>.*?<\/thead>/s.exec(html)![0], method).toContain("Alpha build");
     expect(plain(html)).toContain("Alpha build. This tool is still being tested");
@@ -263,15 +263,19 @@ describe("report.export refuses", () => {
     const session = start();
     expect([code(session, { scope: "page" }), code(session, { format: "pdf" }), code(session, { bankId: "none" })]).toEqual(["SCOPE", "FORMAT", "BANK"]);
   });
-  it("numbers for IEC-style, but still gives the inputs with the label", () => {
+  it("an IEC-style bank before its run, and labels the method on every page after it", () => {
     const session = start();
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
+    expect(code(session)).toBe("NO_RESULTS");
+    must(session, { command: "calc.run" });
     const done = must(session, { command: "report.export" });
     expect(done.verified).toBe(false);
     const html = done.report!.html;
     expect(/<div class="running">(.*?)<\/div>/s.exec(html)![1]).toContain("IEC-style, unverified");
-    expect(html).not.toContain('data-report="summary"');
-    expect(plain(html)).not.toMatch(/Heat map|Intermediate values|Result \(/);
+    expect(html).toContain('data-report="summary"');
+    expect(plain(html)).toContain("not checked against the IEC standard");
+    expect(plain(html)).toMatch(/IEC-style, unverified · mode/);
+    expect(plain(html)).not.toContain("Neher-McGrath is the method");
   });
 });
 
@@ -374,7 +378,7 @@ describe("Reinforced appendix", () => {
     expect(standard).toMatch(/\d+ more for the Reinforced variant, in the appendix/);
   });
 
-  it("is refused when the variant did not settle, and has no results for IEC-style", () => {
+  it("is refused when the variant did not settle, and has results for IEC-style", () => {
     const session = start();
     strengthen(session);
     must(session, { command: "calc.run" });
@@ -383,9 +387,10 @@ describe("Reinforced appendix", () => {
     const refused = executeCommand(session, { command: "report.export" });
     expect(refused.errors[0]).toMatchObject({ code: "NOT_FINAL", message: expect.stringContaining("Reinforced variant of bank North") });
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
+    must(session, { command: "calc.run" });
     const [, extra] = split(must(session, { command: "report.export" }).report!.html);
     expect(extra).toContain("Envelope and rebar");
-    expect(extra).not.toMatch(/Ampacity|heat map|data-report/);
+    expect(extra).toMatch(/Ampacity/);
   });
 });
 
@@ -405,7 +410,7 @@ describe("reports of all banks", () => {
 
   it("holds each bank's own report unchanged, in bank-list order, and nothing else", () => {
     const session = three();
-    for (const bankId of ["North", "South"]) must(session, { command: "calc.run", bankId });
+    for (const bankId of ["North", "South", "East"]) must(session, { command: "calc.run", bankId });
     const { report: made, warnings } = must(session, { command: "report.export", scope: "project" });
     const singles = ["North", "South", "East"].map((bankId) => body(must(session, { command: "report.export", bankId }).report!.html));
     expect(body(made!.html)).toBe(singles.join("\n"));
@@ -417,7 +422,7 @@ describe("reports of all banks", () => {
 
   it("names every bank that is not ready, with the reason, and exports nothing", () => {
     const session = three();
-    must(session, { command: "calc.run", bankId: "North" });
+    for (const bankId of ["North", "East"]) must(session, { command: "calc.run", bankId });
     must(session, { command: "conduit.update", bankId: "North", id: "D1", conduit: { x: "6 in" } });
     // Two conduits in the same place cannot be run.
     must(session, { command: "document.set", path: "banks[1].conduits[1].x", value: "7 in" });
@@ -430,7 +435,7 @@ describe("reports of all banks", () => {
 
   it("leaves a bank out only when asked, and says which", () => {
     const session = three();
-    must(session, { command: "calc.run", bankId: "North" });
+    for (const bankId of ["North", "East"]) must(session, { command: "calc.run", bankId });
     const done = all(session, { leaveOutNotReady: true });
     expect(done.report!.reports).toBe(2);
     expect(done.warnings.map((issue) => issue.message)).toEqual(["Left out. Bank South has no results. Run it, then export the report."]);

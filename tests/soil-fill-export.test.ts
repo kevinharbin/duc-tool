@@ -124,7 +124,7 @@ describe("soil.set", () => {
 });
 
 describe("bank.update", () => {
-  it("runs the chosen mode, and gives no numbers for IEC-style", () => {
+  it("runs the chosen mode and the chosen method", () => {
     const session = start();
     soil(session, { ambientEarthC: 20, concreteRho: "80", earthRho: "90" });
     must(session, { command: "bank.update", bank: { solveMode: "C" } });
@@ -135,11 +135,11 @@ describe("bank.update", () => {
     expect(checked.result!.normal!.circuits[0]!.currentA).toBe(200);
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
     const iec = run(session);
-    expect(iec).toMatchObject({ ok: false, method: "iec-style", verified: false });
-    expect(iec.result!.normal).toBeNull();
+    expect(iec).toMatchObject({ ok: true, method: "iec-style", verified: false });
     const view = shellView({ bank: executeCommand(session, { command: "bank.get" }).bank!, report: iec.result!, method: iec.method!, provenance: [], bankIndex: 0 });
-    expect(view).toMatchObject({ rows: null, iec: true });
-    expect(view.notice).toMatch(/No calculation is run for IEC-style/);
+    expect(view.iec).toBe(true);
+    expect(view.rows!.length).toBeGreaterThan(0);
+    expect(view.notice).toMatch(/not checked against the IEC standard/);
     refused(session, { command: "bank.update", bank: { solveMode: "E" } });
     refused(session, { command: "bank.update", bank: { method: "guess" } });
     refused(session, { command: "bank.update", bank: {} });

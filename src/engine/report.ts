@@ -143,9 +143,9 @@ export interface RatingReport {
   ok: boolean;
   final: boolean;
   rating: RatingKind;
-  method: "neher-mcgrath";
-  methodLabel: "Neher-McGrath";
-  verified: true;
+  method: "neher-mcgrath" | "iec-style";
+  methodLabel: string;
+  verified: boolean;
   solveMode: SolveMode;
   iterations: number;
   residualC: number;

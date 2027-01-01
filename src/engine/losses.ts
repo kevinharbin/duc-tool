@@ -7,6 +7,7 @@
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
 import { packDuct } from "./pack.ts";
+import { iecEddy, iecLayer, iecProximityOfTwo, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { phaseAngleDeg, solveSheathCurrents, type CablePlace, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
@@ -351,14 +352,16 @@ function shieldLoss(
   const conduit = prep.conduits.get(work.src.conduitId)!;
   const rdc = scaleResistance(work.rdc20OhmPerFt, work.alpha, 20, work.tempC);
   // Losses inside the cable rise in magnetic conduit. Exactly 1 elsewhere.
-  const inPipe = conduit.src.magnetic ? MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR : 1;
+  const inPipe = conduit.src.magnetic ? (prep.iec ? IEC_STEEL_CABLE_LOSS_FACTOR : MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR) : 1;
+  const layer = prep.iec ? iecLayer : cylindricalResistance;
+  const proximity = prep.iec && setMates(prep, work, circuit).length === 2 ? iecProximityOfTwo : proximityFactor;
   if (order === "sheath-matrix") {
     // Bit-compatibility: (1 + Ycs + Ycp) and I*I*Rac*Ri, as the old sheath helper wrote them.
-    const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
+    const ri = layer(work.insRho, work.insOuterIn, work.diameterIn);
     const ycs = inPipe * skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
     const spacing = proximitySpacing(prep, work, circuit);
     const ycp = spacing.spacingIn > 0
-      ? inPipe * proximityFactor(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+      ? inPipe * proximity(rdc / M_PER_FT, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
       : 0;
     const rac = rdc * (1 + ycs + ycp);
     const shieldC = work.tempC - work.currentA * work.currentA * rac * ri - 0.5 * dielectricOf(work, circuit) * ri;
@@ -394,14 +397,14 @@ function shieldLoss(
   const ycs = inPipe * skinFactor(rdcM, work.src.ks, prep.frequency);
   const spacing = proximitySpacing(prep, work, circuit);
   const ycp = spacing.spacingIn > 0
-    ? inPipe * proximityFactor(rdcM, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
+    ? inPipe * proximity(rdcM, work.src.kp, prep.frequency, work.diameterIn * M_PER_IN, spacing.spacingIn * M_PER_IN)
     : 0;
   const yc = ycs + ycp;
   const rac = rdc * (1 + yc);
   const threeC = circuit.src.construction === "3/C";
   const geometricFactorG = work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
-  const ri = cylindricalResistance(work.insRho, work.insOuterIn, work.diameterIn);
-  const rj = threeC ? 0 : cylindricalResistance(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
+  const ri = layer(work.insRho, work.insOuterIn, work.diameterIn);
+  const rj = threeC ? 0 : layer(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
   const wCond = work.currentA * work.currentA * rac;
   const shieldC = work.tempC - wCond * ri - 0.5 * dielectricOf(work, circuit) * ri;
   let ysc = 0;
@@ -434,14 +437,15 @@ function shieldLoss(
       ysc = inPipe * matrixYsc;
       geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");
     } else ysc = yscClosed;
-    yse = inPipe * eddyLossFraction({
+    const eddy = {
       shieldResistanceOhmPerM: rs / M_PER_FT,
       conductorRdcOhmPerM: rdcM,
       shieldMeanDiameterM: shield.meanDiameterM,
       spacingM: xmGeom.spacingIn * M_PER_IN,
       frequencyHz: prep.frequency,
-      ...(bonding === "both-ends" ? { closedShieldReactanceOhmPerM: xm.ohmPerM } : {}),
-    });
+    };
+    if (!prep.iec) yse = inPipe * eddyLossFraction({ ...eddy, ...(bonding === "both-ends" ? { closedShieldReactanceOhmPerM: xm.ohmPerM } : {}) });
+    else if (bonding !== "both-ends" && shield.form !== "wires") yse = inPipe * iecEddy({ ...eddy, row: xmGeom.geometry !== "equilateral" });
   }
   const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
   const ys = ysc + yse + yNeutral;

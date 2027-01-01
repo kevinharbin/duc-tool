@@ -16,7 +16,7 @@ import { loadEntered } from "../results/summary.ts";
 
 export { isCitedTag, isThermalPath, unvalidatedThermalPaths, type ExampleFlag } from "../results/example-data.ts";
 
-export const IEC_NOTICE = "IEC-style, unverified. No calculation is run for IEC-style.";
+export const IEC_NOTICE = "IEC-style, unverified. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.";
 
 export const SOLVE_MODES = [
   { id: "A", label: "Uniform ampacity", about: "All solve-for circuits rise together until one reaches its temperature limit. Fixed loads stay as entered." },
@@ -83,7 +83,7 @@ export interface CircuitResultRow {
 
 export interface ShellView {
   drawing: DrawnBank | null;
-  /** Null when the bank is IEC-style: the table is not shown and no result numbers are formatted. */
+  /** Null without a finished run. */
   rows: CircuitResultRow[] | null;
   iec: boolean;
   notice: string | null;
@@ -131,7 +131,7 @@ export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
 }
 
 export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
-  if (report.method === "iec-style" || !report.normal) return [];
+  if (!report.normal) return [];
   return report.normal.circuits.map((circuit) => {
     const other = report.emergency?.circuits.find((item) => item.id === circuit.id);
     const hasEmergency = other != null && !other.emergencyNotApplicable;
@@ -188,7 +188,7 @@ export function shellView(input: {
   const drawing = input.bank ? drawBank(input.bank) : null;
   return {
     drawing,
-    rows: iec || !input.bank || !input.report || !input.report.normal?.final ? null : circuitRows(input.bank, input.report),
+    rows: !input.bank || !input.report || !input.report.normal?.final ? null : circuitRows(input.bank, input.report),
     iec,
     notice: iec ? IEC_NOTICE : null,
     exampleData: unvalidatedPaths.length > 0 || exampleFlags.length > 0,

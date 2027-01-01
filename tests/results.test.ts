@@ -76,13 +76,14 @@ describe("results.get", () => {
     expect(got.result).toBeUndefined();
   });
 
-  it("gives no numbers for an IEC-style bank", () => {
+  it("gives the numbers of an IEC-style bank with the label", () => {
     const session = start();
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
     executeCommand(session, { command: "calc.run" });
     const got = executeCommand(session, { command: "results.get" });
     expect(got.verified).toBe(false);
-    expect(got.results).toMatchObject({ verified: false, variants: [], unfinished: [] });
+    expect(got.results).toMatchObject({ verified: false, unfinished: [] });
+    expect(got.results!.variants[0]!.normal).not.toBeNull();
     expect(got.results!.caption).toContain("unverified");
   });
 });

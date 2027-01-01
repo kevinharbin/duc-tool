@@ -55,7 +55,7 @@ export interface BankTablesInput {
 }
 
 const EXAMPLE = "EXAMPLE DATA";
-export const IEC_TEXT = "IEC-style, unverified. No calculation is run for this method. Neher-McGrath is the validated reference.";
+export const IEC_TEXT = "IEC-style, unverified. Built from a published textbook and not checked against the IEC standard. Neher-McGrath is the validated reference.";
 const ROLE: Record<string, string> = { "solve-for": "Solve for", "fixed-current": "Fixed current", "fixed-temperature": "Fixed temp." };
 /** Entry columns that hold a quantity. All others are text, so an id such as 1-2 is never read as a date or a number. */
 const PLAIN = new Set(["sets", "currentA", "temperatureC", "limitC", "loadFactor", "lossFactor", "requiredA"]);
@@ -110,13 +110,13 @@ function about(input: BankTablesInput): ExportTable {
       ...(project.comments.trim() ? [["User comments", project.comments.trim(), null]] : []),
       ["Duct bank", layout.name, null],
       ["Method", iec ? IEC_TEXT : "Neher-McGrath, steady state [N1]", null],
-      ["Solve mode", iec ? null : methodCaption("", run?.summary.solveMode ?? (shown(raw.solveMode) || "B")), null],
+      ["Solve mode", methodCaption("", run?.summary.solveMode ?? (shown(raw.solveMode) || "B")), null],
       ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)", null],
       ["Exported", input.at.slice(0, 10), null],
       soil("Ambient earth temperature (°C)", null, "ambientEarthC", "ambientC"),
       soil(`Earth ρ (${rho})`, "rho", "earthRho", "earthRhoKmPerW"),
       ...(layout.envelope ? [soil(`Concrete ρ (${rho})`, "rho", "concreteRho", "concreteRhoKmPerW")] : []),
-      ["Results", run ? "Finished run of the inputs in this file" : iec ? "None" : `None. ${input.noResults ?? ""}`.trim(), null],
+      ["Results", run ? "Finished run of the inputs in this file" : `None. ${input.noResults ?? ""}`.trim(), null],
       ...(run?.summary.unfinished.length ? [["Not final", `This run gave no result for: ${run.summary.unfinished.join(", ")}.`, null]] : []),
       ...(example ? [[EXAMPLE, "A value used for this bank has no cited source.", null]] : []),
       ...flags.map((flag) => [EXAMPLE, `${flag.where} ${flag.quantity}`, flag.reason]),

@@ -28,7 +28,7 @@
   import { Autosaver, holdOpen, indexedDbAutosave, openElsewhere, projectKey, type AutosaveProject, type AutosaveVersion } from "./ui/autosave.ts";
   import AutosavePanel from "./ui/AutosavePanel.svelte";
   import DrawingExport from "./ui/DrawingExport.svelte";
-  import { groupMessages } from "./results/group-messages.ts";
+  import { groupMessages, isAccuracyNote } from "./results/group-messages.ts";
   import { issueText } from "./ui/issue-text.ts";
   import CommandPalette from "./ui/CommandPalette.svelte";
   import Fold from "./ui/Fold.svelte";
@@ -206,7 +206,7 @@
   let view = $derived(
     shellView({
       bank,
-      report: shownRun.showNumbers ? shownRun.response?.result ?? null : shownRun.response?.result?.method === "iec-style" ? shownRun.response.result : null,
+      report: shownRun.showNumbers ? shownRun.response?.result ?? null : null,
       reinforced: shownRun.showNumbers ? shownRun.response?.reinforcedResult ?? null : null,
       method: shownRun.response?.method ?? bank?.method ?? null,
       provenance,
@@ -220,9 +220,9 @@
   /** The variant on the drawing. Its results are never the other one's. */
   let overlayVariant = $derived(summary?.variants.find((item) => item.variant === (drawn?.variant === "reinforced" ? "reinforced" : "basic")) ?? null);
   /** Warnings that are not shown beside the drawing already. */
-  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code !== "AIR_GAP_RANGE" && issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && issue.code !== "PARALLEL_SIZE" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
+  let runWarnings = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => !isAccuracyNote(issue) && issue.code !== "CONDUIT_FILL" && issue.code !== "CONDUIT_JAM" && issue.code !== "PARALLEL_SIZE" && !geometry.warnings.some((shownIssue) => shownIssue.message === issue.message) && !spacerNotes.some((note) => note.message === issue.message)).map((issue) => issue.message)));
   /** Notes that ask for nothing but care, so they do not stand among the warnings. */
-  let runNotes = $derived(groupMessages((shownRun.response?.warnings ?? []).filter((issue) => issue.code === "AIR_GAP_RANGE").map((issue) => issue.message)));
+  let runNotes = $derived(groupMessages((shownRun.response?.warnings ?? []).filter(isAccuracyNote).map((issue) => issue.message)));
   let overlay = $derived.by(() => {
     const variant = overlayVariant;
     if (step !== "results" || !variant?.normal || (variant.heatMap && !showHeat)) return null;
@@ -1240,7 +1240,6 @@
   <p class="notice"><strong>{ABOUT.alphaText}</strong></p>
   <p class="offline">
     Offline single-file shell. This page does not call the network.
-    IEC-style, unverified. No calculation is run for IEC-style.
   </p>
 
   {#if autosaveProblem}<p class="notice" role="alert">{autosaveProblem}</p>{/if}
@@ -1334,7 +1333,7 @@
             {:else}<p>{check.suggestedSizeReason}</p>{/if}
           </div>
         {/each}
-        <DrawingExport iec={view.iec} heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} onall={() => (drawingsOpen = true)} />
+        <DrawingExport heatMap={view.solveMode !== "B"} onimage={exportDrawing} ondxf={exportDxf} onall={() => (drawingsOpen = true)} />
       {:else}
         <p class="empty">{project ? "Add a bank to start." : "Use File, New to start a bank, or Open to draw one from a file."}</p>
       {/if}
@@ -1451,8 +1450,7 @@
             onrunall={() => void runAll()}
           />
         {:else if step === "results"}
-          {#if view.iec}<h2>Results</h2><p class="notice">{IEC_NOTICE}</p><button type="button" onclick={() => exportReport(false)}>Export report (this bank)…</button> <button type="button" onclick={() => exportReports(false)}>Export reports (all banks, one PDF)…</button> <button type="button" onclick={() => exportTables("xlsx")}>Export tables (Excel)</button> <button type="button" onclick={() => exportTables("csv")}>Export tables (CSV)</button>
-          {:else}<ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} ontables={exportTables} />{/if}
+          <ResultsStep {summary} variant={overlayVariant} stale={shownRun.stale} {showHeat} onheat={(on) => (showHeat = on)} onreport={exportReport} onreports={exportReports} ontables={exportTables} />
           <AllBanks {units} banks={banks.map(({ id, name }) => ({ id, name, result: heldByBank[id]?.response.result ?? null, stale: heldByBank[id]?.stale ?? false, cables: Object.fromEntries(rawList(rawBanks(raw).find((item) => item.id === id)?.bank.circuits).map((item) => [shown(item.id), isRaw(item.cable) ? `${shown(item.cable.libraryId)}|${shown(item.cable.rdc20)}` : ""])) }))} />
         {:else}
           <h2>Save / open</h2>
@@ -1467,7 +1465,8 @@
 
     <section class="results" aria-label="Results">
       <h2>Results</h2>
-      {#if !view.iec && shownRun.response}
+      {#if view.iec}<p class="notice">{IEC_NOTICE}</p>{/if}
+      {#if shownRun.response}
         {#if summary && summary.unfinished.length > 0}<p class="error" role="alert">Not final. This run gave no result for: {summary.unfinished.join(", ")}.</p>{/if}
         {#each shownRun.response.errors as issue, i (i)}<p class="error">{issueText(issue, raw)}</p>{/each}
         {#if runWarnings.length > 0}
@@ -1484,9 +1483,7 @@
           </details>
         {/if}
       {/if}
-      {#if view.iec}
-        <p class="notice">{IEC_NOTICE}</p>
-      {:else if view.rows}
+      {#if view.rows}
         <div class="table-wrap">
           <table>
             <caption>

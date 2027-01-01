@@ -107,9 +107,8 @@ export interface ResultsSummary {
 
 export function summarize(result: BankSolveReport, reinforced: BankSolveReport | null | undefined, unvalidated: boolean): ResultsSummary {
   const exampleFlags = exampleFlagsOf(result, reinforced);
-  const iec = result.method === "iec-style";
   const reports = [["basic", result], ...(reinforced ? [["reinforced", reinforced] as const] : [])] as ["basic" | "reinforced", BankSolveReport][];
-  const unfinished = iec ? [] : reports.flatMap(([variant, report]) => {
+  const unfinished = reports.flatMap(([variant, report]) => {
     const name = variant === "reinforced" ? "Reinforced " : "";
     const open = [...(report.normal?.final ? [] : ["normal rating"]), ...(report.emergency && !report.emergency.final ? ["emergency rating"] : [])];
     return open.map((rating) => (name ? name + rating : rating[0]!.toUpperCase() + rating.slice(1)));
@@ -122,8 +121,7 @@ export function summarize(result: BankSolveReport, reinforced: BankSolveReport |
     caption: methodCaption(result.methodLabel, result.solveMode),
     exampleData: unvalidated || exampleFlags.length > 0,
     exampleFlags,
-    // No calculation is run for IEC-style, so there is nothing to show.
-    variants: iec ? [] : reports.map(([variant, report]) => {
+    variants: reports.map(([variant, report]) => {
       const normal = summarizeRating(report.normal);
       return { variant, heatMap: normal != null && report.solveMode !== "B", normal, emergency: normal && summarizeRating(report.emergency) };
     }),

@@ -158,15 +158,15 @@ describe("without current results", () => {
     expect(stale.tables!.text).toContain("changed after the last run");
   });
 
-  it("labels an IEC-style bank and gives it no numbers", () => {
+  it("labels an IEC-style bank and its results", () => {
     const session = start();
-    run(session);
     must(session, { command: "bank.update", bank: { method: "iec-style" } });
+    run(session);
     const done = save(session, "csv");
     expect(done).toMatchObject({ method: "iec-style", verified: false });
-    expect(done.tables!.names).not.toContain("Results");
+    expect(done.tables!.names).toContain("Results");
     expect(done.tables!.text).toContain("Positions. IEC-style, unverified");
-    expect(done.tables!.text).toContain("No calculation is run for this method");
+    expect(done.tables!.text).toContain("not checked against the IEC standard");
   });
 });
 
