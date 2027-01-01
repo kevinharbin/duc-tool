@@ -326,7 +326,7 @@ A bank with a field that cannot be read is not run, so a circuit is never left o
 
 Built from G. J. Anders, *Rating of Electric Power Cables* (1997), cited here by section. It has not been checked against IEC 60287-1-1 or 60287-2-1, so every result has the label and `verified: false`. What differs from Neher-McGrath is in `src/engine/iec.ts`. The solve loop, the modes, the geometry, the conductor DC resistance, skin effect, the circulating-current matrix, dielectric loss, Dx and the envelope factor Gb are the same code.
 
-It covers single-conductor cable, shielded or not, in conduit or laid in the earth with no conduit. Three-conductor cable is refused (`IEC_SCOPE`).
+It covers single-conductor cable, shielded or not, and three-conductor cable with no shields on its conductors, in conduit or laid in the earth with no conduit. Three-conductor cable with shielded conductors is refused (`IEC_SCOPE`): the source calls its own rule for that a stopgap.
 
 Lengths are in meters and ρ is in K·m/W, except where said. `μ` is the loss factor, `L` the depth to the conduit center, `De` the conduit outside diameter, `Dg` the circle around the cables in it.
 
@@ -374,6 +374,17 @@ Cable with no conduit has no gap and no wall. Alone in its place, a cable uses i
 - Below a loss factor of 1, the whole group's heat is at full value inside `Dx`.
 - Cables in different places heat one another as line sources (9.6.2), which the source asks to be two cable diameters apart.
 
+Three-conductor cable with no shields, sections 9.2.2.3 and 9.2.2.4. From one conductor to the inside of the jacket, with `x` the insulation thickness over the conductor diameter and `ρi`, `ρf` the insulation and the filler:
+
+```
+G  = 0.85 · ln(8.3·x + 1)
+T1 = ρi/2π · G + 0.031 · (ρf − ρi) · e^(0.67x)
+```
+
+`G` is the source's general formula for cores that touch one another and the jacket, where there is twice as much insulation between two conductors as between a conductor and the jacket. `ρf` is that of section 11. Where the jacket leaves more room than three touching cores need, the room is a ring of filler, `3 · ρf/2π · ln(bore / circle around the cores)` for each core. Putting the larger thickness in `G` instead reads 15 to 40% low against the exact solution of section 11. The overall jacket is a plain layer. `rFiller` is reported as in section 11, with the plain insulation layer taken out of `T1`.
+
+Against the exact solution with the bore at one temperature, `T1` is within 3% on eight made-up cables from 12 AWG to 750 kcmil. That one temperature is right under a metal sheath. Under a plastic jacket the heat crowds where the cores touch it, and the source does not count that. Against section 11, which does, the ampacity was 1 to 5% higher in 20 made-up cases: most for one large cable alone, and about 1.5% for a full bank. The assumptions say so.
+
 The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.
 
 `tests/iec-style.test.ts` checks each equation against a value worked by hand, and one duct in earth against the whole calculation worked step by step.
@@ -418,7 +429,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The IEC-style method for three-conductor cable (section 13).
+The IEC-style method for three-conductor cable with shielded conductors (section 13).
 
 Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 

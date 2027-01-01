@@ -6,7 +6,7 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
-import { IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues, iecTouching, type IecTouching } from "./iec.ts";
+import { IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecLayer, iecScopeIssues, iecThreeCoreFiller, iecTouching, type IecTouching } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -448,21 +448,27 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
         const dUnderIn = jacketThkIn > 0 ? Math.max(dCoreIn, dOverallIn - 2 * jacketThkIn) : dOverallIn;
         // Duct air at the starting mean temperature. The result changes little with it.
         const gapKmPerW = conduit.directBuried ? 0 : gapResistancePerTotalWatt(gap, START_GAP_MEAN_C, dOverallIn, 1).resistance / kmPerWToThermalOhmFt(1);
-        const filler = fillerResistancePerTotalWatt({
-          conductorRadius: (core.conductorDiameterM * IN_PER_M) / 2,
-          insulationRadius: (core.insulationOuterDiameterM * IN_PER_M) / 2,
-          coreRadius: dCoreIn / 2,
-          boreRadius: dUnderIn / 2,
-          outerRadius: dOverallIn / 2,
-          insulationRho: core.insulationRhoKmPerW,
-          fillerRho: FILLER_RHO_KM_PER_W,
-          jacketRho: core.jacketRhoKmPerW,
-          tapeThickness: core.shield?.form === "tape" ? (core.shield.thicknessM ?? 0) * IN_PER_M : 0,
-          outside: conduit.directBuried ? { earthRho: bank.earthRhoKmPerW } : { film: gapKmPerW * Math.PI * dOverallIn },
-        });
-        fillerG2 = filler.g2;
-        rFillerPerTotal = filler.thermalOhmFt;
-        rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
+        if (iec) {
+          rFillerPerTotal = iecThreeCoreFiller({ conductorIn: core.conductorDiameterM * IN_PER_M, coreIn: dCoreIn, boreIn: dUnderIn, insulationRhoCcmPerW: core.insulationRhoKmPerW / 0.01, fillerRhoCcmPerW: FILLER_RHO_KM_PER_W / 0.01 });
+          fillerG2 = (rFillerPerTotal / kmPerWToThermalOhmFt(1)) * 6 * Math.PI / FILLER_RHO_KM_PER_W;
+          rJacketPerTotal = iecLayer(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn);
+        } else {
+          const filler = fillerResistancePerTotalWatt({
+            conductorRadius: (core.conductorDiameterM * IN_PER_M) / 2,
+            insulationRadius: (core.insulationOuterDiameterM * IN_PER_M) / 2,
+            coreRadius: dCoreIn / 2,
+            boreRadius: dUnderIn / 2,
+            outerRadius: dOverallIn / 2,
+            insulationRho: core.insulationRhoKmPerW,
+            fillerRho: FILLER_RHO_KM_PER_W,
+            jacketRho: core.jacketRhoKmPerW,
+            tapeThickness: core.shield?.form === "tape" ? (core.shield.thicknessM ?? 0) * IN_PER_M : 0,
+            outside: conduit.directBuried ? { earthRho: bank.earthRhoKmPerW } : { film: gapKmPerW * Math.PI * dOverallIn },
+          });
+          fillerG2 = filler.g2;
+          rFillerPerTotal = filler.thermalOhmFt;
+          rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
+        }
       }
     } else {
       gapCableCount = Math.max(1, phaseMembers.length);
@@ -591,10 +597,13 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     assumptions.push(
       `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}.`,
     );
-    assumptions.push(
+    if (iec) assumptions.push(
+      "Inside a 3/C cable the heat path is that of Anders, sections 9.2.2.3 and 9.2.2.4. It takes the inside of the jacket as one temperature, as it is under a metal sheath. Under a plastic jacket the heat crowds where the conductors touch it, which this leaves out, so the ampacity can read up to about 5% high, most for one large cable alone. Neher-McGrath in this tool counts it.",
+    );
+    else assumptions.push(
       `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
     );
-    assumptions.push(
+    if (!iec) assumptions.push(
       `The filler resistance is the exact heat flow from three round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,
     );
   }
