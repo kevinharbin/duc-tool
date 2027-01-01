@@ -19,7 +19,7 @@ import type { ProjectHeader } from "../schema/parse.ts";
 import { isSplit, placesText, setCountOf } from "../schema/split.ts";
 import { numberIn, type UnitKind } from "../schema/unit-fields.ts";
 import { shown } from "../ui/edit-types.ts";
-import { circuitRows, type CircuitResultRow } from "../ui/model.ts";
+import { circuitRows, mostText, type CircuitResultRow } from "../ui/model.ts";
 import { columnsFor, footnoteFor, rowsFor, TABLE_KINDS, type OwnCable, type TableKind } from "../ui/tables/rows.ts";
 
 /** A number keeps its decimals. One entered as a percentage is 0.5 for 50%. Null is an empty cell. */
@@ -181,6 +181,7 @@ function resultTables(input: BankTablesInput): ExportTable[] {
         ...(reinforced ? [variant === "Basic" ? null : change(row)] : []),
         words(
           circuit && setCountOf(circuit) > 1 && row.ampacityA != null && `all ${setCountOf(circuit)} sets ${(row.ampacityA * setCountOf(circuit)).toFixed(1)} A`,
+          row.most && `current is an ${mostText(row)}`,
           circuit && isSplit(circuit) && row.limitingConduitId && `hottest in ${row.limitingConduitId}`,
           row.loadEntered && row.ampacityA != null && mode !== "C" && "entered load",
           row.overLimitC != null && `over its ${row.overLimitC.toFixed(1)} °C limit`,

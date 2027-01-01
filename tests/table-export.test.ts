@@ -199,3 +199,13 @@ it("refuses a project-wide or unknown format, and writes nothing on a dry run", 
   expect(executeCommand(session, { command: "report.export", format: "csv", dryRun: true }).tables).toBeUndefined();
   expect(save(session, "xlsx").tables!.fileName).toBe("P-7 North tables 2026-12-23.xlsx");
 });
+
+it("gives the outside of the whole cable for a three-conductor cable in the report", () => {
+  const session = start();
+  must(session, { command: "conduit.add", conduit: { typeId: "sch40-pvc-4", x: "12 in", y: "7 in", wallRho: "480 Ccm/W" } });
+  must(session, { command: "circuit.add", conduitId: "D3", cableRow: { id: "SW-45252-1-480632", insulationRho: "350 Ccm/W" } });
+  run(session);
+  const html = must(session, { command: "report.export", bankId: "North" }).report!.html;
+  // The overall diameter on the vendor sheet.
+  expect(html).toContain(" / 1.117 in");
+});

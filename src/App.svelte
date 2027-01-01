@@ -79,6 +79,7 @@
     circuitRows,
     type CircuitResultRow,
     formatResultNumber,
+    mostText,
     highlightedIds,
     shellView,
     STEPS,
@@ -1118,7 +1119,7 @@
 
 {#snippet ratingCells(row: CircuitResultRow)}
   {@const circuit = circuitOf(row.circuitId)}
-  <td>{formatResultNumber(row.ampacityA)}{#if row.loadEntered && row.ampacityA != null && view.solveMode !== "C"}{" "}(entered load){/if}</td>
+  <td>{formatResultNumber(row.ampacityA)}{#if row.most}{" "}<span class="meta">{mostText(row)}</span>{/if}{#if row.loadEntered && row.ampacityA != null && view.solveMode !== "C"}{" "}(entered load){/if}</td>
   {#if parallel}<td>{row.ampacityA == null || !circuit ? "—" : `${formatResultNumber(row.ampacityA * setCountOf(circuit))}${setCountOf(circuit) > 1 ? ` (${setCountOf(circuit)} sets)` : ""}`}</td>{/if}
   <td class:over={row.overLimitC != null}>{formatResultNumber(row.temperatureC)}{#if row.overLimitC != null}{" "}over its {formatResultNumber(row.overLimitC)} limit{/if}</td>
   {#if view.solveMode === "C"}

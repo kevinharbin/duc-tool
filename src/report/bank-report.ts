@@ -312,9 +312,11 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const { cable, id, own, row } = cableOf(circuit);
     const label = row ? (own ? null : rowLabel(row, checked)) : null;
     const phase = bank.conductors.find((conductor) => conductor.circuitId === text(circuit.id) && conductor.kind === "phase");
+    // One jacket is around all three cores of a 3/C cable.
+    const overallM = bank.circuits.find((item) => item.id === text(circuit.id))?.overallDiameterM ?? phase?.jacketOuterDiameterM ?? 0;
     const example = (row != null && (own ? !own.approved : label === "EXAMPLE DATA")) || (id !== "" && !row);
     return [
-      esc(circuit.id), esc(cableText(circuit)), phase ? `${[phase.conductorDiameterM, phase.insulationOuterDiameterM, phase.jacketOuterDiameterM].map((item) => showLength(item * IN_PER_M, units)).join(" / ")} ${lengthUnit}` : DASH,
+      esc(circuit.id), esc(cableText(circuit)), phase ? `${[phase.conductorDiameterM, phase.insulationOuterDiameterM, overallM].map((item) => showLength(item * IN_PER_M, units)).join(" / ")} ${lengthUnit}` : DASH,
       `${row ? `${cable.nominal === true ? "Nominal, based on " : ""}${esc(sourceTag(row, "vendor"))}` : id ? `library row ${esc(id)}` : esc(["entered dimensions", sourceText(tagAt(`${input.path}.circuits[${index}].cable.conductorDiameter`))].filter(Boolean).join(", "))}${label === "Generic" ? ' <strong>Generic</strong>' : ""}${example ? ` ${EXAMPLE}` : ""}`,
       esc(text(cable.libraryId)) || DASH,
     ];

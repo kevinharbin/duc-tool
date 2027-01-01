@@ -6,7 +6,8 @@
  */
 
 import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
-import type { BankSolveReport } from "../engine/report.ts";
+import { UNEVEN_SHARE } from "../engine/parallel.ts";
+import type { BankSolveReport, CircuitReport, ConductorReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
 import type { ProvenanceEntry } from "../schema/document.ts";
 import { IN_PER_M } from "../engine/units.ts";
@@ -65,7 +66,10 @@ export interface ConduitBox {
 export interface CircuitResultRow {
   circuitId: string;
   conduitIds: string[];
+  /** One conductor's equal share of the current. */
   ampacityA: number | null;
+  /** The parallel cable that carries the most, where the sets share unevenly enough for the warning. */
+  most: { currentA: number; conduitId: string } | null;
   temperatureC: number | null;
   emergencyAmpacityA: number | null;
   emergencyTemperatureC: number | null;
@@ -130,6 +134,20 @@ export function conduitBoxes(drawn: DrawnBank): ConduitBox[] {
   });
 }
 
+function mostOf(conductors: readonly ConductorReport[], circuit: CircuitReport): CircuitResultRow["most"] {
+  let most: CircuitResultRow["most"] = null;
+  for (const item of conductors) {
+    if (item.circuitId !== circuit.id || item.kind !== "phase" || item.currentA == null || circuit.currentA == null) continue;
+    if (item.currentA > circuit.currentA * UNEVEN_SHARE && item.currentA > (most?.currentA ?? 0) + 1e-3) most = { currentA: item.currentA, conduitId: item.conduitId };
+  }
+  return most;
+}
+
+/** What goes after the ampacity of parallel cables that share unevenly. Empty otherwise. */
+export function mostText(row: CircuitResultRow): string {
+  return row.most ? `average, ${formatResultNumber(row.most.currentA)} in ${row.most.conduitId}` : "";
+}
+
 export function circuitRows(bank: NormalizedBank, report: BankSolveReport): CircuitResultRow[] {
   if (!report.normal) return [];
   return report.normal.circuits.map((circuit) => {
@@ -143,6 +161,7 @@ export function circuitRows(bank: NormalizedBank, report: BankSolveReport): Circ
       circuitId: circuit.id,
       conduitIds: conduitIdsFor(bank, circuit.id),
       ampacityA: final ? circuit.currentA : null,
+      most: final ? mostOf(report.normal!.conductors, circuit) : null,
       temperatureC: final ? circuit.temperatureC : null,
       emergencyAmpacityA: emergency?.currentA ?? null,
       emergencyTemperatureC: emergency?.temperatureC ?? null,

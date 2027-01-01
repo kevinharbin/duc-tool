@@ -472,7 +472,8 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       }
     } else {
       gapCableCount = Math.max(1, phaseMembers.length);
-      gapCableOdIn = Math.max(...phaseMembers.map((c) => c.jacketOuterDiameterM * IN_PER_M), 0);
+      // A neutral can have a place to itself.
+      gapCableOdIn = Math.max(...(phaseMembers.length > 0 ? phaseMembers : members).map((c) => c.jacketOuterDiameterM * IN_PER_M), 0);
     }
     const mus = members.map((c) => circuits.get(c.circuitId)?.mu ?? 1);
     const mu = mus.length ? Math.max(...mus) : 1;
@@ -500,7 +501,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       touching,
       inConcrete: hasConcrete && !inEarth(bank, conduit),
       phaseCount: Math.max(1, phaseMembers.length),
-      effectiveDiameterIn: touching ? touching.diameter * gapCableOdIn : conduit.directBuried
+      effectiveDiameterIn: members.length === 0 ? null : touching ? touching.diameter * gapCableOdIn : conduit.directBuried
         ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
         : null,
       rFillerPerTotal,
@@ -598,7 +599,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}.`,
     );
     if (iec) assumptions.push(
-      "Inside a 3/C cable the heat path is that of Anders, sections 9.2.2.3 and 9.2.2.4. It takes the inside of the jacket as one temperature, as it is under a metal sheath. Under a plastic jacket the heat crowds where the conductors touch it, which this leaves out, so the ampacity can read up to about 5% high, most for one large cable alone. Neher-McGrath in this tool counts it.",
+      "Inside a 3/C cable the heat path is that of Anders, sections 9.2.2.3 and 9.2.2.4. It takes the inside of the jacket as one temperature, as it is under a metal sheath. Under a plastic jacket the heat crowds where the conductors touch it, which this leaves out, so the ampacity can read up to about 7% high, most for large cable. Neher-McGrath in this tool counts it.",
     );
     else assumptions.push(
       `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
