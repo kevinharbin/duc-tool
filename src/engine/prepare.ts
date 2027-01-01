@@ -6,7 +6,7 @@
 import { outsideConcrete } from "./geometry.ts";
 import { defaultAlpha, rdc20OhmPerFt } from "./electrical.ts";
 import { normalizedSize, sizeIssues } from "./limits.ts";
-import { IEC_CROSS_BOND_LOSS, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues } from "./iec.ts";
+import { IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_ENVELOPE_RATIO_MAX, IEC_LABEL, IEC_STEEL_CABLE_LOSS_FACTOR, iecScopeIssues, iecTouching, type IecTouching } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, STEEL_CONDUIT_LOSS_SOURCE, STEEL_CONDUIT_EXTRAPOLATED } from "./pipe.ts";
 import {
   GAP_METALLIC,
@@ -94,6 +94,8 @@ export interface WorkConduit {
   gapCableCount: number;
   gapCableOdIn: number;
   directBuried: boolean;
+  /** IEC-style, with no conduit: what touching its neighbors does to each cable. Null otherwise. */
+  touching: IecTouching | null;
   /** False in a bank with no concrete, and for a conduit in the earth beside it. */
   inConcrete: boolean;
   /** Phase cables only. Printed Re, Rsd and Rd use this count, not a neutral conductor. */
@@ -468,6 +470,12 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     }
     const mus = members.map((c) => circuits.get(c.circuitId)?.mu ?? 1);
     const mu = mus.length ? Math.max(...mus) : 1;
+    // Every cable that gives heat counts, and a neutral with load is one.
+    const heated = members.filter((c) => c.kind !== "ground");
+    const cable = heated.find((c) => c.kind === "phase");
+    const touching = iec && conduit.directBuried && !threeC
+      ? iecTouching(heated.length, circuitOf(cable?.circuitId ?? "")?.arrangement !== "equilateral", cable?.shield?.form ?? null)
+      : null;
     conduits.set(conduit.id, {
       src: conduit,
       xIn: conduit.xM * IN_PER_M,
@@ -483,9 +491,10 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       gapCableCount,
       gapCableOdIn,
       directBuried: conduit.directBuried,
+      touching,
       inConcrete: hasConcrete && !inEarth(bank, conduit),
       phaseCount: Math.max(1, phaseMembers.length),
-      effectiveDiameterIn: conduit.directBuried
+      effectiveDiameterIn: touching ? touching.diameter * gapCableOdIn : conduit.directBuried
         ? directBuriedEffectiveDiameterIn(gapCableOdIn, members.filter((c) => c.kind === "phase").length, !threeC)
         : null,
       rFillerPerTotal,
@@ -547,7 +556,16 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
   if (iec) {
     const shielded = bank.circuits.filter((circuit) => circuit.bonding !== "none" && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield));
     const guessed = shielded.filter((circuit) => circuit.bonding === "cross-bonded" && circuit.minorSectionImbalance == null).map((circuit) => circuit.id);
-    if (guessed.length > 0) assumptions.push(`Cross-bonded with no lengths of the minor sections (${guessed.join(", ")}): the current that still circulates in the shields is taken to lose ${IEC_CROSS_BOND_LOSS * 100}% of the conductor's loss (Anders, section 8.3.5.5).`);
+    const isBare = new Set(bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => conduit.id));
+    const bareCable = (id: string) => bank.conductors.some((conductor) => conductor.circuitId === id && conductor.kind === "phase" && isBare.has(conductor.conduitId));
+    for (const [ids, loss] of [[guessed.filter((id) => !bareCable(id)), IEC_CROSS_BOND_LOSS], [guessed.filter(bareCable), IEC_CROSS_BOND_LOSS_BURIED]] as const) {
+      if (ids.length > 0) assumptions.push(`Cross-bonded with no lengths of the minor sections (${ids.join(", ")}): the current that still circulates in the shields is taken to lose ${loss * 100}% of the conductor's loss (Anders, section 8.3.5.5).`);
+    }
+    const touching = [...conduits.values()].filter((conduit) => conduit.touching && conduit.touching.diameter !== 1);
+    if (touching.length > 0) assumptions.push("Cables in one place in the earth, with no conduit, touch one another. Their earth resistance is that of the group (Anders, section 9.6.3)." + (touching.some((conduit) => conduit.touching!.jacket !== 1) ? " For shielded cables in a triangle, the insulation counts 1.07 times and the jacket 1.6 times, because heat leaves only part of the way round. These are the values for cable up to 35 kV." : ""));
+    const many = touching.filter((conduit) => conduit.heatIds.length > 3).map((conduit) => conduit.src.id);
+    if (many.length > 0) assumptions.push(`More than three cables are together in the earth (${many.join(", ")}). The source has no formula for that, so they take the one for three, with the heat of all of them. That is cautious.`);
+    if (isBare.size > 1) assumptions.push("Cables in different places in the earth heat one another as line sources. The source asks for two cable diameters between centers for that (Anders, section 9.6.2).");
     const pair = shielded.filter((circuit) => circuit.bonding !== "both-ends" && new Set(bank.conductors.filter((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase").map((conductor) => conductor.phase)).size < 3 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield && conductor.shield.form !== "wires")).map((circuit) => circuit.id);
     if (pair.length > 0) assumptions.push(`Shield eddy loss of a single-phase circuit (${pair.join(", ")}) uses the formula for three cables, because the source has none for two. It gives more loss than two cables have.`);
   }

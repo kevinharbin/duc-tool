@@ -326,7 +326,7 @@ A bank with a field that cannot be read is not run, so a circuit is never left o
 
 Built from G. J. Anders, *Rating of Electric Power Cables* (1997), cited here by section. It has not been checked against IEC 60287-1-1 or 60287-2-1, so every result has the label and `verified: false`. What differs from Neher-McGrath is in `src/engine/iec.ts`. The solve loop, the modes, the geometry, the conductor DC resistance, skin effect, the circulating-current matrix, dielectric loss, Dx and the envelope factor Gb are the same code.
 
-It covers single-conductor cable in conduit, shielded or not. Three-conductor cable and cable with no conduit are refused (`IEC_SCOPE`).
+It covers single-conductor cable, shielded or not, in conduit or laid in the earth with no conduit. Three-conductor cable is refused (`IEC_SCOPE`).
 
 Lengths are in meters and ρ is in K·m/W, except where said. `μ` is the loss factor, `L` the depth to the conduit center, `De` the conduit outside diameter, `Dg` the circle around the cables in it.
 
@@ -356,8 +356,23 @@ in a row, or split    λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.
 ```
 
   The row formula is the one for the middle cable, used for all three, which is the cautious choice. A single-phase circuit uses these formulas too, because the source has none for two cables. They give more loss than two cables have. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
-- **Cross-bonded shields** with no minor-section imbalance entered: circulating loss is 5% of the conductor's loss, the value of section 8.3.5.5 for cable in ducts. Neher-McGrath takes it as zero, with a warning. An imbalance in the file replaces it in both.
+- **Cross-bonded shields** with no minor-section imbalance entered: circulating loss is 5% of the conductor's loss, the value of section 8.3.5.5 for cable in ducts, or 3% for cable laid in the earth. Neher-McGrath takes it as zero, with a warning. An imbalance in the file replaces it in both.
 - **Magnetic steel conduit**: skin, proximity, and shield loss are 1.5 times their value outside it, where Neher-McGrath uses 1.7. Section 7.2.2.4 gives 1.5 for skin and proximity. For shields, section 8.3.5.7 prints 1.7, and the note to section 8.3.5.6 says an amendment to the IEC standard was to change it to 1.5. Wall loss uses the coefficients of section 6.
+
+Cable with no conduit has no gap and no wall. Alone in its place, a cable uses its own diameter in the earth formula. Cables in one place touch, and section 9.6.3 has a formula for each layout. Per watt of the whole group each is `ρ/2π · (ln 2u − c)` with `u = 2L/D` for one cable, so the group is one cable of diameter `D · e^c`, and the earth formula above is used with that diameter at any loss factor:
+
+| Cables that touch | Tape shield | Wire shield | No shield |
+|---|---|---|---|
+| Two | `c` = 0.451 | 0.295 | 0.295 |
+| Three in a row | 0.462 (1.587 `D`) | 0.297 | 0.297 |
+| Three in a triangle | 0.630 | 0.630 | 0.462 (1.587 `D`) |
+
+- An unshielded triangle is the same as in section 9. The source has the tape-shielded row by superposition, for the middle cable, and prefers that to its own fitted formula.
+- A shielded triangle also has the insulation at 1.07 times its resistance and the jacket at 1.6 times, because heat leaves only part of the way round. The source gives these for wire shields, and the first only up to 35 kV; above 35 kV it gives 1.16. It asks for none on the insulation under a full metal sheath. This engine uses 1.07 for a tape shield too, which is the cautious choice.
+- More than three cables in one place, a loaded neutral included, have no formula. They take that of three, with the heat of them all.
+- The source limits the triangle formula to `u` of 4 or more, which is a depth of two cable diameters.
+- Below a loss factor of 1, the whole group's heat is at full value inside `Dx`.
+- Cables in different places heat one another as line sources (9.6.2), which the source asks to be two cable diameters apart.
 
 The source has no air-gap constants for PVC, so nonmetallic conduit uses those for fiber duct, as section 3 does. It limits the envelope formula to concrete up to three times as long one way as the other, and a longer one raises the `IEC_ENVELOPE_SHAPE` note.
 
@@ -403,7 +418,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The IEC-style method for three-conductor cable and for cable with no conduit (section 13).
+The IEC-style method for three-conductor cable (section 13).
 
 Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 

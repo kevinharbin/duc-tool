@@ -7,7 +7,7 @@
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
 import { packDuct } from "./pack.ts";
-import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
+import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { solveParallelCurrents, type ParallelCable } from "./parallel.ts";
@@ -368,7 +368,7 @@ function shieldLoss(
   const proximity = prep.iec && hasTwoPhases(setMates(prep, work, circuit)) ? iecProximityOfTwo : proximityFactor;
   if (order === "sheath-matrix") {
     // Bit-compatibility: (1 + Ycs + Ycp) and I*I*Rac*Ri, as the old sheath helper wrote them.
-    const ri = layer(work.insRho, work.insOuterIn, work.diameterIn);
+    const ri = (conduit.touching?.insulation ?? 1) * layer(work.insRho, work.insOuterIn, work.diameterIn);
     const ycs = inPipe * skinFactor(rdc / M_PER_FT, work.src.ks, prep.frequency);
     const spacing = proximitySpacing(prep, work, circuit);
     const ycp = spacing.spacingIn > 0
@@ -414,8 +414,8 @@ function shieldLoss(
   const rac = rdc * (1 + yc);
   const threeC = circuit.src.construction === "3/C";
   const geometricFactorG = work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
-  const ri = layer(work.insRho, work.insOuterIn, work.diameterIn);
-  const rj = threeC ? 0 : layer(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
+  const ri = (conduit.touching?.insulation ?? 1) * layer(work.insRho, work.insOuterIn, work.diameterIn);
+  const rj = threeC ? 0 : (conduit.touching?.jacket ?? 1) * layer(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
   const wCond = work.currentA * work.currentA * rac;
   const shieldC = work.tempC - wCond * ri - 0.5 * dielectricOf(work, circuit) * ri;
   let ysc = 0;
@@ -445,7 +445,7 @@ function shieldLoss(
     const yscSolid = inPipe * circulatingLossFraction(ohmPerFtToMicroOhmPerFt(rs), ohmPerFtToMicroOhmPerFt(rdc), xm.microOhmPerFt);
     yscClosed = bonding === "cross-bonded" ? (circuit.src.minorSectionImbalance ?? 0) * yscSolid : bonding === "both-ends" ? yscSolid : 0;
     // The source gives this against the loss with skin and proximity, and Ysc is against I²Rdc.
-    if (prep.iec && bonding === "cross-bonded" && circuit.src.minorSectionImbalance == null) yscClosed = IEC_CROSS_BOND_LOSS * (1 + yc);
+    if (prep.iec && bonding === "cross-bonded" && circuit.src.minorSectionImbalance == null) yscClosed = (conduit.directBuried ? IEC_CROSS_BOND_LOSS_BURIED : IEC_CROSS_BOND_LOSS) * (1 + yc);
     if (matrixYsc !== undefined) {
       ysc = inPipe * matrixYsc;
       geometryNote = [geometryNote, "Circulating loss uses the phase-label mutual-reactance matrix."].filter(Boolean).join(" ");

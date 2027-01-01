@@ -26,10 +26,12 @@ export const IEC_NOTICE = `${IEC_LABEL}. Built from a published textbook and not
 export const IEC_STEEL_CABLE_LOSS_FACTOR = 1.5;
 
 /**
- * Circulating shield loss of a cross-bonded circuit in conduit, against the conductor's own loss,
+ * Circulating shield loss of a cross-bonded circuit, for cable in conduit, against the conductor's own loss,
  * where the lengths of the minor sections are not known. Section 8.3.5.5.
  */
 export const IEC_CROSS_BOND_LOSS = 0.05;
+/** The same for cable laid in the earth with no conduit. */
+export const IEC_CROSS_BOND_LOSS_BURIED = 0.03;
 
 /** The envelope formula holds for a concrete section up to this many times as long one way as the other. Section 9.6.5.1. */
 export const IEC_ENVELOPE_RATIO_MAX = 3;
@@ -83,6 +85,35 @@ export function iecMutual(input: { rhoEarthCcmPerW: number; mu: number; spacingI
   return input.mu * (perLn(rho) * Math.log(imageSpacingIn / spacingIn) + (concrete ? perLn(rhoEarthCcmPerW - rho) * Math.LN10 * concrete.gb : 0));
 }
 
+/** How cables laid in the earth with no conduit, and touching, differ from one cable alone. */
+export interface IecTouching {
+  /** Diameter of one cable that has the earth resistance of the group, for the heat of them all, over the diameter of one of them. */
+  diameter: number;
+  /** Heat leaves only part of the way round, so these layers count for more. */
+  insulation: number;
+  jacket: number;
+}
+
+const ALONE: IecTouching = { diameter: 1, insulation: 1, jacket: 1 };
+
+/**
+ * Touching cables in the earth. Section 9.6.3. Each formula there is ln 2u less a constant, per watt
+ * of the whole group, so the constant is the logarithm of a diameter. A tape shield keeps the surface of
+ * a cable at one temperature. Wires and unshielded cable do not, except that the source gives the
+ * triangle one formula for both kinds of shield.
+ * More than three cables have no formula. They take that of three for all of their heat, which is cautious.
+ */
+export function iecTouching(count: number, row: boolean, shield: "tape" | "wires" | null): IecTouching {
+  const even = shield === "tape";
+  if (count < 2) return ALONE;
+  if (count === 2) return { ...ALONE, diameter: Math.exp(even ? 0.451 : 0.295) };
+  // The tape-shielded row is the middle cable by superposition (9.6.2): 2^(2/3), as for an unshielded triangle.
+  if (row) return { ...ALONE, diameter: even ? 2 ** (2 / 3) : Math.exp(0.297) };
+  if (shield == null) return { ...ALONE, diameter: 2 ** (2 / 3) };
+  // The factors are for wire shields up to 35 kV. The source asks for none on the insulation under a full metal sheath.
+  return { diameter: Math.exp(0.63), insulation: 1.07, jacket: 1.6 };
+}
+
 /** Proximity loss of two conductors. Section 7.2.2.3. Three conductors use the same formula as Neher-McGrath. */
 export function iecProximityOfTwo(rdcOhmPerM: number, kp: number, frequencyHz: number, conductorDiameterM: number, spacingM: number): number {
   if (!(spacingM > 0) || !(conductorDiameterM > 0)) return 0;
@@ -108,10 +139,8 @@ export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOh
 export function iecScopeIssues(bank: NormalizedBank): Issue[] {
   const say = (message: string, path: string) => ({ code: "IEC_SCOPE", message: `${IEC_LABEL}: ${message} Use Neher-McGrath for this bank.`, path });
   const three = bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id);
-  const buried = bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => conduit.id);
   return [
     ...(three.length > 0 ? [say(`three-conductor cable is not calculated by this method (${three.join(", ")}).`, three[0]!)] : []),
-    ...(buried.length > 0 ? [say(`cable with no conduit is not calculated by this method (${buried.join(", ")}).`, buried[0]!)] : []),
   ];
 }
 
