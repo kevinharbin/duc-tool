@@ -1271,7 +1271,7 @@ function circuitCopy(ctx: Context, request: EditorRequest): Write[] {
   });
 }
 
-/** Puts one parallel set in each conduit, with its own neutral and grounds. It stays one circuit with equal currents. */
+/** Puts one parallel set in each conduit, with its own neutral and grounds. It stays one circuit. */
 function circuitSpread(ctx: Context, request: EditorRequest): Write[] {
   const index = indexOf(ctx.circuits, request.id, "Circuit");
   const circuit = ctx.circuits[index]!;

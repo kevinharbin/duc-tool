@@ -57,7 +57,7 @@
         {#each shown.conduits as duct (duct.conduitId)}
           <tr class:selected={selected.includes(duct.conduitId)}>
             <td><button type="button" aria-pressed={selected.includes(duct.conduitId)} onclick={() => onselect(duct.conduitId)}>{duct.conduitId}</button></td>
-            <td>{duct.currents.map((item) => `${item.circuitId}${item.split && item.phases ? ` (${item.phases})` : ""} ${number(item.currentA, 1)}${item.entered && summary.solveMode !== "C" ? " entered load" : ""}`).join(", ") || "—"}</td>
+            <td>{duct.currents.map((item) => `${item.circuitId}${item.split && item.phases ? ` (${item.phases})` : ""} ${number(item.currentA, 1)}${item.entered && summary.solveMode !== "C" ? " load" : ""}`).join(", ") || "—"}</td>
             <td class:over={duct.overLimit}>{number(duct.temperatureC, 1)}{duct.overLimit ? " over its limit" : ""}</td>
             <td>{number(duct.limitC, 1)}</td>
           </tr>

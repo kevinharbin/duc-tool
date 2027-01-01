@@ -62,28 +62,29 @@ export interface SheathCableResult {
   lossWPerFt: number;
 }
 
-interface C {
+/** A complex number. */
+export interface C {
   re: number;
   im: number;
 }
 
 const ZERO: C = { re: 0, im: 0 };
 
-function cadd(a: C, b: C): C {
+export function cadd(a: C, b: C): C {
   return { re: a.re + b.re, im: a.im + b.im };
 }
 function csub(a: C, b: C): C {
   return { re: a.re - b.re, im: a.im - b.im };
 }
-function cmul(a: C, b: C): C {
+export function cmul(a: C, b: C): C {
   return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re };
 }
-function cdiv(a: C, b: C): C {
+export function cdiv(a: C, b: C): C {
   const den = b.re * b.re + b.im * b.im;
   if (!(den > 0)) return ZERO;
   return { re: (a.re * b.re + a.im * b.im) / den, im: (a.im * b.re - a.re * b.im) / den };
 }
-function cabs(a: C): number {
+export function cabs(a: C): number {
   return Math.hypot(a.re, a.im);
 }
 
@@ -101,7 +102,7 @@ export function phaseAngleDeg(label: string | null): number {
   }
 }
 
-function phasor(magnitude: number, deg: number): C {
+export function phasor(magnitude: number, deg: number): C {
   const rad = (deg * Math.PI) / 180;
   return { re: magnitude * Math.cos(rad), im: magnitude * Math.sin(rad) };
 }
@@ -164,7 +165,7 @@ export function solveSheathCurrents(cables: SheathCableInput[], frequencyHz: num
   });
 }
 
-function solveComplex(matrix: C[][], rhs: C[]): C[] {
+export function solveComplex(matrix: C[][], rhs: C[]): C[] {
   const n = rhs.length;
   const a = matrix.map((row, i) => [...row.map((v) => ({ ...v })), { ...rhs[i]! }]);
   for (let col = 0; col < n; col++) {

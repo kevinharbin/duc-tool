@@ -66,6 +66,10 @@ export interface WorkConductor {
   currentUnknown: boolean;
   tempUnknown: boolean;
   share: number;
+  /** This cable's current over an equal share of its phase. Exactly 1 unless parallel cables are in different conduits. */
+  split: number;
+  /** Angle of its current when that differs from the phase label's. */
+  angleDeg: number | null;
   currentA: number;
   tempC: number;
   emergencyNa: boolean;
@@ -638,6 +642,8 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       currentUnknown,
       tempUnknown,
       share,
+      split: 1,
+      angleDeg: null,
       currentA,
       tempC,
       emergencyNa,
