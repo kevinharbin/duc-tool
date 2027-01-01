@@ -59,6 +59,7 @@ export interface EditorRequest {
   bank?: {
     method?: unknown;
     solveMode?: unknown;
+    frequencyHz?: unknown;
     terminationLimitC?: unknown;
     installation?: unknown;
     heatSources?: unknown;
@@ -278,6 +279,9 @@ function projectUpdate(root: Raw, request: EditorRequest): Write[] {
 
 // ---- banks and geometry
 
+/** Power systems run at one of these. A file can hold another value. */
+export const POWER_FREQUENCIES_HZ: readonly number[] = [60, 50];
+
 function bankCreate(root: Raw, request: EditorRequest): Write[] {
   if (root.bank != null) throw new Refusal("BANK", "This file holds a single 'bank' object, so another bank cannot be added.");
   const name = freeBankName(root, request.name, null);
@@ -288,7 +292,8 @@ function bankCreate(root: Raw, request: EditorRequest): Write[] {
       name,
       method: "neher-mcgrath",
       solveMode: "B",
-      frequencyHz: 60,
+      // The next bank of a project is on the same power system.
+      frequencyHz: POWER_FREQUENCIES_HZ.find((hz) => hz === Number(rawBanks(root).at(-1)?.bank.frequencyHz)) ?? 60,
       installation: "duct-bank",
       ...(request.envelope ? { envelope: envelopeOf(unitsOf(root), request.envelope) } : {}),
       conduits: [],
@@ -330,15 +335,20 @@ function bankDelete(ctx: Context): Write[] {
 
 function bankUpdate(ctx: Context, request: EditorRequest): Write[] {
   const given = request.bank ?? {};
-  onlyKeys(given, ["method", "solveMode", "terminationLimitC", "installation", "heatSources", "reinforced", "warningTape", "drawingNotes"], "bank.update");
-  if (blank(given.method) && blank(given.solveMode) && given.terminationLimitC === undefined && given.installation === undefined && given.heatSources === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
-    throw new Refusal("BANK", "Give the method, the solve mode, the termination limit, the installation, the heat sources, the Reinforced variant, warning tape or drawing notes.");
+  onlyKeys(given, ["method", "solveMode", "frequencyHz", "terminationLimitC", "installation", "heatSources", "reinforced", "warningTape", "drawingNotes"], "bank.update");
+  if (blank(given.method) && blank(given.solveMode) && blank(given.frequencyHz) && given.terminationLimitC === undefined && given.installation === undefined && given.heatSources === undefined && given.reinforced === undefined && given.warningTape === undefined && given.drawingNotes === undefined) {
+    throw new Refusal("BANK", "Give the method, the solve mode, the frequency, the termination limit, the installation, the heat sources, the Reinforced variant, warning tape or drawing notes.");
   }
   oneOf(given.method, ["neher-mcgrath", "iec-style"], "method");
   oneOf(given.solveMode, ["A", "B", "C", "D"], "solveMode");
   const writes: Write[] = [];
   if (!blank(given.method)) writes.push({ path: `${ctx.path}.method`, value: given.method });
   if (!blank(given.solveMode)) writes.push({ path: `${ctx.path}.solveMode`, value: given.solveMode });
+  if (!blank(given.frequencyHz)) {
+    const hz = Number(given.frequencyHz);
+    if (!POWER_FREQUENCIES_HZ.includes(hz)) throw new Refusal("FREQUENCY", "The frequency is 50 or 60 Hz.");
+    writes.push({ path: `${ctx.path}.frequencyHz`, value: hz });
+  }
   if (given.terminationLimitC !== undefined) {
     const degrees = blank(given.terminationLimitC) ? undefined : readTemperature(given.terminationLimitC);
     if (degrees === null || (degrees !== undefined && !(degrees > 0))) throw new Refusal("NUMBER", "The termination limit must be a temperature above 0 °C, such as 75.");

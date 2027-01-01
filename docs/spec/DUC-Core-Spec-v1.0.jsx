@@ -649,7 +649,7 @@ export default function App() {
             ["`case.create`, `case.copy`, `case.get`", "Add, copy or read a case", "Case JSON"],
             ["`bank.list`, `bank.get`", "List banks (ID, name, method, mode, counts); read one bank in full, including computed conduit centers", "Bank list; bank JSON"],
             ["`bank.create`, `bank.copy`, `bank.rename`, `bank.delete`", "Add a blank named bank; copy with conduits and circuits under a new name; rename (unique); delete with its conduits, circuits and results (one Undo step; the UI confirms)", "Bank ID and name; removed counts for delete"],
-            ["`bank.update`", "Set the bank's method and solve mode; toggle its Reinforced variant", "Updated bank; results marked stale"],
+            ["`bank.update`", "Set the bank's method, solve mode and frequency, 50 or 60 Hz; toggle its Reinforced variant", "Updated bank; results marked stale"],
             ["`cable.add`, `cable.update`", "Use, copy-and-edit, or import a CSV cable row", "Cable row, validation messages"],
             ["`conduitType.add`, `conduitType.update`, `conduitType.export`", "Copy-and-edit, or import and export as CSV, a project conduit type", "Conduit type row, validation messages; CSV text"],
             ["`geometry.set`", "Per bank: envelope, top depth, units; array fill (rows, columns, spacer_id or 'custom', pitches, sizes, spares); direct edits; individual conduit add/update/remove", "Conduit set, envelope, warnings"],

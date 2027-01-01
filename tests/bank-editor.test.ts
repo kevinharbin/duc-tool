@@ -400,3 +400,20 @@ describe("packing", () => {
     expect(middleLowest(2.4)).toBe(false);
   });
 });
+
+describe("frequency", () => {
+  it("is 50 or 60 Hz, lowers the extra loss at 50, and passes on to the next bank", () => {
+    const session = start();
+    must(session, { command: "circuit.add", conduitId: "D1", cableRow: LV });
+    const amps = () => run(session).result!.normal!.circuits[0]!.currentA!;
+    const at60 = amps();
+    must(session, { command: "bank.update", bankId: "B", bank: { frequencyHz: "50" } });
+    const ratio = amps() / at60;
+    expect(ratio).toBeGreaterThan(1);
+    expect(ratio).toBeLessThan(1.03);
+    refuse(session, { command: "bank.update", bankId: "B", bank: { frequencyHz: "55" } }, "FREQUENCY");
+    must(session, { command: "bank.create", name: "Next" });
+    expect((session.document!.raw as { banks: Raw[] }).banks[1]!.frequencyHz).toBe(50);
+    expect(bankOf(start())).toMatchObject({ frequencyHz: 60 });
+  });
+});
