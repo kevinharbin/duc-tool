@@ -23,7 +23,7 @@ export interface CableEntry {
 
 export interface CableForCircuit {
   cable: Record<string, unknown>;
-  construction: "1/C" | "3/C";
+  construction: "1/C" | "3/C" | "4/C";
   overallDiameter: string | null;
   shielded: boolean;
   notes: string[];
@@ -81,7 +81,8 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
   const onRow = (name: string) => (at(name) == null ? undefined : `${at(name)} Ccm/W`);
   const insulationRho = blank(entry.insulationRho) ? onRow("ins_rho") : entry.insulationRho;
   if (blank(insulationRho)) return { ok: false, message: "Enter the insulation thermal resistivity. The row does not give it." };
-  const three = text("cores") === "3";
+  const cores = Number(text("cores"));
+  const three = cores === 3 || cores === 4;
   const metal = text("cond_material") as "Cu" | "Al";
   const conductor = at("cond_od_in")!;
   const shieldType = text("shield_type");
@@ -118,6 +119,7 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
   } else if (at("voltage_kV")! <= 2 && text("ins_material") !== "PVC") Object.assign(cable, { tempEmergC: 130, tempEmergSource: "default-standard" });
   if (shielded) {
     const wires = shieldType === "wire" || shieldType === "concentric neutral";
+    if (cores === 4) return { ok: false, message: "A 4/C cable with shields is not calculated. Only unshielded 4/C cable is." };
     if (three && wires) return { ok: false, message: "A 3/C cable with wire shields is not calculated. Tape shields on each core are." };
     cable.shield = {
       form: wires ? "wires" : "tape",
@@ -134,14 +136,15 @@ function cableFromVendorRow(row: VendorRow, entry: CableEntry): CableResult {
     ...(grounds.insulated == null ? {} : { insulated: grounds.insulated }),
     ...(grounds.odIn == null ? {} : { outerDiameter: inch(grounds.odIn) }),
   };
-  return { ok: true, value: { cable, construction: three ? "3/C" : "1/C", overallDiameter: three ? inch(at("overall_od_in")!) : null, shielded, notes } };
+  return { ok: true, value: { cable, construction: cores === 4 ? "4/C" : three ? "3/C" : "1/C", overallDiameter: three ? inch(at("overall_od_in")!) : null, shielded, notes } };
 }
 
 export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
   if (row.vendorRow) return cableFromVendorRow(row.vendorRow, entry);
-  if (row.cores !== 1 && row.cores !== 3) {
-    return { ok: false, message: `${row.id} is a ${row.cores}/C cable. The engine calculates 1/C and 3/C cables only.` };
+  if (row.cores !== 1 && row.cores !== 3 && row.cores !== 4) {
+    return { ok: false, message: `${row.id} is a ${row.cores}/C cable. The engine calculates 1/C, 3/C, and 4/C cables only.` };
   }
+  if (row.cores === 4 && isShieldedRow(row)) return { ok: false, message: `${row.id} is a 4/C cable with shields, which is not calculated.` };
   const typo = row.flags?.some((flag) => flag.startsWith("suspected_vendor_typo:"));
   if (typo) return { ok: false, message: `${row.id} cannot be calculated. ${row.data_warnings?.[0] ?? "A value on its sheet looks like a misprint."}` };
   const missing = ([
@@ -200,13 +203,13 @@ export function cableFromRow(row: CableRow, entry: CableEntry): CableResult {
       const t = row.shield_tape_thk_mil / 1000;
       cable.shield = { form: "tape", thickness: inch(t), meanDiameter: inch(over + t), rdc20: entry.shieldRdc20 };
     }
-  } else if (row.cores === 3 && row.shield_type && row.shield_type !== "none") {
+  } else if (row.cores !== 1 && row.shield_type && row.shield_type !== "none") {
     notes.push("The overall shield on this cable is not modeled. Its loss is left out.");
   }
-  if (row.cores === 3) cable.coreAssembly = coreAssemblyForRow(row);
+  if (row.cores !== 1) cable.coreAssembly = coreAssemblyForRow(row);
   return {
     ok: true,
-    value: { cable, construction: row.cores === 3 ? "3/C" : "1/C", overallDiameter: row.cores === 3 ? inch(overall) : null, shielded, notes },
+    value: { cable, construction: row.cores === 4 ? "4/C" : row.cores === 3 ? "3/C" : "1/C", overallDiameter: row.cores !== 1 ? inch(overall) : null, shielded, notes },
   };
 }
 
@@ -234,8 +237,8 @@ export function groundDiameter(rows: readonly CableRow[], size: string, material
 
 /**
  * Center distance of touching phase conductors, meters, from the same cable
- * the run uses: the outside of a 1/C cable, or of one core of a 3/C cable,
- * whose jacket is around all three. Null when the row cannot be calculated.
+ * the run uses: the outside of a 1/C cable, or of one core of a 3/C or 4/C cable,
+ * whose jacket is around all of them. Null when the row cannot be calculated.
  */
 export function touchingSpacingM(row: CableRow): number | null {
   const made = cableFromRow(row, { insulationRho: "1", shieldRdc20: "1" });

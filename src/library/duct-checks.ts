@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
  * Conduit fill [N11] and jam ratio [N12]. Core spec section 5.
- * Both warn and never block. A 3/C cable counts as one cable. Grounds and
+ * Both warn and never block. A multiconductor cable counts as one cable. Grounds and
  * neutrals count.
  */
 
@@ -117,7 +117,7 @@ export function diametersWith(conduit: LayoutConduit, cable: { diameterM: number
   if (conduit.uncounted > 0) return null;
   const own = conduit.cables.filter((item) => circuitId != null && item.circuitId === circuitId && item.kind !== "ground");
   const others = conduit.cables.filter((item) => !own.includes(item)).map((item) => item.diameterM);
-  if (cable.cores === 3) return [...others, cable.diameterM];
+  if (cable.cores > 1) return [...others, cable.diameterM];
   const phase = own.filter((item) => item.kind === "phase");
   // A neutral of its own size keeps it.
   const neutrals = own.filter((item) => item.kind === "neutral").map((item) => (Math.abs(item.diameterM - (phase[0]?.diameterM ?? 0)) < SAME_DIAMETER_M ? cable.diameterM : item.diameterM));

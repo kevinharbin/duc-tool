@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Interstitial filler of a round three-core cable.
+ * Interstitial filler of a round three-core or four-core cable.
  *
- * Three round cores sit inside the round jacket bore and touch one another.
+ * The round cores sit inside the round jacket bore and touch one another.
  * The filler is the pocket region between those circles. There is no
  * concentric filler layer. The heat flow is solved in three-core.ts.
  * docs/ENGINE.md section 11 has the derivation and the checks.
  */
 
 import type { CoreAssembly } from "./types.ts";
-import { threeCoreInteriorResistance, type ThreeCoreSection } from "./three-core.ts";
+import { coreInteriorRises, threeCoreInteriorResistance, type ThreeCoreSection } from "./three-core.ts";
 import { kmPerWToThermalOhmFt } from "./units.ts";
 
 export type { CoreAssembly };
@@ -35,13 +35,39 @@ export function resolveCoreAssembly(explicit: unknown, shieldForm: "tape" | "wir
   return "unscreened";
 }
 
+/** The same section with a bore that is not smaller than the cores need. */
+function withRoom(section: ThreeCoreSection, ratio: number): ThreeCoreSection {
+  const boreRadius = Math.max(section.boreRadius, ratio * section.coreRadius);
+  return { ...section, boreRadius, outerRadius: section.outerRadius * (boreRadius / section.boreRadius) };
+}
+
+/** As FILLER_RATIO_MIN, for four touching cores, which need 1 + √2. */
+const FOUR_CORE_RATIO_MIN = 2.4145;
+
+const risesCache = new Map<string, number[]>();
+
+/**
+ * Rise of a core over the mean bore surface, thermal ohm-ft per watt in the
+ * core k places round from it. For cores that do not all carry the same heat.
+ */
+export function coreRisesPerWatt(given: ThreeCoreSection, cores: 3 | 4): readonly number[] {
+  const section = withRoom(given, cores === 3 ? FILLER_RATIO_MIN : FOUR_CORE_RATIO_MIN);
+  const key = JSON.stringify([cores, section]);
+  let rises = risesCache.get(key);
+  if (!rises) {
+    // A search tries the same few cables over and over.
+    if (risesCache.size >= 200) risesCache.clear();
+    rises = coreInteriorRises(section, cores).map(kmPerWToThermalOhmFt);
+    risesCache.set(key, rises);
+  }
+  return rises;
+}
+
 /**
  * Mean core surface to mean bore surface, per total watt of the three cores.
  * g2 states it as a geometric factor, R = ρf/(6π)·g2.
  */
 export function fillerResistancePerTotalWatt(section: ThreeCoreSection): { g2: number; kmPerW: number; thermalOhmFt: number } {
-  const boreRadius = Math.max(section.boreRadius, FILLER_RATIO_MIN * section.coreRadius);
-  const outerRadius = section.outerRadius * (boreRadius / section.boreRadius);
-  const kmPerW = threeCoreInteriorResistance({ ...section, boreRadius, outerRadius });
+  const kmPerW = threeCoreInteriorResistance(withRoom(section, FILLER_RATIO_MIN));
   return { g2: (kmPerW * 6 * Math.PI) / section.fillerRho, kmPerW, thermalOhmFt: kmPerWToThermalOhmFt(kmPerW) };
 }

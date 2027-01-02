@@ -5,6 +5,7 @@
  * all use this one set of rules, so they refuse with the same words.
  */
 
+import { isMulticore } from "./cores.ts";
 import type { Issue } from "../engine/types.ts";
 import { isRaw, rawList, type Raw } from "./layout.ts";
 import { readNumber } from "./parse.ts";
@@ -48,14 +49,14 @@ export function circuitPlaces(circuit: Raw, home = text(circuit.conduitId) ?? ""
     entries.filter((place) => place.kind !== "ground" && !isNeutralPlace(place)).forEach((place, i) =>
       out.push({ phase: text(place.phase) ?? LETTERS[i] ?? `P${i + 1}`, set: readNumber(place.set) ?? 1, ground: null, conduitId: text(place.conduitId) ?? home }));
   } else {
-    const phases = circuit.construction === "3/C" ? 1 : phaseCountOf(circuit);
-    for (let i = 0; i < phases * (circuit.construction === "3/C" ? 1 : setCountOf(circuit)); i++) {
+    const phases = isMulticore(circuit) ? 1 : phaseCountOf(circuit);
+    for (let i = 0; i < phases * (isMulticore(circuit) ? 1 : setCountOf(circuit)); i++) {
       out.push({ phase: LETTERS[i % phases] ?? `P${(i % phases) + 1}`, set: Math.floor(i / phases) + 1, ground: null, conduitId: home });
     }
   }
   const lead = (out.find((place) => place.phase === "A" && place.set === 1) ?? out[0])?.conduitId ?? home;
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
-  if (neutral && circuit.construction !== "3/C") {
+  if (neutral && !isMulticore(circuit)) {
     for (let set = 1; set <= setCountOf(circuit); set++) {
       const entry = entries?.find((place) => isNeutralPlace(place) && (readNumber(place.set) ?? 1) === set);
       out.push({ phase: "N", set, ground: null, conduitId: text(entry?.conduitId) ?? text(neutral.conduitId) ?? lead });
@@ -71,7 +72,7 @@ export function isSplit(circuit: Raw): boolean {
 
 /** Every parallel set is complete in one conduit, neutral included, and the sets are not all in the same one. */
 export function setsApart(circuit: Raw): boolean {
-  if (circuit.construction === "3/C" || !isSplit(circuit)) return false;
+  if (isMulticore(circuit) || !isSplit(circuit)) return false;
   const homes = new Map<number, Set<string>>();
   for (const place of circuitPlaces(circuit)) if (place.set != null) homes.set(place.set, (homes.get(place.set) ?? new Set()).add(place.conduitId));
   return [...homes.values()].every((used) => used.size === 1);
@@ -151,8 +152,8 @@ export function splitIssues(circuit: Raw, conduits: Raw[]): Issue[] {
   const places = circuitPlaces(circuit);
   const used = [...new Set(places.map((place) => place.conduitId))];
   if (used.length < 2) return [];
-  if (circuit.construction === "3/C") {
-    return [{ code: "SPLIT_MULTICONDUCTOR", message: `Circuit ${id} is a 3/C cable. It cannot be split across conduits.`, path: id }];
+  if (isMulticore(circuit)) {
+    return [{ code: "SPLIT_MULTICONDUCTOR", message: `Circuit ${id} is a ${String(circuit.construction)} cable. It cannot be split across conduits.`, path: id }];
   }
   const out: Issue[] = [];
   // A conduit with no metallic flag counts as metallic.
@@ -205,7 +206,7 @@ export function placesToFields(circuit: Raw, places: Place[]): Raw {
 /** The circuit with one cable in another conduit, or a sentence saying why there is no such cable. */
 export function movedCable(circuit: Raw, cable: { phase: string; set?: number; groundEntry?: number }, conduitId: string): Raw | string {
   const id = String(circuit.id ?? "");
-  if (circuit.construction === "3/C") return `Circuit ${id} is a 3/C cable. It cannot be split across conduits.`;
+  if (isMulticore(circuit)) return `Circuit ${id} is a ${String(circuit.construction)} cable. It cannot be split across conduits.`;
   if (buried(circuit)) return `Circuit ${id} is buried without conduit. Move its cables by their own x, y and depth.`;
   const places = circuitPlaces(circuit);
   const ground = cable.phase === "ground" ? (cable.groundEntry ?? 1) - 1 : null;

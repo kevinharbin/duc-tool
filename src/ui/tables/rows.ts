@@ -211,7 +211,7 @@ function cableRow(circuit: Raw, index: number, unvalidatedPaths: string[], units
       family: selection.family ?? "",
       voltageLevel: selection.voltageLevel ?? "",
       cableMaterial: selection.material ?? shown(cable.material),
-      configuration: selection.configuration ?? (circuit.construction === "3/C" ? "3/C" : circuit.construction === "1/C" ? "1/C" : ""),
+      configuration: selection.configuration ?? (["1/C", "3/C", "4/C"].includes(shown(circuit.construction)) ? shown(circuit.construction) : ""),
       cableSize: selection.size ?? (cable.sizeKcmil != null ? `${cable.sizeKcmil} kcmil` : shown(cable.size)),
       insulationRho: plainIn(cable.insulationRho, units, "rho"),
       jacketRho: plainIn(cable.jacketRho, units, "rho"),

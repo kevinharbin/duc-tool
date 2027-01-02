@@ -34,6 +34,7 @@ import type {
 } from "../engine/types.ts";
 import type { Issue } from "../engine/types.ts";
 import { builtInWall, encasedOnly } from "../library/conduits.ts";
+import { coreCount } from "./cores.ts";
 import { fToC } from "../engine/units.ts";
 import { isRaw } from "./raw.ts";
 
@@ -491,7 +492,8 @@ function parseCircuit(
   const imbalance = raw.minorSectionImbalance == null ? null : numberAt(raw.minorSectionImbalance, `${path}.minorSectionImbalance`, errors);
   const arrangement = parseArrangement(raw.arrangement, path, errors);
   const phaseSpacing = raw.phaseSpacing == null ? null : requiredLength(raw.phaseSpacing, `${path}.phaseSpacing`, units, LENGTH_SECTION, errors);
-  const construction: Construction = raw.construction === "3/C" ? "3/C" : "1/C";
+  const construction: Construction = raw.construction === "3/C" || raw.construction === "4/C" ? raw.construction : "1/C";
+  const multi = construction !== "1/C";
   const overall = raw.overallDiameter == null ? null : requiredLength(raw.overallDiameter, `${path}.overallDiameter`, units, LENGTH_SECTION, errors);
   const home = typeof raw.conduitId === "string" ? raw.conduitId : installation === "direct-buried-cable" ? "" : conduits[0]?.id ?? "";
   if (!home && installation !== "direct-buried-cable") {
@@ -595,7 +597,7 @@ function parseCircuit(
   if (insulationOuter <= conductorDiameter) {
     errors.push({ code: "INSULATION", message: `The insulation of circuit ${id} must be larger across than its conductor.`, path: at("insulationOuterDiameter") });
   }
-  // The outside of a 3/C cable is its overall diameter, so the core has no jacket of its own to compare.
+  // The outside of a multiconductor cable is its overall diameter, so the core has no jacket of its own to compare.
   if (construction === "1/C" && jacketOuterResolved < insulationOuter - 1e-6) {
     errors.push({ code: "JACKET", message: `The jacket of circuit ${id} is smaller across than its insulation.`, path: at("jacketOuterDiameter") });
   }
@@ -605,8 +607,14 @@ function parseCircuit(
     errors.push({ code: "PHASES", message: "phases must be a whole number of 1 or more.", path: `${path}.phases` });
     return;
   }
-  if (construction === "3/C" && phaseCount !== 3) {
-    errors.push({ code: "PHASES", message: `Circuit ${id || path} has a 3/C cable, which is always three-phase. Set its phases to three-phase.`, path: `${path}.phases` });
+  if (multi && phaseCount > 3) {
+    errors.push({ code: "PHASES", message: `Circuit ${id || path} has a ${construction} cable, which takes 1, 2, or 3 phases.`, path: `${path}.phases` });
+    return;
+  }
+  if (multi && shield && (construction === "4/C" || phaseCount !== 3)) {
+    errors.push(construction === "4/C"
+      ? { code: "SHIELD", message: `Circuit ${id || path} has a 4/C cable with shields, which is not calculated. Only unshielded 4/C cable is.`, path: `${path}.cable` }
+      : { code: "PHASES", message: `Circuit ${id || path} has a shielded 3/C cable, which is calculated as three-phase only. Set its phases to three-phase.`, path: `${path}.phases` });
     return;
   }
   const placements = Array.isArray(raw.placements) ? raw.placements : null;
@@ -623,10 +631,10 @@ function parseCircuit(
       errors.push({ code: "SETS", message: `The placements must name each of the ${phaseCount} phases once in each of the ${sets} sets.`, path: `${path}.placements` });
       return;
     }
-  } else if (sets > 1 && (construction === "3/C" || installation === "direct-buried-cable")) {
+  } else if (sets > 1 && (multi || installation === "direct-buried-cable")) {
     errors.push({
       code: "SETS",
-      message: "sets applies to single conductors in conduit. Enter parallel 3/C or direct-buried cables as separate circuits.",
+      message: "sets applies to single conductors in conduit. Enter parallel multiconductor or direct-buried cables as separate circuits.",
       path: `${path}.sets`,
     });
     return;
@@ -638,7 +646,16 @@ function parseCircuit(
   const dielectricWPerM = insulated ? insulated.wattsPerM : parseWattsPerMeter(enteredLoss ?? 0, `${path}.dielectricLoss`, errors) ?? 0;
   mustBe(errors, dielectricWPerM, "zero-up", "dielectric loss", `${path}.dielectricLoss`);
   let neutralFraction = 0;
-  if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true) {
+  let neutralA: number | null = null;
+  const fault = (code: string, message: string, key: string) => errors.push({ code, message, path: `${path}.neutral.${key}` });
+  if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true && phaseCount >= coreCount({ construction }) && multi) {
+    fault("NEUTRAL_CORE", `Circuit ${id || path} is three-phase on a 3/C cable, so no conductor is left for a neutral with current. Choose a 4/C cable, or take the neutral current off.`, "currentCarrying");
+  } else if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true && raw.neutral.currentA != null) {
+    neutralA = numberAt(raw.neutral.currentA, `${path}.neutral.currentA`, errors);
+    mustBe(errors, neutralA, "zero-up", "neutral current", `${path}.neutral.currentA`);
+    if (raw.neutral.currentFraction != null) fault("NEUTRAL_CURRENT", `Give the neutral current of circuit ${id || path} in amps or as a part of the phase current, not both.`, "currentA");
+    if (phaseCount === 1) fault("NEUTRAL_CURRENT", `Circuit ${id || path} is line to neutral, so its neutral carries the line current. Give the neutral current as a part of it, not in amps.`, "currentA");
+  } else if (isRaw(raw.neutral) && raw.neutral.currentCarrying === true) {
     neutralFraction = raw.neutral.currentFraction == null ? 1 : numberAt(raw.neutral.currentFraction, `${path}.neutral.currentFraction`, errors) ?? 1;
     if (!(neutralFraction >= 0)) {
       errors.push({ code: "NEUTRAL_FRACTION", message: "Neutral current fraction must be zero or positive.", path: `${path}.neutral.currentFraction` });
@@ -647,10 +664,12 @@ function parseCircuit(
   }
   const notes: string[] = [];
   if (capped) notes.push(`Circuit ${id || path}: rated at ${termination} °C, the termination limit of the bank [NEC 110.14(C)], not at the ${ownLimit} °C of its cable.`);
-  if (isRaw(raw.neutral) && raw.neutral.size != null && !isRaw(raw.neutral.cable)) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
+  if (isRaw(raw.neutral) && raw.neutral.size != null && !isRaw(raw.neutral.cable) && !multi) notes.push(`Circuit ${id || path}: the neutral size ${String(raw.neutral.size)} has no cable with it, so the neutral is calculated as the phase cable.`);
   if (insulated && insulated.wattsPerM > 0) notes.push(`Circuit ${id || path}: dielectric loss of ${(insulated.wattsPerM * 0.3048).toFixed(3)} W/ft in each phase, at the rated ${insulated.kv} kV and ${frequencyHz} Hz, with permittivity ${insulated.permittivity} and loss factor ${insulated.lossFactor}. It is steady heat, whatever the load.`);
-  if (phaseCount === 1 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
-  if (phaseCount === 2 && construction === "1/C") notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each set. Proximity effect uses the three-phase formula.`);
+  if (phaseCount === 1) notes.push(`Circuit ${id || path}: single-phase, line to neutral. ${neutralFraction > 0 ? "The neutral is a loaded conductor. " : ""}Proximity effect between the line and the neutral is not counted.`);
+  if (phaseCount === 2) notes.push(`Circuit ${id || path}: single-phase, line to line, with two loaded conductors in each ${multi ? "cable" : "set"}. Proximity effect uses the three-phase formula.`);
+  if (neutralA != null) notes.push(`Circuit ${id || path}: the neutral carries ${neutralA} A whatever the phases carry${sets > 1 ? ", in each set" : ""}.`);
+  if (construction === "4/C" && !(neutralFraction > 0) && !(neutralA != null && neutralA > 0)) notes.push(`Circuit ${id || path}: ${phaseCount === 3 ? "the neutral of its 4/C cable carries no current" : `the ${phaseCount === 2 ? "two" : "three"} other conductors of its 4/C cable carry no current`}.`);
   const conductorIds: string[] = [];
   const baseCable = {
     circuitId: id || path,
@@ -722,13 +741,14 @@ function parseCircuit(
   } else {
     for (let p = 0; p < phaseCount * sets; p++) pushConductor("phase", phaseLetter(p % phaseCount), home, p, shield);
   }
-  const neutralInWires = shield?.form === "wires" && neutralFraction > 0;
-  if (neutralFraction > 0 && !neutralInWires) {
+  const neutralLoaded = neutralFraction > 0 || neutralA != null;
+  const neutralInWires = shield?.form === "wires" && neutralLoaded;
+  if (neutralLoaded && !neutralInWires) {
     const own = conductors.filter((c) => c.circuitId === (id || path) && c.kind === "phase");
-    const conduitId = isRaw(raw.neutral) && typeof raw.neutral.conduitId === "string"
+    const conduitId = !multi && isRaw(raw.neutral) && typeof raw.neutral.conduitId === "string"
       ? raw.neutral.conduitId
       : (own.find((c) => c.phase === "A" && (c.set ?? 1) === 1) ?? own[0])?.conduitId ?? home;
-    const own1 = isRaw(raw.neutral) && isRaw(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
+    const own1 = !multi && isRaw(raw.neutral) && isRaw(raw.neutral.cable) ? ownNeutral(raw, raw.neutral.cable) : null;
     for (let s = 0; s < sets; s++) pushConductor("neutral", "N", neutralPlaces.get(s + 1) ?? conduitId, s, shield?.form === "wires" ? shield : null, sets > 1 ? s + 1 : undefined, own1);
   }
   circuits.push({
@@ -740,6 +760,7 @@ function parseCircuit(
     loadFactor,
     lossFactor,
     neutralFraction,
+    ...(neutralA == null ? {} : { neutralA }),
     dielectricWPerM,
     share,
     sets,
@@ -749,7 +770,7 @@ function parseCircuit(
     arrangement,
     arrangementEntered: raw.arrangement != null,
     ...(notes.length > 0 ? { notes } : {}),
-    ...(phaseCount === 1 && construction === "1/C" ? { singlePhase: true as const } : {}),
+    ...(phaseCount === 1 ? { singlePhase: true as const } : {}),
     ...(insulated && insulated.wattsPerM > 0 && listed ? { dielectricListed: listed } : {}),
     ...(insulated && insulated.wattsPerM > 0 && typical ? { dielectricTypical: typical } : {}),
     ...(enteredLoss == null && !insulated && shield != null && (cable.ratedKv != null ? Number(cable.ratedKv) >= 15 : (insulationOuter - conductorDiameter) / 2 > THICK_INSULATION_M) ? { dielectricMissing: true as const } : {}),
@@ -793,7 +814,7 @@ function coreAssemblyOf(
   path: string,
   errors: Issue[],
 ): NormalizedCircuit["coreAssembly"] {
-  if (construction !== "3/C") return null;
+  if (construction === "1/C") return null;
   if (explicit != null && explicit !== "" && !isCoreAssembly(explicit)) {
     errors.push({
       code: "CORE_ASSEMBLY",

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * Heat flow between the cores and the jacket of a round three-core cable.
+ * Heat flow between the cores and the jacket of a round three-core or
+ * four-core cable.
  *
  * Every boundary in the section is a circle, so the temperature is a sum of
  * circular harmonics about each core and about the cable axis. The unknowns
- * are the harmonics on one core; the other two follow from symmetry. The
+ * are the harmonics on one core when all three carry the same heat, and those on
+ * every core when they do not. The
  * derivation and the checks are in docs/ENGINE.md section 11.
  *
  * Lengths need only share one unit, except where a name says meters.
@@ -67,21 +69,14 @@ function solveLinear(a: number[][], b: number[]): number[] {
   return b;
 }
 
-/**
- * Resistance from the mean core surface to the mean bore surface, per total
- * watt. It includes the crowding of heat in the insulation, the filler and the
- * jacket near the three places where the cores meet the bore, so the plain
- * cylindrical insulation and jacket resistances are added to it unchanged.
- */
-export function threeCoreInteriorResistance(section: ThreeCoreSection, coreHarmonics = CORE_HARMONICS, boreHarmonics = BORE_HARMONICS): number {
+/** How each harmonic comes back from a core, and from the bore. */
+function reflections(section: ThreeCoreSection, M: number): { beta: Float64Array; gamma: (n: number) => number } {
   const a = section.coreRadius;
   const B = section.boreRadius;
   const Ro = section.outerRadius;
   const kf = 1 / section.fillerRho;
   const ki = 1 / section.insulationRho;
   const kj = 1 / section.jacketRho;
-  const s = (2 * a) / Math.sqrt(3); // cores touch one another
-  const M = coreHarmonics;
 
   // Reflection of harmonic m at a core, from the insulation behind it and the tape around it.
   const beta = new Float64Array(M + 1);
@@ -102,6 +97,21 @@ export function threeCoreInteriorResistance(section: ThreeCoreSection, coreHarmo
     }
     return at === Infinity ? -1 : (kf * n - at) / (kf * n + at);
   };
+  return { beta, gamma };
+}
+
+/**
+ * Resistance from the mean core surface to the mean bore surface, per total
+ * watt. It includes the crowding of heat in the insulation, the filler and the
+ * jacket near the three places where the cores meet the bore, so the plain
+ * cylindrical insulation and jacket resistances are added to it unchanged.
+ */
+export function threeCoreInteriorResistance(section: ThreeCoreSection, coreHarmonics = CORE_HARMONICS, boreHarmonics = BORE_HARMONICS): number {
+  const a = section.coreRadius;
+  const B = section.boreRadius;
+  const s = (2 * a) / Math.sqrt(3); // cores touch one another
+  const M = coreHarmonics;
+  const { beta, gamma } = reflections(section, M);
 
   const strength = section.fillerRho / (2 * Math.PI); // one watt per meter from each core
   const map = Array.from({ length: M + 1 }, () => new Float64Array(M + 1)); // regular harmonic row from outgoing harmonic col
@@ -155,4 +165,129 @@ export function threeCoreInteriorResistance(section: ThreeCoreSection, coreHarmo
   let core = source[0]!;
   for (let m = 1; m <= M; m++) core += map[0]![m]! * amplitude[m - 1]!;
   return core / 3;
+}
+
+/** Harmonics per core where the cores do not carry the same heat. All the cores are unknown then, so there are fewer. */
+const UNEQUAL_HARMONICS = 24;
+
+/**
+ * The same resistance when the cores do not carry the same heat. Item k is the
+ * rise of one core over the mean bore surface, per watt in the core k places
+ * round the ring from it, so item 0 is from its own heat. Three or four equal
+ * cores that touch their neighbors. One without current still takes up its
+ * place. With equal heat the sum, over the number of cores, is the resistance
+ * per total watt.
+ *
+ * Potentials are the real part of complex harmonics. An outgoing one on core k is
+ * A (a/w)^m with w from the center of the core, and its boundary makes conj(A)
+ * equal to beta times the harmonic that arrives.
+ */
+export function coreInteriorRises(section: ThreeCoreSection, cores: 3 | 4, harmonics = UNEQUAL_HARMONICS): number[] {
+  const a = section.coreRadius;
+  const B = section.boreRadius;
+  const M = harmonics;
+  const N = cores;
+  const { beta, gamma } = reflections(section, M);
+  const ring = a / Math.sin(Math.PI / N);
+  const S = section.fillerRho / (2 * Math.PI);
+  const size = N * M;
+  // arrive = L · A + K · conj(A) + source, for harmonics 0 to M on each core. One watt is in core 0.
+  const at = (core: number, m: number) => core * (M + 1) + m;
+  const rows = N * (M + 1);
+  const zeros = () => Array.from({ length: rows }, () => new Float64Array(size));
+  const [Lr, Li, Kr, Ki] = [zeros(), zeros(), zeros(), zeros()];
+  const sr = new Float64Array(rows);
+  const si = new Float64Array(rows);
+  const angle = (core: number) => (2 * Math.PI * core) / N;
+
+  for (let k = 0; k < N; k++) {
+    for (let l = 0; l < N; l++) {
+      if (l === k) continue;
+      const dx = ring * (Math.cos(angle(k)) - Math.cos(angle(l)));
+      const dy = ring * (Math.sin(angle(k)) - Math.sin(angle(l)));
+      const u = a / Math.hypot(dx, dy);
+      const turn = -Math.atan2(dy, dx); // angle of a/d
+      if (l === 0) {
+        sr[at(k, 0)]! += -S * Math.log(Math.hypot(dx, dy));
+        for (let j = 1; j <= M; j++) {
+          const size0 = (S * (j % 2 ? -1 : 1) * u ** j) / j;
+          sr[at(k, j)]! += size0 * Math.cos(j * turn);
+          si[at(k, j)]! += size0 * Math.sin(j * turn);
+        }
+      }
+      for (let m = 1; m <= M; m++) {
+        let choose = 1; // C(m + j − 1, j)
+        for (let j = 0; j <= M; j++) {
+          if (j > 0) choose *= (m + j - 1) / j;
+          const term = choose * (j % 2 ? -1 : 1) * u ** (m + j);
+          Lr[at(k, j)]![l * M + m - 1]! += term * Math.cos((m + j) * turn);
+          Li[at(k, j)]![l * M + m - 1]! += term * Math.sin((m + j) * turn);
+        }
+      }
+    }
+  }
+  sr[0]! += -S * Math.log(a);
+  for (let k = 0; k < N; k++) sr[at(k, 0)]! += S * Math.log(B); // measured from the mean bore temperature
+
+  // The bore sends back every harmonic of what the cores put out.
+  const x = ring / B;
+  const u = a / B;
+  const inward = new Float64Array(M + 1); // C(n, j) x^(n−j) u^j
+  const outward = new Float64Array(M + 1); // C(n − 1, m − 1) x^(n−m) u^m
+  for (let n = 1; n <= 4 * BORE_HARMONICS; n++) {
+    const g = gamma(n);
+    let term = x ** n;
+    for (let j = 0; j <= M; j++) {
+      inward[j] = j <= n ? term : 0;
+      term *= (((n - j) / (j + 1)) * u) / x;
+    }
+    let out = u * x ** (n - 1);
+    for (let m = 1; m <= M; m++) {
+      outward[m] = m <= n ? out : 0;
+      out *= (((n - m) / m) * u) / x;
+    }
+    const log = (S * x ** n) / n; // core 0 lies at angle 0
+    for (let k = 0; k < N; k++) {
+      for (let j = 0; j <= Math.min(M, n); j++) {
+        const back = g * inward[j]!;
+        const phase = (n - j) * angle(k);
+        sr[at(k, j)]! += back * log * Math.cos(phase);
+        si[at(k, j)]! += back * log * Math.sin(phase);
+        for (let l = 0; l < N; l++) {
+          for (let m = 1; m <= Math.min(M, n); m++) {
+            const both = back * outward[m]!;
+            const way = phase - (n - m) * angle(l);
+            Kr[at(k, j)]![l * M + m - 1]! += both * Math.cos(way);
+            Ki[at(k, j)]![l * M + m - 1]! += both * Math.sin(way);
+          }
+        }
+      }
+    }
+  }
+
+  // conj(A) = beta · arrive, with the real and the imaginary parts of A as unknowns.
+  const A = Array.from({ length: 2 * size }, () => new Array<number>(2 * size).fill(0));
+  const rhs = new Array<number>(2 * size).fill(0);
+  for (let k = 0; k < N; k++) {
+    for (let m = 1; m <= M; m++) {
+      const i = k * M + m - 1;
+      const row = at(k, m);
+      const b = beta[m]!;
+      for (let c = 0; c < size; c++) {
+        A[i]![c] = (i === c ? 1 : 0) - b * (Lr[row]![c]! + Kr[row]![c]!);
+        A[i]![size + c] = -b * (Ki[row]![c]! - Li[row]![c]!);
+        A[size + i]![c] = -b * (Li[row]![c]! + Ki[row]![c]!);
+        A[size + i]![size + c] = (i === c ? -1 : 0) - b * (Lr[row]![c]! - Kr[row]![c]!);
+      }
+      rhs[i] = b * sr[row]!;
+      rhs[size + i] = b * si[row]!;
+    }
+  }
+  const amplitude = solveLinear(A, rhs);
+  return Array.from({ length: N }, (_, k) => {
+    const row = at(k, 0);
+    let rise = sr[row]!;
+    for (let c = 0; c < size; c++) rise += (Lr[row]![c]! + Kr[row]![c]!) * amplitude[c]! + (Ki[row]![c]! - Li[row]![c]!) * amplitude[size + c]!;
+    return rise;
+  });
 }

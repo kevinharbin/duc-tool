@@ -14,10 +14,10 @@ export type ConductorKind = "phase" | "neutral" | "ground";
 export type Metal = "Cu" | "Al";
 export type Installation = "duct-bank" | "direct-buried-conduit" | "direct-buried-cable";
 export type DuctMedium = "nonmetallic-in-concrete" | "nonmetallic-in-air" | "metallic";
-export type Construction = "1/C" | "3/C";
+export type Construction = "1/C" | "3/C" | "4/C";
 
 /**
- * How the three cores and the filler are built.
+ * How the cores and the filler are built.
  * screened: copper tape on each core. belted: belt insulation.
  * unscreened: filler, then the jacket directly over the cores.
  */
@@ -87,6 +87,8 @@ export interface NormalizedCircuit {
   lossFactor: number | null;
   /** Neutral current as a fraction of the phase current. 0 when the neutral is not a heat source. */
   neutralFraction: number;
+  /** Neutral current in amps for each neutral conductor, whatever the phases carry. neutralFraction is then 0. */
+  neutralA?: number;
   /** Dielectric loss per conductor. Default 0. W/m. */
   dielectricWPerM: number;
   /** Mode A proportion. Solved current = scale × share. */
@@ -115,7 +117,7 @@ export interface NormalizedCircuit {
   /** Center-to-center phase spacing. Null means cables touching (use cable OD). */
   phaseSpacingM: number | null;
   construction: Construction;
-  /** Overall diameter of a 3/C cable. Null for 1/C. */
+  /** Overall diameter of a 3/C or 4/C cable. Null for 1/C. */
   overallDiameterM: number | null;
   /** Null on a 1/C circuit. Set from cable.coreAssembly or from the shield. */
   coreAssembly: CoreAssembly | null;

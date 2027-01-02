@@ -41,6 +41,7 @@ import {
   isInEarth,
   type LayoutConduit,
 } from "../schema/layout.ts";
+import { coreCount, isMulticore } from "../schema/cores.ts";
 import { circuitPlaces, isNeutralPlace, oneSetEach, resizedSets, spreadConduits, isSplit, movedCable, oneOfEach, phaseCountOf, placesToFields, setCountOf, setsApart, splitIssues, spreadSets } from "../schema/split.ts";
 import { readDiffusivity } from "../schema/soil.ts";
 import { writeOutUnits } from "../schema/unit-fields.ts";
@@ -1102,7 +1103,12 @@ function circuitFields(ctx: Context, given: Raw): Raw {
   }
   if (isRaw(given.neutral)) {
     const neutral: Raw = { ...given.neutral };
-    if (!blank(neutral.currentFraction)) neutral.currentFraction = atLeastZero(neutral.currentFraction, "neutral current fraction");
+    if (!blank(neutral.currentFraction)) {
+      const given = String(neutral.currentFraction).trim();
+      const value = atLeastZero(given.replace(/\s*%$/, ""), "neutral current");
+      neutral.currentFraction = given.endsWith("%") ? Number((value / 100).toPrecision(10)) : value;
+    }
+    if (!blank(neutral.currentA)) neutral.currentA = atLeastZero(String(neutral.currentA).replace(/\s*(?:A|amps?)$/i, ""), "neutral current");
     if (neutral.outerDiameter != null) neutral.outerDiameter = length(neutral.outerDiameter, "neutral diameter", ctx.units, "positive");
     if (neutral.cableRow !== undefined) {
       const row = neutral.cableRow;
@@ -1161,22 +1167,29 @@ function withCable(ctx: Context, request: EditorRequest, fields: Raw, current: R
     fields.cable = nominal ? { ...built.value.cable, nominal: true } : built.value.cable;
     fields.construction = built.value.construction;
     fields.overallDiameter = built.value.overallDiameter ?? undefined;
-    if (built.value.construction === "3/C") {
+    if (isMulticore(built.value)) {
+      const kind = built.value.construction;
       fields.arrangement = undefined;
-      // A 3/C cable is always three-phase. The return neutral of a single-phase circuit goes with the old cable.
-      if (current && fields.phases === undefined && phaseCountOf(current) !== 3) {
+      // A shielded 3/C cable is always three-phase. The return neutral of a single-phase circuit goes with the old cable.
+      if (current && built.value.shielded && fields.phases === undefined && phaseCountOf(current) !== 3) {
         fields.phases = 3;
         if (phaseCountOf(current) === 1 && fields.neutral === undefined) fields.neutral = null;
       }
-      if ((readNumber(fields.sets ?? current?.sets) ?? 1) > 1) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
-      if (Array.isArray(current?.placements)) throw new Refusal("SPLIT_MULTICONDUCTOR", "This circuit is split across conduits. A 3/C cable cannot be split.");
+      // A neutral is now a conductor of this cable, or has no place in it. What it was made of goes with the old cable.
+      if (current && isRaw(current.neutral) && fields.neutral === undefined) {
+        const { currentCarrying, currentFraction, currentA } = current.neutral;
+        const kept = Object.fromEntries(Object.entries({ currentCarrying, currentFraction, currentA }).filter(([, value]) => value != null));
+        fields.neutral = phaseCountOf({ phases: fields.phases ?? current.phases }) < coreCount(built.value) && currentCarrying === true ? kept : null;
+      }
+      if ((readNumber(fields.sets ?? current?.sets) ?? 1) > 1) throw new Refusal("SETS", `Enter parallel ${kind} cables as separate circuits.`);
+      if (Array.isArray(current?.placements)) throw new Refusal("SPLIT_MULTICONDUCTOR", `This circuit is split across conduits. A ${kind} cable cannot be split.`);
     }
-  }
-  if ((fields.construction ?? current?.construction) === "3/C" && fields.phases != null && Number(fields.phases) !== 3) {
-    throw new Refusal("PHASES", "A 3/C cable is always three-phase.");
   }
   const cable = fields.cable ?? current?.cable;
   const shielded = shieldedCable(cable);
+  if ((fields.construction ?? current?.construction) === "3/C" && shielded && fields.phases != null && Number(fields.phases) !== 3) {
+    throw new Refusal("PHASES", "A shielded 3/C cable is calculated as three-phase only.");
+  }
   // Core spec section 5: the default returns when the cable changes between shielded and unshielded.
   const changed = fields.cable !== undefined && (!current || shieldedCable(current.cable) !== shielded);
   if (fields.bonding === undefined && changed) fields.bonding = shielded ? "single-point" : "none";
@@ -1295,7 +1308,7 @@ function circuitSpread(ctx: Context, request: EditorRequest): Write[] {
   const index = indexOf(ctx.circuits, request.id, "Circuit");
   const circuit = ctx.circuits[index]!;
   const sets = setCountOf(circuit);
-  if (circuit.construction === "3/C") throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
+  if (isMulticore(circuit)) throw new Refusal("SETS", `Enter parallel ${String(circuit.construction)} cables as separate circuits.`);
   if (sets < 2) throw new Refusal("SETS", "This circuit has one set. Enter the sets per phase first.");
   const to = request.conduitIds ?? spreadConduits(circuit, ctx.conduits, ctx.circuits);
   for (const conduitId of to) indexOf(ctx.conduits, conduitId, "Conduit");
@@ -1311,7 +1324,7 @@ function circuitUpdate(ctx: Context, request: EditorRequest): Write[] {
   const fields = circuitFields(ctx, request.circuit ?? {});
   if (fields.id !== undefined && fields.id !== current.id) fields.id = newId(ctx.circuits, fields.id, "C", "Circuit");
   if (fields.conduitId !== undefined && fields.conduitId !== current.conduitId) throw new Refusal("CIRCUIT", "Use circuit.move to change the conduit.");
-  if (Number(fields.sets) > 1 && current.construction === "3/C" && !request.cableRow) throw new Refusal("SETS", "Enter parallel 3/C cables as separate circuits.");
+  if (Number(fields.sets) > 1 && isMulticore(current) && !request.cableRow) throw new Refusal("SETS", `Enter parallel ${String(current.construction)} cables as separate circuits.`);
   if (request.cableRow && (request.cableValues || request.resetCable)) throw new Refusal("CABLE", "Choose a library row or change single values, not both in one command.");
   const role = fields.role ?? current.role ?? "solve-for";
   if (role !== "fixed-temperature") {
@@ -1390,7 +1403,7 @@ function circuitMove(ctx: Context, request: EditorRequest): Write[] {
   const circuit = ctx.circuits[index]!;
   if (request.phase != null) {
     const moved = movedCable(circuit, { phase: request.phase, set: request.set, groundEntry: request.groundEntry }, request.conduitId!);
-    if (typeof moved === "string") throw new Refusal(circuit.construction === "3/C" ? "SPLIT_MULTICONDUCTOR" : "CIRCUIT", moved);
+    if (typeof moved === "string") throw new Refusal(isMulticore(circuit) ? "SPLIT_MULTICONDUCTOR" : "CIRCUIT", moved);
     checkPlaces(ctx, moved);
     return (["conduitId", "placements", "neutral", "grounds"] as const)
       .filter((key) => JSON.stringify(moved[key]) !== JSON.stringify(circuit[key]))

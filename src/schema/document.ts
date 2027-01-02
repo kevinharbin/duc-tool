@@ -143,6 +143,8 @@ const PLACEMENT: Schema = {
 const NEUTRAL: Schema = {
   currentCarrying: { input: true },
   currentFraction: { input: true },
+  /** Amps in each neutral conductor, instead of currentFraction. */
+  currentA: { input: true },
   conduitId: { input: true },
   /** A cable of its own. Without one it is the cable of the phases. */
   cable: { object: CABLE },

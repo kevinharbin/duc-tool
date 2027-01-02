@@ -3,6 +3,7 @@
  * Engine size and run caps. Core spec section 5, "Engine limits and safeguards".
  */
 
+import { isMulticore } from "../schema/cores.ts";
 import type { Issue, NormalizedBank } from "./types.ts";
 
 /** Non-blocking large-model banner. */
@@ -49,9 +50,9 @@ export function sizeIssues(size: ModelSize): { errors: Issue[]; warnings: Issue[
   return { errors: [], warnings: [] };
 }
 
-/** Cable count on a parsed bank. A 3/C circuit is one cable. Grounds in the conductor list count. */
+/** Cable count on a parsed bank. A 3/C or 4/C circuit is one cable. Grounds in the conductor list count. */
 export function normalizedSize(bank: NormalizedBank): ModelSize {
-  const threeC = new Set(bank.circuits.filter((circuit) => circuit.construction === "3/C").map((circuit) => circuit.id));
+  const threeC = new Set(bank.circuits.filter((circuit) => isMulticore(circuit)).map((circuit) => circuit.id));
   const seen = new Set<string>();
   let cables = 0;
   for (const conductor of bank.conductors) {

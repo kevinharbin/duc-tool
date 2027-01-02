@@ -6,13 +6,13 @@ import { cableFromRow } from "../src/library/to-cable.ts";
 import type { CableRow } from "../src/library/types.ts";
 import { parseProject } from "../src/schema/parse.ts";
 
-/** Ampacity of the row alone in a 6 in Sch 40 PVC duct, 8 in for a 3/C cable, with every value the tool offers for it. */
+/** Ampacity of the row alone in a 6 in Sch 40 PVC duct, 8 in for a multiconductor cable, with every value the tool offers for it. */
 export function referenceAmps(row: CableRow, ducts = 1, bonding?: string): number {
   const { insulationRho, jacketRho, shieldRdc20 } = offeredText(row, "us");
   const made = cableFromRow(row, { insulationRho: `${insulationRho} Ccm/W`, ...(jacketRho ? { jacketRho: `${jacketRho} Ccm/W` } : {}), ...(shieldRdc20 ? { shieldRdc20: `${shieldRdc20} uohm/ft` } : {}) });
   if (!made.ok) throw new Error(made.message);
   const { cable, construction, overallDiameter, shielded } = made.value;
-  const [outer, wall] = construction === "3/C" ? [8.625, 0.322] : [6.625, 0.28];
+  const [outer, wall] = construction !== "1/C" ? [8.625, 0.322] : [6.625, 0.28];
   const ids = Array.from({ length: ducts }, (_, i) => i);
   const parsed = parseProject({
     fileType: "duc.dbank", schemaVersion: 1, project: { name: "nominal", units: "us" },

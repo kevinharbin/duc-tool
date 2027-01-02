@@ -170,7 +170,8 @@ describe("cable picker", () => {
     expect(short.hiddenRowCount).toBe(builtinCables.filter((row) => rowProblem(row) && familySet(row.family) === "us").length);
     expect(short.picker!.levels[0]!.choices.some((choice) => choice.unusableCount > 0)).toBe(false);
     expect(plain.picker!.levels[0]!.choices.some((choice) => choice.value === "L5")).toBe(true);
-    expect(short.picker!.levels[0]!.choices.some((choice) => choice.value === "L5")).toBe(false);
+    const armored = (view: typeof plain) => view.picker!.levels[0]!.choices.find((choice) => choice.value === "L5")!;
+    expect(armored(short).count).toBe(armored(plain).count - armored(plain).unusableCount);
     const filled = pick({ family: "L2" }, { usableOnly: true, fillSingle: true }).picker!;
     expect(filled.levels.map((level) => level.level)).toEqual(["family", "voltageLevel", "material"]);
     expect(pick({ family: "L2" }).picker!.nextLevel).toBe("voltageLevel");

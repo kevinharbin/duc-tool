@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  /** The inside of one 3/C cable, enlarged. The bank drawing shows the same at its own scale. */
+  /** The inside of one 3/C or 4/C cable, enlarged. The bank drawing shows the same at its own scale. */
   import { cableCircles } from "../drawing/cable-circles.ts";
   import { IN_PER_M } from "../engine/units.ts";
   import { cableSection } from "../schema/cable-section.ts";

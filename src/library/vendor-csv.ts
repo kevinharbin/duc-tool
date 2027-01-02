@@ -48,7 +48,7 @@ export const VENDOR_COLUMNS: readonly VendorColumn[] = [
   col("entry_date", "date", "YYYY-MM-DD", CITE),
   col("voltage_kV", "number", "kV", ROW),
   col("insulation_level_pct", "enum", "100, 133 or 173", { options: ["100", "133", "173"] }),
-  col("cores", "enum", "1 or 3", { ...ROW, options: ["1", "3"] }),
+  col("cores", "enum", "1, 3, or 4", { ...ROW, options: ["1", "3", "4"] }),
   col("cond_material", "enum", "Cu or Al", { ...ROW, options: ["Cu", "Al"] }),
   col("cond_size", "text", "Such as 4/0 AWG, 500 kcmil, or 240 mm²", ROW),
   col("cond_area_kcmil", "number", "kcmil. Must match cond_size", ROW),
@@ -78,13 +78,13 @@ export const VENDOR_COLUMNS: readonly VendorColumn[] = [
   col("temp_emerg_source", "enum", "default standard, datasheet or user", { options: ["default standard", "datasheet", "user"] }),
   col("notes", "text", "Free text"),
   // New columns go last, because rows pasted without a header are read in this order.
-  col("ground_count", "number", "Grounds built into a 3/C cable. Blank means 1 when a size is given"),
+  col("ground_count", "number", "Grounds built into a 3/C or 4/C cable. Blank means 1 when a size is given"),
   col("ground_size", "text", "Size of each built-in ground, such as 6 AWG or 16 mm²"),
   col("ground_insulated", "enum", "yes or no", { options: ["yes", "no"] }),
   col("ground_od_in", "length", "in. Outside of one built-in ground. Blank: a listed wire of that size"),
 ];
 
-/** Columns for the grounds inside a 3/C cable. They are for the drawing and the report, not the calculation. */
+/** Columns for the grounds inside a 3/C or 4/C cable. They are for the drawing and the report, not the calculation. */
 export const GROUND_COLUMNS = ["ground_count", "ground_size", "ground_insulated", "ground_od_in"];
 
 const MM = 25.4;
@@ -146,10 +146,10 @@ function sizeName(size: string): string {
   return number ? `${number} ${/^(kcmil|mcm)$/i.test(unit ?? "") ? "kcmil" : "AWG"}` : size.trim();
 }
 
-/** The grounds built into a 3/C project cable, or null when the row names none. */
+/** The grounds built into a 3/C or 4/C project cable, or null when the row names none. */
 export function builtInGrounds(row: VendorRow): { count: number; size: string; insulated: boolean | null; odIn: number | null } | null {
   const size = text(row, "ground_size");
-  if (text(row, "cores") !== "3" || !size.trim()) return null;
+  if (!["3", "4"].includes(text(row, "cores")) || !size.trim()) return null;
   const covered = text(row, "ground_insulated");
   return { count: cellNumber(row, "ground_count") ?? 1, size: sizeName(size), insulated: covered === "yes" ? true : covered === "no" ? false : null, odIn: cellNumber(row, "ground_od_in") };
 }
@@ -204,8 +204,8 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
   const metal = text(row, "cond_material");
   const rdc = at("rdc_20C_ohm_kft");
   if (nominal && rdc && (metal === "Cu" || metal === "Al")) {
-    // A stranded conductor is 2% longer than its strands lie; a third core lies longer again.
-    const lay = (stranding === "solid" ? 1 : 1.02) * (text(row, "cores") === "3" ? 1.02 : 1);
+    // A stranded conductor is 2% longer than its strands lie; a core in a multiconductor cable lies longer again.
+    const lay = (stranding === "solid" ? 1 : 1.02) * (["3", "4"].includes(text(row, "cores")) ? 1.02 : 1);
     const low = rdc20OhmPerFt(metal, nominal, 1) * 1000;
     // A mm² size is a class of resistance, not an area: 50 mm² of copper is listed at 12% more than its area gives.
     const over = MM2.test(size.trim()) ? 0.15 : TOLERANCE;
@@ -216,6 +216,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
 
   const shield = text(row, "shield_type");
   const shielded = shield !== "" && shield !== "none";
+  if (shielded && text(row, "cores") === "4") error("shield_type", "A 4/C cable with shields is not calculated. Only unshielded 4/C cable is.");
   if (shielded) for (const name of ["shield_thk_in", "shield_mean_dia_in", "shield_rdc_ohm_kft"]) if (!text(row, name).trim()) error(name, "This is required for a shielded cable.");
   const conductor = at("cond_od_in");
   const insulation = at("ins_thk_in");
@@ -231,8 +232,9 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
       core = mean + thickness;
     }
     if (jacket != null && overall) {
-      const three = text(row, "cores") === "3";
-      const sum = core * (three ? 1 + 2 / Math.sqrt(3) : 1) + 2 * jacket + 2 * (at("armor_thk_in") ?? 0);
+      const count = text(row, "cores");
+      const three = count !== "1";
+      const sum = core * (count === "4" ? 1 + Math.SQRT2 : three ? 1 + 2 / Math.sqrt(3) : 1) + 2 * jacket + 2 * (at("armor_thk_in") ?? 0);
       const off = Math.abs(sum / overall - 1) > TOLERANCE;
       if (off && three) note("overall_od_in", `The layers add up to ${sum.toFixed(3)} in. Grounds, tapes and fillers are not in the sum, so check this against the sheet.`);
       else if (off) error("overall_od_in", `The layers add up to ${sum.toFixed(3)} in, more than 3% from ${overall.toFixed(3)} in.`);
@@ -240,7 +242,7 @@ export function checkVendorRow(row: VendorRow, line = 0): RowCheck {
   }
 
   const groundGiven = GROUND_COLUMNS.filter((name) => text(row, name).trim());
-  if (groundGiven.length > 0 && text(row, "cores") === "1") note(groundGiven[0]!, "Only a 3/C cable has grounds built in. This is not used.");
+  if (groundGiven.length > 0 && text(row, "cores") === "1") note(groundGiven[0]!, "Only a 3/C or 4/C cable has grounds built in. This is not used.");
   else if (groundGiven.length > 0) {
     const count = at("ground_count");
     const groundSize = text(row, "ground_size");
@@ -504,7 +506,7 @@ export function vendorRowFrom(row: CableRow, id: string): VendorRow {
     temp_normal_C: has(row.temp_normal_C) ? String(row.temp_normal_C) : null,
     temp_emerg_C: has(row.temp_emerg_C) ? String(row.temp_emerg_C) : null,
     temp_emerg_source: has(row.temp_emerg_C) ? "datasheet" : null,
-    ...(row.cores === 3 && row.ground_size ? {
+    ...((row.cores === 3 || row.cores === 4) && row.ground_size ? {
       ground_count: String(row.ground_count ?? 1),
       ground_size: row.ground_size,
       ground_insulated: row.ground_insulated == null ? null : row.ground_insulated ? "yes" : "no",

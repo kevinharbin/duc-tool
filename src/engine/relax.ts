@@ -6,7 +6,7 @@
 import { fieldOf, mutualOhmFt, mutualRise, temperatureFrom, type MutualRise, type ThermalField, sourceHeats } from "./heat.ts";
 import { DEFAULT_MAX_ITERATIONS } from "./limits.ts";
 import { evaluate, type Snapshot } from "./losses.ts";
-import type { Prepared } from "./prepare.ts";
+import { coreExcess, type Prepared } from "./prepare.ts";
 
 const TEMP_TOL_C = 0.001;
 export const AMP_TOL_A = 0.001;
@@ -37,7 +37,7 @@ interface Unknown {
   circuitId: string;
   /** Conductors that can set the limit. One of them is held at its setpoint; the others are cooler. */
   candidates: string[];
-  /** I² of each conductor as a multiple of the circuit's I². Parallel cables carry their split, a neutral its fraction. */
+  /** I² of each conductor as a multiple of the circuit's I². Parallel cables carry their split, a neutral its fraction. A neutral with entered amps does not change with them and is not here. */
   weights: Map<string, number>;
 }
 
@@ -52,7 +52,7 @@ function unknownsOf(prep: Prepared): Unknown[] {
       circuitId: circuit.src.id,
       // The entered temperature of a fixed-temperature circuit is that of its phases.
       candidates: circuit.src.role === "solve-for" ? [...phases, ...neutrals] : phases,
-      weights: new Map([...phases.map((id) => [id, prep.conductors.get(id)!.split ** 2] as const), ...neutrals.map((id) => [id, circuit.neutralFraction ** 2] as const)]),
+      weights: new Map([...phases.map((id) => [id, prep.conductors.get(id)!.split ** 2] as const), ...(circuit.neutralA != null ? [] : neutrals.map((id) => [id, circuit.neutralFraction ** 2] as const))]),
     });
   }
   return out;
@@ -75,12 +75,14 @@ function solveUnknownCurrents(prep: Prepared, snap: Map<string, Snapshot>, field
     const jWork = prep.conductors.get(jId)!;
     const jSnap = snap.get(jId)!;
     const field = fields.get(iWork.src.conduitId)!;
+    const conduit = prep.conduits.get(iWork.src.conduitId)!;
     const gapP = gapPerP.get(jId)!;
     const pipeP = pipePerP.get(jId)!;
     let c = 0;
     if (iId === jId) c += jSnap.racOhmPerFt * jSnap.ri + gapP * jSnap.rj;
     if (iWork.src.conduitId === jWork.src.conduitId) {
       c += gapP * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer);
+      if (conduit.cores.size > 0) c += gapP * coreExcess(conduit, iId, jId);
       c += (gapP + pipeP) * field.rearth;
     } else {
       c += (gapP + pipeP) * mutualOhmFt(prep, jWork.src.conduitId, iWork.src.conduitId);
@@ -138,10 +140,12 @@ function dielectricDrop(
   const iWork = prep.conductors.get(iId)!;
   const iSnap = snap.get(iId)!;
   const field = fields.get(iWork.src.conduitId)!;
-  const heats = prep.conduits.get(iWork.src.conduitId)!.heatIds;
+  const conduit = prep.conduits.get(iWork.src.conduitId)!;
+  const heats = conduit.heatIds;
   let wdDuct = 0;
   for (const hid of heats) wdDuct += snap.get(hid)?.wDielectric ?? 0;
   let drop = iSnap.wDielectric * (0.5 * iSnap.ri + iSnap.rj);
+  if (conduit.cores.has(iId)) for (const hid of heats) drop += coreExcess(conduit, iId, hid) * (snap.get(hid)?.wDielectric ?? 0);
   drop += wdDuct * (field.rgap + field.rduct + field.rFiller + field.rJacketLayer + field.rearthSteady);
   for (const otherId of prep.conduitOrder) {
     if (otherId === iWork.src.conduitId) continue;
@@ -182,14 +186,17 @@ function reachedC(prep: Prepared, id: string, snap: Map<string, Snapshot>, field
   const conduitId = prep.conductors.get(id)!.src.conduitId;
   let othersGap = 0;
   let othersPipe = 0;
-  for (const hid of prep.conduits.get(conduitId)!.heatIds) {
-    if (hid === id) continue;
+  const conduit = prep.conduits.get(conduitId)!;
+  let uneven = 0;
+  for (const hid of conduit.heatIds) {
     const o = snap.get(hid);
     if (!o) continue;
+    if (conduit.cores.size > 0) uneven += coreExcess(conduit, id, hid) * (o.wCond + o.wShield + o.wDielectric);
+    if (hid === id) continue;
     othersGap += o.wCond + o.wShield + o.wDielectric;
     othersPipe += o.wPipe;
   }
-  return temperatureFrom(snap.get(id)!, fields.get(conduitId)!, mutuals.get(conduitId)?.total ?? 0, prep.ambient, othersGap, othersPipe);
+  return temperatureFrom(snap.get(id)!, fields.get(conduitId)!, mutuals.get(conduitId)?.total ?? 0, prep.ambient, othersGap, othersPipe) + uneven;
 }
 
 /** Phases this close to the limiting one, °C, are the same cable in the same place and are held with it. */

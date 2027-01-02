@@ -5,6 +5,7 @@
  * history and no spacer data, and cites standards by [N#] only.
  */
 
+import { coreCount, isMulticore } from "../schema/cores.ts";
 import { bankSvg, showLength } from "../drawing/bank-svg.ts";
 import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
 import type { BankSolveReport, CircuitReport } from "../engine/report.ts";
@@ -23,9 +24,9 @@ import { groupFlags } from "../results/example-data.ts";
 import { ductLabel, heatColor, heatScale, OVER_MARK, positionColumns, type RatingSummary, type ResultsSummary } from "../results/summary.ts";
 import type { ProvenanceEntry, ProvenanceTag } from "../schema/document.ts";
 import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
-import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
+import { readNumber, SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
 import { diffusivityMm2PerS, soilAssumptions } from "../schema/soil.ts";
-import { isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
+import { phaseCountOf, isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
 import { NEC, NEC_EDITION, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
 import { hasNoJacket } from "../library/to-cable.ts";
@@ -142,7 +143,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   const cableText = (circuit: Raw) => {
     const { cable, row } = cableOf(circuit);
     const size = sizeText(row?.cond_size) || (cable.sizeKcmil != null ? `${text(cable.sizeKcmil)} kcmil` : "");
-    const build = row?.cores != null ? `${row.cores}/C` : circuit.construction === "3/C" ? "3/C" : "1/C";
+    const build = row?.cores != null ? `${row.cores}/C` : isMulticore(circuit) ? text(circuit.construction) : "1/C";
     return [`${size} ${row?.cond_material ?? text(cable.material)}`.trim(), build, row?.ins_material, row?.voltage_rating].filter(Boolean).join(", ");
   };
   const conduitsText = (circuit: Raw) => (isSplit(circuit) ? placesText(circuit).replace(/ · /g, "; ") : text(circuit.conduitId) || placesText(circuit));
@@ -294,7 +295,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
       const grounds = rawList(circuit.grounds).map((ground) => `${groundText(ground)}${text(ground.conduitId) && isSplit(circuit) ? ` in ${text(ground.conduitId)}` : ""}`);
       // A project cable's grounds are the ones the circuit was given, like its other values.
       const kept = isRaw(cable.builtInGrounds) ? cable.builtInGrounds : null;
-      const built = kept ? { count: kept.count, size: kept.size } : !own && row?.cores === 3 ? { count: row.ground_count, size: row.ground_size } : null;
+      const built = kept ? { count: kept.count, size: kept.size } : !own && (row?.cores === 3 || row?.cores === 4) ? { count: row.ground_count, size: row.ground_size } : null;
       if (built?.size) grounds.push(`${Number(built.count) > 1 ? `${text(built.count)} × ` : ""}${sizeText(built.size)} EGC (in cable)`);
       return [
         `${esc(id)}${isSplit(circuit) ? `<span class="tag">${setsApart(circuit) ? "sets apart" : "split"}</span>` : ""}`, esc(conduitsText(circuit)) || DASH, esc(cableText(circuit)), String(sets),
@@ -312,7 +313,7 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
     const { cable, id, own, row } = cableOf(circuit);
     const label = row ? (own ? null : rowLabel(row, checked)) : null;
     const phase = bank.conductors.find((conductor) => conductor.circuitId === text(circuit.id) && conductor.kind === "phase");
-    // One jacket is around all three cores of a 3/C cable.
+    // One jacket is around all the cores of a multiconductor cable.
     const overallM = bank.circuits.find((item) => item.id === text(circuit.id))?.overallDiameterM ?? phase?.jacketOuterDiameterM ?? 0;
     const example = (row != null && (own ? !own.approved : label === "EXAMPLE DATA")) || (id !== "" && !row);
     return [
@@ -464,10 +465,15 @@ function emergencySource(has: boolean, source: string | null, row: CableRow | un
 
 function neutralText(circuit: Raw, sets: number): string {
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
-  if (!neutral) return DASH;
-  const fraction = text(neutral.currentFraction);
+  const inCable = isMulticore(circuit);
+  if (!neutral) return inCable && coreCount(circuit) === 4 && phaseCountOf(circuit) === 3 ? "in cable, 0 A" : DASH;
+  const fraction = readNumber(neutral.currentFraction);
+  const load = neutral.currentCarrying !== true ? "0 A"
+    : neutral.currentA != null ? `${text(neutral.currentA)} A${sets > 1 ? " each" : ""}`
+      : `current-carrying${fraction == null ? "" : ` at ${Number((fraction * 100).toPrecision(6))}% of phase current`}`;
+  if (inCable) return `in cable, ${load}`;
   const own = isRaw(neutral.cable) && neutral.cable.sizeKcmil != null ? `${text(neutral.cable.libraryId) || `${text(neutral.cable.sizeKcmil)} kcmil`}` : "";
-  return `${sets} × ${own || [sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${neutral.currentCarrying === true ? `current-carrying${fraction ? ` at ${fraction} of phase current` : ""}` : "0 A"}`;
+  return `${sets} × ${own || [sizeText(neutral.size), text(neutral.material)].filter(Boolean).join(" ") || "same as phase"}, ${load}`;
 }
 
 /** Circuits that their entered loads take over the limit. */
