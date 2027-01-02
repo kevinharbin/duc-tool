@@ -365,10 +365,12 @@ Losses, where they differ:
 ```
 Yse = Rs/Rdc · λ0 · (1 + Δ)
 touching, one duct    λ0 = 3g²·m²/(1+m²)    Δ = (1.14·m^2.45 + 0.33)·g^(0.92m + 1.66)
-in a row, or split    λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.7)
+middle of a row       λ0 = 6g²·m²/(1+m²)    Δ = 0.86·m^3.08·g^(1.4m + 0.7)
+outer, leading        λ0 = 1.5g²·m²/(1+m²)  Δ = 4.7·m^0.7·g^(0.16m + 2) + 21·m^3.3·g^(1.47m + 5.06)
+outer, lagging        λ0 = 1.5g²·m²/(1+m²)  Δ = −0.74·(m + 2)·√m / (2 + (m − 0.3)²) · g^(m + 1) + 0.92·m^3.7·g^(m + 2)
 ```
 
-  The row formula is the one for the middle cable, used for all three, which is the cautious choice. A single-phase circuit uses these formulas too, because the source has none for two cables. They give more loss than two cables have. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
+  Each cable of an evenly spaced row takes the formula of its place: in one duct laid flat, in three ducts, or in the earth. An outer cable leads or lags by its phase against the middle one. Cables cradled in one duct all take the middle formula, which is the largest, and ducts that are not in an even row take the triangle with the mean spacing. A single-phase circuit uses these formulas too, because the source has none for two cables. They give more loss than two cables have. Eddy loss is zero for shields bonded at both ends (8.3.5) and for shields of wires (8.4.1).
 - **Cross-bonded shields** with no minor-section imbalance entered: circulating loss is 5% of the conductor's loss, the value of section 8.3.5.5 for cable in ducts, or 3% for cable laid in the earth. Neher-McGrath takes it as zero, with a warning. An imbalance in the file replaces it in both.
 - **Magnetic steel conduit**: skin, proximity, and shield loss are 1.5 times their value outside it, where Neher-McGrath uses 1.7. Section 7.2.2.4 gives 1.5 for skin and proximity. For shields, section 8.3.5.7 prints 1.7, and the note to section 8.3.5.6 says an amendment to the IEC standard was to change it to 1.5. Wall loss uses the coefficients of section 6.
 

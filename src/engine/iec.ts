@@ -136,19 +136,27 @@ export function iecProximityOfTwo(rdcOhmPerM: number, kp: number, frequencyHz: n
   return 2.9 * besselLossFraction(besselArgument(rdcOhmPerM, kp, frequencyHz)) * (conductorDiameterM / spacingM) ** 2;
 }
 
+/** Where a cable is among the three of its set. The phase of an outer cable leads or lags the middle one. */
+export type ShieldEddyPlace = "triangle" | "middle" | "leading" | "lagging";
+
+const EDDY: Record<ShieldEddyPlace, readonly [number, (m: number, g: number) => number]> = {
+  triangle: [3, (m, g) => (1.14 * m ** 2.45 + 0.33) * g ** (0.92 * m + 1.66)],
+  middle: [6, (m, g) => 0.86 * m ** 3.08 * g ** (1.4 * m + 0.7)],
+  leading: [1.5, (m, g) => 4.7 * m ** 0.7 * g ** (0.16 * m + 2) + 21 * m ** 3.3 * g ** (1.47 * m + 5.06)],
+  lagging: [1.5, (m, g) => ((-0.74 * (m + 2) * Math.sqrt(m)) / (2 + (m - 0.3) ** 2)) * g ** (m + 1) + 0.92 * m ** 3.7 * g ** (m + 2)],
+};
+
 /**
  * Shield eddy loss over I²Rdc. Section 8.4.5, for thin shields.
  * None for shields bonded at both ends (8.3.5), or for a shield of wires (8.4.1).
- * Cables in a row all take the loss of the middle one, which is the largest.
  */
-export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOhmPerM: number; shieldMeanDiameterM: number; spacingM: number; frequencyHz: number; row: boolean }): number {
+export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOhmPerM: number; shieldMeanDiameterM: number; spacingM: number; frequencyHz: number; place: ShieldEddyPlace }): number {
   const { shieldResistanceOhmPerM: rs, conductorRdcOhmPerM: rdc, spacingM: s } = input;
   if (!(rs > 0) || !(rdc > 0) || !(s > 0) || !(input.shieldMeanDiameterM > 0)) return 0;
   const m = (2 * Math.PI * input.frequencyHz * 1e-7) / rs;
   const g = input.shieldMeanDiameterM / (2 * s);
-  const first = ((input.row ? 6 : 3) * g * g * m * m) / (1 + m * m);
-  const second = input.row ? 0.86 * m ** 3.08 * g ** (1.4 * m + 0.7) : (1.14 * m ** 2.45 + 0.33) * g ** (0.92 * m + 1.66);
-  return (rs / rdc) * first * (1 + second);
+  const [first, more] = EDDY[input.place];
+  return (rs / rdc) * ((first * g * g * m * m) / (1 + m * m)) * (1 + more(m, g));
 }
 
 /** What the method does not do yet. */
