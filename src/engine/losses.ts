@@ -305,14 +305,20 @@ function xmGeometry(
 }
 
 /**
- * The place of a cable for its IEC-style shield eddy loss. Cables cradled in a duct, and sets that are
- * not one cable of each phase, take the loss of the middle of a row, which is the largest.
+ * The place of a cable for its IEC-style shield eddy loss. It is known for three phases that have a duct to
+ * themselves, laid flat, or three ducts in a row. All others take the middle of a row, which is the largest loss.
  */
 function eddyPlace(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, geometry: ShieldGeometry): ShieldEddyPlace {
   if (geometry === "equilateral") return "triangle";
   const mates = setMates(prep, work, circuit);
   if (geometry !== "flat" || mates.length !== 3 || new Set(mates.map((mate) => mate.src.phase)).size !== 3) return "middle";
-  const places = mates.map((mate) => ({ mate, ...laidCenter(prep, mate) }));
+  const ducts = [...new Set(mates.map((mate) => mate.src.conduitId))].map((id) => prep.conduits.get(id)!);
+  const alone = ducts.length === 1 && ducts[0]!.heatIds.every((id) => mates.some((mate) => mate.src.id === id));
+  if (!alone && ducts.length !== 3) return "middle";
+  const places = mates.map((mate) => {
+    const duct = prep.conduits.get(mate.src.conduitId)!;
+    return { mate, ...(alone ? laidCenter(prep, mate) : { xIn: duct.xIn, yIn: duct.depthIn }) };
+  });
   const reach = (from: (typeof places)[number]) => Math.max(...places.map((to) => Math.hypot(from.xIn - to.xIn, from.yIn - to.yIn)));
   const middle = places.reduce((best, place) => (reach(place) < reach(best) ? place : best)).mate;
   if (middle === work) return "middle";
