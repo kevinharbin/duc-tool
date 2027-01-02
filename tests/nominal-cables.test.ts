@@ -71,7 +71,15 @@ describe("nominal cables", () => {
     expect(pick({ ...LV, voltage: "15 kV" }).resolvedId).toBeNull();
   });
 
+  it("offer 35 kV copper at 133%", () => {
+    const copper = { voltage: "35 kV", type: "Single conductors, tape shield", material: "Cu", size: "500 kcmil" };
+    expect(pick(copper)).toMatchObject({ resolvedId: "SW-46702-500-890068", note: null });
+  });
+
   it("never swap a choice for what is left", () => {
+    // As if no sheet had copper at 133%.
+    const gap = all.filter((item) => item.row.spec_number !== "SPEC 46702");
+    const pick = (selection: Record<string, string>) => pickNominal(gap, selection);
     const copper = { voltage: "35 kV", type: "Single conductors, tape shield", material: "Cu", size: "500 kcmil" };
     const state = pick(copper);
     expect(state.levels.at(-1)).toMatchObject({ level: "material", selected: null, choices: ["Al"] });

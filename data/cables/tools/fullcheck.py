@@ -5,6 +5,8 @@
 # fingerprint of its values, so that a row changed later is no longer taken as checked.
 # row_text may leave out standards-derived ampacity columns with OMIT; each part is then checked in order.
 import json,glob,re,subprocess,functools,sys,os,hashlib
+# The mm2 families have a check of their own, metric.py, and keep the marks it gave them.
+METRIC=('L7','L8','M7','M8')
 DATA=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
 SHEETS=os.environ['CABLE_SHEETS']
 OMIT=' [ampacity columns omitted] '
@@ -69,7 +71,7 @@ def problems(r):
         if r.get(k) is not None and not re.search(rf'\b{r[k]}\s*(º|°|˚|o)?\s*C\b',whole): bad.append(k)
     return bad
 done={};wrong=[]
-for fp in sorted(glob.glob(DATA+'/[LM]*.json')):
+for fp in sorted(f for f in glob.glob(DATA+'/[LM]*.json') if os.path.basename(f)[:2] not in METRIC):
     for r in json.load(open(fp))['rows']:
         bad=problems(r)
         if bad: wrong.append((r['id'],bad))
@@ -77,5 +79,7 @@ for fp in sorted(glob.glob(DATA+'/[LM]*.json')):
 print('rows',len(done)+len(wrong),'pass',len(done),'mismatches',len(wrong)); print(*wrong[:40],sep='\n')
 if '--write' in sys.argv:
     os.makedirs(DATA+'/checks',exist_ok=True)
+    kept=json.load(open(DATA+'/checks/verified.json'))['rows']
+    for f in METRIC: done.update({r['id']:kept[r['id']] for r in json.load(open(f'{DATA}/{f}.json'))['rows'] if r['id'] in kept})
     json.dump({'checked':sys.argv[sys.argv.index('--write')+1],'method':'data/cables/tools/fullcheck.py','rows':done},open(DATA+'/checks/verified.json','w'),indent=0)
 sys.exit(1 if wrong else 0)
