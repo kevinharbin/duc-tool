@@ -83,7 +83,7 @@ describe("IEC-style parts, by hand", () => {
 
 describe("cable laid in the earth with no conduit", () => {
   /** One circuit, 0.9 in cables 36 in deep. Each spot holds the phases named. */
-  function buried(o: { spots?: string[]; apartIn?: number; shield?: "tape" | "wires"; arrangement?: string; bonding?: string; phases?: number; method?: string; loadFactor?: number; neutral?: boolean } = {}) {
+  function buried(o: { spots?: string[]; apartIn?: number; shield?: "tape" | "wires"; arrangement?: string; bonding?: string; phases?: number; method?: string; loadFactor?: number; neutral?: boolean; circuits?: number } = {}) {
     const spots = o.spots ?? ["ABC"];
     const parsed = parseProject({
       fileType: "duc.dbank", schemaVersion: 1, project: { name: "made up", units: "us" },
@@ -91,8 +91,8 @@ describe("cable laid in the earth with no conduit", () => {
         id: "B", name: "B", method: o.method ?? "iec-style", solveMode: "B", frequencyHz: 60, ambientEarthC: 20, earthRho: "100 Ccm/W", diffusivity: { mode: "from-rho" },
         installation: "direct-buried-conduit",
         conduits: spots.map((_, i) => ({ id: `D${i + 1}`, directBuried: true, x: `${20 + i * (o.apartIn ?? 10)} in`, depth: "36 in" })),
-        circuits: [{
-          id: "C1", conduitId: "D1", role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: o.arrangement ?? "equilateral", phases: o.phases ?? 3,
+        circuits: Array.from({ length: o.circuits ?? 1 }, (_, i) => ({
+          id: `C${i + 1}`, conduitId: "D1", role: "solve-for", loadFactor: o.loadFactor ?? 1, arrangement: o.arrangement ?? "equilateral", phases: o.phases ?? 3,
           ...(spots.length > 1 ? { placements: spots.flatMap((names, i) => [...names].map((phase) => ({ phase, conduitId: `D${i + 1}` }))) } : {}),
           ...(o.neutral ? { neutral: { currentCarrying: true } } : {}),
           ...(o.shield ? { bonding: o.bonding ?? "single-point", runLength: "300 ft" } : {}),
@@ -101,7 +101,7 @@ describe("cable laid in the earth with no conduit", () => {
             ...(o.shield === "tape" ? { shield: { form: "tape", thickness: "0.005 in", meanDiameter: "0.715 in", rdc20: "700 uohm/ft", alphaPerC: 0.00393 } } : {}),
             ...(o.shield === "wires" ? { shield: { form: "wires", wireDiameter: "0.02 in", meanDiameter: "0.73 in", rdc20: "700 uohm/ft", alphaPerC: 0.00393 } } : {}),
           },
-        }],
+        })),
       }],
     });
     expect(parsed.errors).toEqual([]);
@@ -158,6 +158,13 @@ describe("cable laid in the earth with no conduit", () => {
     // Cradled cables, and places that are not in an even row, are alike.
     const cradled = yse({ arrangement: "cradled" });
     expect(cradled.A! / cradled.B!).toBeCloseTo(1, 2);
+  });
+
+  it("gives all cables the largest shield eddy loss of a row when circuits share a place", () => {
+    const yse = (circuits: number) => buried({ shield: "tape", arrangement: "flat", circuits }).conductors.map((cable) => cable.yse!);
+    const alone = Math.max(...yse(1));
+    expect(yse(2)).toHaveLength(6);
+    for (const loss of yse(2)) expect(Math.abs(loss / alone - 1)).toBeLessThan(0.05);
   });
 
   it("rates a bank with an empty place the same as without it, by both methods", () => {
