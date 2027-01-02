@@ -9,6 +9,12 @@
 export const STANDARDS_MODULE = "nec2026";
 export const STANDARDS_MODULE_VERSION = "2026.1";
 
+/** The edition the references and checks here are from. */
+export const NEC_EDITION = "NFPA 70-2026";
+
+/** Editions in effect in at least one state, newest first: NFPA's NEC enforcement page, as of 2026-08-03. */
+export const NEC_EDITIONS = [NEC_EDITION, "NFPA 70-2023", "NFPA 70-2020", "NFPA 70-2017", "NFPA 70-2008"] as const;
+
 export interface NecRef {
   id: string;
   article: string;

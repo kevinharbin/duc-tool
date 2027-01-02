@@ -26,7 +26,7 @@ import { rawList, isRaw, type BankLayout, type Raw } from "../schema/layout.ts";
 import { SCHEMA_VERSION, type ProjectHeader } from "../schema/parse.ts";
 import { diffusivityMm2PerS, soilAssumptions } from "../schema/soil.ts";
 import { isSplit, placesText, setCountOf, setsApart } from "../schema/split.ts";
-import { NEC, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
+import { NEC, NEC_EDITION, STANDARDS_MODULE, STANDARDS_MODULE_VERSION } from "../standards/nec2026.ts";
 import { overrideLines, type StandardsOverride } from "../standards/values.ts";
 import { hasNoJacket } from "../library/to-cable.ts";
 import { REPORT_STYLE } from "./print-style.ts";
@@ -397,7 +397,8 @@ export function bankReport(input: BankReportInput): { title: string; html: strin
   ]);
   const everything = [...sections, ...appendix, assumptions].join("");
   const used = Object.values(NEC).filter((ref) => (ref.id === "N1" && !iec) || ref.id === "N17" || everything.includes(`[${ref.id}]`));
-  section("References", table("", ["ID", "NFPA 70 reference", "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)])));
+  section("References", table("", ["ID", `${NEC_EDITION} reference`, "Used for"], used.map((ref) => [`[${ref.id}]`, esc(ref.article), esc(ref.item)]))
+    + (project.codeEdition === NEC_EDITION ? "" : `<p>The project is designed to ${esc(project.codeEdition)}. These article numbers, and the checks that use them, are from ${NEC_EDITION}.</p>`));
   section("Assumptions and limitations", assumptions);
   section("Record", `<table class="head"><tbody>${[
     ["Code edition", project.codeEdition],

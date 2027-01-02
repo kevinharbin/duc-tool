@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import "../src/commands/register-cables.ts";
 import { createSession, executeCommand, type CommandRequest, type Session } from "../src/commands/dispatch.ts";
 import { solveBank } from "../src/engine/solve.ts";
+import { NEC_EDITIONS } from "../src/standards/nec2026.ts";
 
 function must(session: Session, request: CommandRequest) {
   const done = executeCommand(session, request);
@@ -125,6 +126,15 @@ describe("report summary", () => {
 });
 
 describe("report content", () => {
+  it("says which code edition the references are from when the project is designed to another", () => {
+    expect(NEC_EDITIONS).toEqual(["2026", "2023", "2020", "2017", "2008"].map((year) => `NFPA 70-${year}`));
+    const session = start();
+    expect(plain(report(session).html)).not.toContain("is designed to");
+    must(session, { command: "project.update", project: { codeEdition: "NFPA 70-2020" } });
+    const words = plain(report(session).html);
+    for (const part of ["Code edition NFPA 70-2020", "NFPA 70-2026 reference", "designed to NFPA 70-2020. These article numbers, and the checks that use them, are from NFPA 70-2026."]) expect(words).toContain(part);
+  });
+
   it("has a front page, a running header, a sign-off line and end matter", () => {
     const { html, title, fileName } = report(start());
     expect([title, fileName]).toEqual(["P-7 North report 2026-12-23", "P-7 North report 2026-12-23.html"]);

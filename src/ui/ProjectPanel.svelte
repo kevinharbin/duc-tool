@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
   /** Project header fields and the unit system. */
+  import { NEC_EDITION, NEC_EDITIONS } from "../standards/nec2026.ts";
   import type { ProjectHeader } from "../schema/parse.ts";
   import { PROJECT_COMMENT_LIMIT } from "../commands/limits.ts";
   import type { SizeSet } from "../library/size-set.ts";
@@ -17,7 +18,6 @@
   }
   let { project, sizes, locked, edit }: Props = $props();
 
-  const EDITIONS = ["NFPA 70-2026"];
   let problem = $state("");
   const set = (key: string) => (text: string) => edit({ command: "project.update", project: { [key]: text } });
   const choose = (event: Event, key: string) => (problem = set(key)((event.currentTarget as HTMLSelectElement).value) ?? "");
@@ -30,7 +30,7 @@
   <Field tip="engineer" label="Engineer" numeric={false} value={project.engineer} disabled={locked} oncommit={set("engineer")} />
   <label data-tip="codeEdition"><span class="tip">Code edition</span>
     <select value={project.codeEdition} disabled={locked} onchange={(event) => choose(event, "codeEdition")}>
-      {#each [...new Set([...EDITIONS, project.codeEdition])] as edition (edition)}<option value={edition}>{edition}</option>{/each}
+      {#each [...new Set([...NEC_EDITIONS, project.codeEdition])] as edition (edition)}<option value={edition}>{edition}</option>{/each}
     </select>
   </label>
   <label data-tip="units"><span class="tip">Units</span>
@@ -47,7 +47,7 @@
   </label>
 </div>
 <p class="note">A bare number is read in these units. A unit can always be typed, such as 36 in or 914 mm. Switching units is one Undo step and does not change any result. The built-in set is only what the lists offer: cables and conduits already in the project stay, and your own are always listed.</p>
-{#if !EDITIONS.includes(project.codeEdition)}<p class="hint" role="status">This tool's [N#] references are for NFPA 70-2026.</p>{/if}
+{#if project.codeEdition !== NEC_EDITION}<p class="hint" role="status">The article numbers and checks here are from {NEC_EDITION}. Check them against {project.codeEdition}.</p>{/if}
 
 <h3>User comments</h3>
 <p class="note">For the reader of the report: where values came from, the assumptions made, and the site standards or specifications to follow.</p>
