@@ -12,6 +12,14 @@ import { parseProject } from "../src/schema/parse.ts";
 /** Thermal ohm-feet to K·m/W. */
 const si = (ohmFt: number) => ohmFt / 3.280839895;
 
+/** m, g, and the loss over I²Rs of the leading, middle, and lagging shield, each solved as 72 filaments. */
+const ROWS: [number, number, [number, number, number]][] = [
+  [0.1, 0.3, [0.001422, 0.0053951, 0.001325]],
+  [0.3, 0.45, [0.034008, 0.10316, 0.021627]],
+  [1, 0.3, [0.09089, 0.2872, 0.063953]],
+  [1, 0.45, [0.29919, 0.70292, 0.1367]],
+];
+
 describe("IEC-style parts, by hand", () => {
   it("layers, earth and mutual heating use ρ/2π and the natural logarithm", () => {
     // ρ = 1 K·m/W, so each is 0.159155 times its logarithm.
@@ -47,9 +55,23 @@ describe("IEC-style parts, by hand", () => {
     const rs = 2 * Math.PI * 60 * 1e-7;
     const input = { shieldResistanceOhmPerM: rs, conductorRdcOhmPerM: rs, shieldMeanDiameterM: 0.03, spacingM: 0.03, frequencyHz: 60 };
     // Touching: 3 · 0.25 · 0.5 = 0.375, times 1 + 1.47 · 0.5^2.58.
-    expect(iecEddy({ ...input, row: false })).toBeCloseTo(0.375 * (1 + 1.47 * 0.5 ** 2.58), 10);
+    expect(iecEddy({ ...input, place: "triangle" })).toBeCloseTo(0.375 * (1 + 1.47 * 0.5 ** 2.58), 10);
     // Row: 6 · 0.25 · 0.5 = 0.75, times 1 + 0.86 · 0.5^2.1.
-    expect(iecEddy({ ...input, row: true })).toBeCloseTo(0.75 * (1 + 0.86 * 0.5 ** 2.1), 10);
+    expect(iecEddy({ ...input, place: "middle" })).toBeCloseTo(0.75 * (1 + 0.86 * 0.5 ** 2.1), 10);
+    // Outer: 1.5 · 0.25 · 0.5 = 0.1875.
+    expect(iecEddy({ ...input, place: "leading" })).toBeCloseTo(0.1875 * (1 + 4.7 * 0.5 ** 2.16 + 21 * 0.5 ** 6.53), 10);
+    expect(iecEddy({ ...input, place: "lagging" })).toBeCloseTo(0.1875 * (1 - (0.74 * 3 * 0.25) / 2.49 + 0.92 * 0.125), 10);
+  });
+
+  it("shield eddy loss of a row agrees with its three shields solved as 72 filaments each", () => {
+    // Loss over I²Rs, left to right, where the left cable leads the middle one.
+    for (const [m, g, direct] of ROWS) {
+      const rs = (2 * Math.PI * 60 * 1e-7) / m;
+      (["leading", "middle", "lagging"] as const).forEach((place, i) => {
+        const loss = iecEddy({ shieldResistanceOhmPerM: rs, conductorRdcOhmPerM: rs, shieldMeanDiameterM: 2 * g, spacingM: 1, frequencyHz: 60, place });
+        expect(Math.abs(loss / direct[i]! - 1), `${m} ${g} ${place}`).toBeLessThan(0.06);
+      });
+    }
   });
 
   it("proximity of two conductors where x² = 1", () => {
@@ -120,6 +142,23 @@ describe("cable laid in the earth with no conduit", () => {
       if (shield === "tape") expect(all).toBeGreaterThan(core);
     });
   }
+
+  it("gives each cable of a row the shield eddy loss of its place", () => {
+    const yse = (o: Parameters<typeof buried>[0]) => Object.fromEntries(buried({ shield: "tape", ...o }).conductors.map((cable) => [cable.phase, cable.yse!]));
+    for (const o of [{ spots: ["A", "B", "C"], apartIn: 1.2 }, { arrangement: "flat" }]) {
+      const row = yse(o);
+      expect(row.B! / row.A!).toBeGreaterThan(3);
+      expect(row.B! / row.C!).toBeGreaterThan(3.9);
+      expect(row.A!).toBeGreaterThan(1.03 * row.C!);
+    }
+    // With C in the middle, B leads it.
+    const turned = yse({ spots: ["A", "C", "B"], apartIn: 1.2 });
+    expect(turned.C!).toBeGreaterThan(3 * turned.B!);
+    expect(turned.B!).toBeGreaterThan(turned.A!);
+    // Cradled cables, and places that are not in an even row, are alike.
+    const cradled = yse({ arrangement: "cradled" });
+    expect(cradled.A! / cradled.B!).toBeCloseTo(1, 2);
+  });
 
   it("rates a bank with an empty place the same as without it, by both methods", () => {
     for (const method of ["iec-style", "neher-mcgrath"]) {

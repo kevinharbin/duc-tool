@@ -7,7 +7,7 @@
 
 import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./electrical.ts";
 import { packDuct } from "./pack.ts";
-import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_STEEL_CABLE_LOSS_FACTOR } from "./iec.ts";
+import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_STEEL_CABLE_LOSS_FACTOR, type ShieldEddyPlace } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
 import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
 import { solveParallelCurrents, type ParallelCable } from "./parallel.ts";
@@ -304,6 +304,22 @@ function xmGeometry(
   };
 }
 
+/**
+ * The place of a cable for its IEC-style shield eddy loss. Cables cradled in a duct, and sets that are
+ * not one cable of each phase, take the loss of the middle of a row, which is the largest.
+ */
+function eddyPlace(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, geometry: ShieldGeometry): ShieldEddyPlace {
+  if (geometry === "equilateral") return "triangle";
+  const mates = setMates(prep, work, circuit);
+  if (geometry !== "flat" || mates.length !== 3 || new Set(mates.map((mate) => mate.src.phase)).size !== 3) return "middle";
+  const places = mates.map((mate) => ({ mate, ...laidCenter(prep, mate) }));
+  const reach = (from: (typeof places)[number]) => Math.max(...places.map((to) => Math.hypot(from.xIn - to.xIn, from.yIn - to.yIn)));
+  const middle = places.reduce((best, place) => (reach(place) < reach(best) ? place : best)).mate;
+  if (middle === work) return "middle";
+  const ahead = (phaseAngleDeg(work.src.phase) - phaseAngleDeg(middle.src.phase) + 360) % 360;
+  return ahead === 120 ? "leading" : ahead === 240 ? "lagging" : "middle";
+}
+
 function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, shieldC: number, rdc: number): number {
   const shield = work.src.shield;
   if (shield?.form !== "wires" || !(circuit.neutralFraction > 0) || !(rdc > 0) || !(work.currentA > 0)) return 0;
@@ -458,7 +474,7 @@ function shieldLoss(
       frequencyHz: prep.frequency,
     };
     if (!prep.iec) yse = inPipe * eddyLossFraction({ ...eddy, ...(bonding === "both-ends" ? { closedShieldReactanceOhmPerM: xm.ohmPerM } : {}) });
-    else if (bonding !== "both-ends" && shield.form !== "wires") yse = inPipe * iecEddy({ ...eddy, row: xmGeom.geometry !== "equilateral" });
+    else if (bonding !== "both-ends" && shield.form !== "wires") yse = inPipe * iecEddy({ ...eddy, place: eddyPlace(prep, work, circuit, xmGeom.geometry) });
   }
   const yNeutral = wireNeutralFraction(prep, work, circuit, shieldC, rdc);
   const ys = ysc + yse + yNeutral;
