@@ -3,7 +3,7 @@
   import type { SizeSet } from "../library/size-set.ts";
   import type { Snippet } from "svelte";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
-  import { sizeText, CONDUIT_MATERIALS, findConduitType, pvcWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
+  import { sizeText, CONDUIT_MATERIALS, findConduitType, builtInWallText, type ConduitMaterial, type ConduitType } from "../library/conduits.ts";
   import type { DuctCheck } from "../library/duct-checks.ts";
   import type { BankLayout, LayoutConduit, Raw } from "../schema/layout.ts";
   import type { StandardsValues } from "../standards/values.ts";
@@ -230,8 +230,8 @@
       <Field label="y ({unit})" tip="conduitY" value={drawn ? entryLength(drawn.yM, units) : shown(selected.y)} disabled={locked || (fixed && selected.beside !== true)} oncommit={set(selectedId, "y")} />
     {/if}
     {#if selected.directBuried !== true}<Field label="Wall ρ" tip="wallRho" value={shownIn(selected.wallRho, units, "rho")} origin={origin(`conduits[${conduits.indexOf(selected)}].wallRho`)} disabled={locked} oncommit={set(selectedId, "wallRho")}
-      placeholder={pvcWallText(selected.typeId, units)}
-      hint={pvcWallText(selected.typeId, units) ? "Blank uses the built-in PVC value (Annex B)" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
+      placeholder={builtInWallText(selected.typeId, units)}
+      hint={builtInWallText(selected.typeId, units) ? "Blank uses the built-in value for the material" : selected.metallic === false ? "Needed for this conduit" : "Blank uses the steel default"} />{/if}
   </div>
   <p class="note">{selected.directBuried === true ? "Cables laid in the earth with no conduit. The dashed circle goes round them." : selected.typeId ? `Size from the library: ${typeLabel(selected)}. ${findConduitType(shown(selected.typeId))?.source ?? ""}.` : "Size entered by hand."}</p>
 {/snippet}
@@ -283,7 +283,7 @@
       </select>
     </label>
   {/if}
-  {#if material !== "none"}<label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" placeholder={material === "other" ? "" : pvcWallText(size, units)} disabled={locked} /></label>{/if}
+  {#if material !== "none"}<label data-tip="wallRho"><span class="tip">Wall ρ ({units === "us" ? "C·cm/W" : "K·m/W"})</span> <input bind:value={wallRho} inputmode="decimal" placeholder={material === "other" ? "" : builtInWallText(size, units)} disabled={locked} /></label>{/if}
   <label data-tip="conduitX"><span class="tip">x ({unit})</span> <input bind:value={x} inputmode="decimal" disabled={locked} /></label>
   <label data-tip="conduitY"><span class="tip">y ({unit})</span> <input bind:value={y} inputmode="decimal" disabled={locked} /></label>
 </div>

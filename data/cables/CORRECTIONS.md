@@ -70,3 +70,5 @@ Diameters over insulation that a low-voltage sheet does not print are calculated
 |---|---|---|---|
 | Southwire SPEC 45451, 14 AWG, stock 580672 | AC resistance at 75 °C | 8.265 Ω/1000 ft | 3.265 Ω/1000 ft, as on SPEC 10003. Same cause as its DC resistance |
 | Okonite Section 4, Sheet 8, catalog 112-31-3777 | Overall diameter in mm | 20.7 mm | 29.7 mm, which is the printed 1.17 in. The tool uses inches |
+| Southwire SPEC 87003 (HDPE conduit, SDR 11), 2 in, stock 633754 | Least wall | 0.261 in | 0.216 in, as on the other 2 in row of the sheet, and 2.375 / 11. The tool uses 0.216 in |
+| Southwire SPEC 87001 (HDPE conduit, SDR 13.5), 4 in | Outside diameter | 3.794 in | 4.500 in, as on SPEC 87003 and 87005. The printed value is the inside diameter. The tool uses 4.500 in |
