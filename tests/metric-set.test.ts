@@ -95,3 +95,19 @@ it("mm² sizes count in the smallest size for parallel cables", () => {
   expect([kcmilOf("50 mm²")! < 105.6, kcmilOf("70 mm2")! > 105.6]).toEqual([true, true]);
   expect([warnings(50), warnings(70)]).toEqual([["PARALLEL_SIZE"], []]);
 });
+
+it("a bare ground can be given in mm², and a plain number is mm² in a metric project", () => {
+  const session = bank("PRY-N2XY-1x240");
+  for (const size of ["50", "50 mm2", "50 mm²"]) session.send({ command: "bareGround.add", ground: { size } });
+  session.send({ command: "bareGround.add", ground: {} });
+  const grounds = (rawBanks(session.document!.raw)[0]!.bank.bareGrounds as { size: string }[]).map((ground) => ground.size);
+  expect(grounds).toEqual(["50 mm²", "50 mm²", "50 mm²", "120 mm²"]);
+  session.send({ command: "project.update", project: { sizes: "us" } });
+  session.send({ command: "bareGround.add", ground: { size: "2" } });
+  expect((rawBanks(session.document!.raw)[0]!.bank.bareGrounds as { size: string }[]).at(-1)!.size).toBe("2 AWG");
+});
+
+it("a project conduit with a size too large for inches is shown in mm", () => {
+  const named = (tradeSize: string) => sizeText({ material: "project", tradeSize });
+  expect(["6", "1-1/4", "110", "110 mm"].map(named)).toEqual(["6 in", "1-1/4 in", "110 mm", "110 mm"]);
+});

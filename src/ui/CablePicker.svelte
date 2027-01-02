@@ -130,7 +130,7 @@
         <p>
           <span class="label">Rac</span>
           {formatOhm(cable.rac.racOhmPerFt)}
-          at {cable.rac.temperatureC ?? "—"} °C.
+          at {cable.rac.temperatureC ?? "—"} °C and {cable.rac.frequencyHz} Hz.
           Rdc(T) {formatOhm(cable.rac.rdcAtTempOhmPerFt)},
           Ycs {cable.rac.ycs == null ? "—" : cable.rac.ycs.toPrecision(4)},
           Ycp {cable.rac.ycp == null ? "—" : cable.rac.ycp.toPrecision(4)}.

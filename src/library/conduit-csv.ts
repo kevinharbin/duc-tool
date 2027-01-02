@@ -14,7 +14,7 @@ import { openCsv, quoteCell, type CellIssue } from "./vendor-csv.ts";
 const COLUMNS = [
   ["type_id", "id", "Unique name of the row. Required"],
   ["material", "materialLabel", "Such as PVC Type EB"],
-  ["trade_size", "tradeSize", "Such as 1-1/4. Set the column to Text in Excel or it turns 3/4 into a date"],
+  ["trade_size", "tradeSize", "Such as 1-1/4, or 110 mm. Set the column to Text in Excel or it turns 3/4 into a date"],
   ["od_in", "odIn", "in. Outside diameter. Required"],
   ["wall_in", "wallIn", "in. Wall thickness. Required"],
   ["metallic", "metallic", "yes or no. Blank means yes"],

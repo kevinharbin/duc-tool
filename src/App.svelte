@@ -1386,7 +1386,7 @@
             <GeometryPanel bankId={found.id} envelope={isRaw(found.bank.envelope) ? found.bank.envelope : null} {layout} spacers={onSpacer} {units} {locked} {origin} {edit} />
             {#key found.id}<ArrayPanel {raw} bank={found.bank} bankId={found.id} types={conduitTypes} {units} {locked} {edit} />{/key}
             {#if !layout.noConcrete}<Fold title="Reinforced (road crossing)" folds={newLayout} inUse={isRaw(found.bank.reinforced) && found.bank.reinforced.enabled === true}><ReinforcedPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} /></Fold>{/if}
-            <Fold title="Drawing-only items" folds={newLayout} inUse={rawList(found.bank.bareGrounds).length > 0 || (isRaw(found.bank.warningTape) && found.bank.warningTape.shown === true) || shown(found.bank.drawingNotes) !== ""}><DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {locked} {edit} /></Fold>
+            <Fold title="Drawing-only items" folds={newLayout} inUse={rawList(found.bank.bareGrounds).length > 0 || (isRaw(found.bank.warningTape) && found.bank.warningTape.shown === true) || shown(found.bank.drawingNotes) !== ""}><DrawingItemsPanel bankId={found.id} bank={found.bank} {units} {sizeSet} {locked} {edit} /></Fold>
           {:else}
             <h2>Geometry</h2>
             <p>Add or open a bank first.</p>

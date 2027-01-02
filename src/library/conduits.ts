@@ -81,6 +81,9 @@ const METRIC_SIZES: [string, number, number][] = [
   ["160", 160.3, 6.2],
 ];
 
+/** No trade size is larger, in inches, and the metric sizes start at 16 mm. */
+const MAX_TRADE_IN = 12;
+
 const SOURCE: Record<ConduitMaterial, string> = {
   "sch40-pvc": "Core spec v1.0.1 section 3 (JM Eagle data sheets; NSF for 8 in)",
   "sch80-pvc": "Core spec v1.0.1 section 3 (JM Eagle data sheets; NSF for 8 in)",
@@ -121,8 +124,8 @@ export function findConduitType(id: string, types: readonly ConduitType[] = COND
   return types.find((type) => type.id === id);
 }
 
-/** "6 in", or "160 mm" for a metric conduit. A project type can have its unit in its size. */
+/** "6 in", or "160 mm" for a metric conduit. A project type can have its unit in its size. Without one, a number too large for inches is mm. */
 export function sizeText(type: Pick<ConduitType, "material" | "tradeSize">): string {
   if (!type.tradeSize || /(in|mm)$/i.test(type.tradeSize)) return type.tradeSize;
-  return `${type.tradeSize} ${CONDUIT_MATERIALS.find((item) => item.id === type.material)?.set === "metric" ? "mm" : "in"}`;
+  return `${type.tradeSize} ${CONDUIT_MATERIALS.find((item) => item.id === type.material)?.set === "metric" || Number(type.tradeSize) > MAX_TRADE_IN ? "mm" : "in"}`;
 }
