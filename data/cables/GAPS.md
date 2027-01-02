@@ -318,3 +318,16 @@ Rows: 31 (all vendor). Vendor rows by sheet: Southwire SPEC 46106: 10, Southwire
 - OUT OF SCOPE #80 Al 1/C 25 kV 133% 1, 300, 600: No 1/C TR-XLPE tape-shield MV-105 PVC sheet at this rating/size: Southwire TR-XLPE 1/C sheets are 46106 (5/8 kV Cu), 46307 (15 kV 133% Cu), 46514 (25 kV 133% Al); Prysmian has only SPEC 6562 (Al 25/35 kV, 1/0 AWG up); Okonite makes EPR only.
 - Prysmian Al TR-XLPE 25/35 kV (SPEC 6562, catalog p. 65) was checked: its 25 kV 133% sizes (1/0 AWG–1000 kcmil, no 300/600) are already covered by Southwire 46514, so it fills no gap.
 - Excluded (outside scope): SW SPEC 46307 1250 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46307 1500 kcmil (outside 14 AWG–1000 kcmil scope); SW SPEC 46307 2000 kcmil (outside 14 AWG–1000 kcmil scope)
+
+## Metric set: L7, L8, M7, M8, and the mm conduits
+
+Rows: 243, all from Prysmian catalogs to IEC 60502 (README.md). Not built in, so the user adds them by CSV:
+
+- L8 aluminum over 50 mm²: the conductors are sector-shaped, and the sheet prints no conductor diameter.
+- M7 and M8 under 50 mm², and M8 over 300 mm²: not in the catalog.
+- Cable with a copper wire screen: no Prysmian sheet for it has been read.
+- M7 and M8 `shield_tape_thk_mil`, `shield_tape_overlap_pct`: not printed. 5 mil lapped 25% is used (`shield_tape_source`).
+- M8 `jacket_thk_mil` null: not listed. The space counts as filler, which is on the safe side.
+- `temp_emerg_C` null on all rows: no limit is taken from North American standards for these cables.
+- Held back for an odd resistance: PRY-N2XSY-18_30-1x500 and PRY-RETENAX-AL-1x500 (CORRECTIONS.md).
+- Conduits: steel, corrugated, and double-wall pipe. No maker's table with diameters and walls has been found yet.

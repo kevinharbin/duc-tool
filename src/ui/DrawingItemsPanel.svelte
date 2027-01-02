@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script lang="ts">
-  import { BARE_GROUND_DEFAULT, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+  import { specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+  import { BARE_GROUND_SIZE, type SizeSet } from "../library/size-set.ts";
   import { isRaw, rawList, type Raw } from "../schema/layout.ts";
   import { shownIn } from "../schema/unit-fields.ts";
   import Field from "./Field.svelte";
@@ -10,10 +11,12 @@
     bankId: string;
     bank: Raw;
     units: "us" | "si";
+    /** The set of built-in sizes the project offers. */
+    sizeSet: SizeSet;
     locked: boolean;
     edit: Edit;
   }
-  let { bankId, bank, units, locked, edit }: Props = $props();
+  let { bankId, bank, units, sizeSet, locked, edit }: Props = $props();
 
   let grounds = $derived(rawList(bank.bareGrounds));
   let tape = $derived(isRaw(bank.warningTape) ? bank.warningTape : null);
@@ -29,12 +32,12 @@
   <div class="grid">
     <Field tip="bareGroundX" label="{shown(ground.id)} x" value={shownIn(ground.x, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { x: text } })} />
     <Field tip="bareGroundY" label="y" value={shownIn(ground.y, units, "section")} disabled={locked} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { y: text } })} />
-    <Field tip="bareGroundSize" label="Size" value={shown(ground.size) || BARE_GROUND_DEFAULT.size} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { size: text } })} />
+    <Field tip="bareGroundSize" label="Size" value={shown(ground.size) || BARE_GROUND_SIZE.us} disabled={locked} numeric={false} oncommit={(text) => edit({ command: "bareGround.update", bankId, id: shown(ground.id), ground: { size: text } })} />
   </div>
   <button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.delete", bankId, id: shown(ground.id) })}>Remove {shown(ground.id)}</button>
 {/each}
-<button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.add", bankId, ground: { size: BARE_GROUND_DEFAULT.size, material: "Cu" } })}>
-  Add #4/0 Cu bare ground
+<button type="button" disabled={locked} onclick={() => edit({ command: "bareGround.add", bankId, ground: { size: BARE_GROUND_SIZE[sizeSet], material: "Cu" } })}>
+  Add {sizeSet === "metric" ? BARE_GROUND_SIZE.metric : "#4/0"} Cu bare ground
 </button>
 
 <h4>Warning tape</h4>

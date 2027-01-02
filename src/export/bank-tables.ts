@@ -111,6 +111,7 @@ function about(input: BankTablesInput): ExportTable {
       ["Duct bank", layout.name, null],
       ["Method", iec ? IEC_NOTICE : "Neher-McGrath, steady state [N1]", null],
       ["Solve mode", methodCaption("", run?.summary.solveMode ?? (shown(raw.solveMode) || "B")), null],
+      ["Frequency", `${shown(raw.frequencyHz) || 60} Hz`, null],
       ["Units", us ? "US (in, ft, °C·cm/W)" : "SI (mm, m, K·m/W)", null],
       ["Exported", input.at.slice(0, 10), null],
       soil("Ambient earth temperature (°C)", null, "ambientEarthC", "ambientC"),

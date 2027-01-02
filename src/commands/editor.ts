@@ -10,7 +10,7 @@
  */
 
 import { CENTERED_M, centerShift, conduitExtent, COVER_MIN_IN, outsideConcrete } from "../engine/geometry.ts";
-import { BARE_GROUND_DEFAULT, minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
+import { minBarSpacingM, REINFORCED_DEFAULTS, specLength, WARNING_TAPE_DEFAULT_IN } from "../engine/reinforced.ts";
 import { IN_PER_M, M_PER_IN } from "../engine/units.ts";
 import { arrayBank, withoutCell, type ArrayEntry } from "./array.ts";
 import { cellOf, spacerSetup } from "../library/array-layout.ts";
@@ -22,7 +22,8 @@ import { readOverride, STANDARDS_FILE_TYPE } from "../standards/values.ts";
 import { CONDUIT_TYPES, findConduitType } from "../library/conduits.ts";
 import { readConduitCsv } from "../library/conduit-csv.ts";
 import { allConduitTypes, allSpacers, projectRows } from "../library/project-library.ts";
-import { SIZE_SETS } from "../library/size-set.ts";
+import { MM2 } from "../library/parallel-size.ts";
+import { BARE_GROUND_SIZE, SIZE_SETS, sizeSetOf, type SizeSet } from "../library/size-set.ts";
 import { tradeSizeOd } from "../library/spacers.ts";
 import type { CableEntry, CableResult } from "../library/to-cable.ts";
 import type { CableRow } from "../library/types.ts";
@@ -453,14 +454,17 @@ function bareGroundsOf(ctx: Context): Raw[] {
   return rawList(ctx.bank.bareGrounds);
 }
 
-function groundSizeName(size: string): string {
+/** "4/0" as "4/0 AWG", and "120 mm2" as "120 mm²". A plain number is mm² in a metric project. */
+function groundSizeName(size: string, set: SizeSet): string {
   const trimmed = size.trim();
+  const metric = MM2.exec(trimmed)?.[1] ?? (set === "metric" && /^\d+(\.\d+)?$/.test(trimmed) ? trimmed : null);
+  if (metric) return `${metric} mm²`;
   if (/^\d+\/\d+$/.test(trimmed) || /^\d+$/.test(trimmed)) return `${trimmed} AWG`;
   return trimmed;
 }
 
 function bareGroundFields(ctx: Context, given: Raw, current: Raw | null): Raw {
-  const size = groundSizeName(String(given.size ?? current?.size ?? BARE_GROUND_DEFAULT.size));
+  const size = groundSizeName(String(given.size ?? current?.size ?? BARE_GROUND_SIZE[sizeSetOf(ctx.root)]), sizeSetOf(ctx.root));
   const material = (given.material ?? current?.material) === "Al" ? "Al" : "Cu";
   const out: Raw = { ...(current ?? {}), ...given, size, material, bare: true };
   if (given.x != null) out.x = length(given.x, "x", ctx.units, "any");
