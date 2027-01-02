@@ -53,7 +53,7 @@ describe("dielectric loss", () => {
 
   it("matches the capacitive reactance on the Southwire EPR sheets with a permittivity of 3", () => {
     // Printed MΩ·1000 ft at 60 Hz.
-    for (const [spec, size, printed] of [["SPEC 46701", "1/0 AWG", 0.052], ["SPEC 46701", "1000 kcmil", 0.024], ["SPEC 46709", "1/0 AWG", 0.055], ["SPEC 46710", "1/0 AWG", 0.061], ["SPEC 46501", "1/0 AWG", 0.043], ["SPEC 46509", "250 kcmil", 0.034]] as const) {
+    for (const [spec, size, printed] of [["SPEC 46701", "1/0 AWG", 0.052], ["SPEC 46701", "1000 kcmil", 0.024], ["SPEC 46702", "1/0 AWG", 0.059], ["SPEC 46702", "1000 kcmil", 0.028], ["SPEC 46709", "1/0 AWG", 0.055], ["SPEC 46710", "1/0 AWG", 0.061], ["SPEC 46501", "1/0 AWG", 0.043], ["SPEC 46509", "250 kcmil", 0.034]] as const) {
       const row = builtinCables.find((item) => item.spec_number === spec && item.cond_size === size)!;
       const made = cableFromRow(row, { insulationRho: "500", shieldRdc20: "50" });
       if (!made.ok) throw new Error(made.message);

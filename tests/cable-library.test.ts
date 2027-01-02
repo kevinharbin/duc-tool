@@ -151,7 +151,7 @@ describe("built-in cable library", () => {
       }
     }
     expect(dupes).toEqual([]);
-    expect(seen.size).toBe(965);
+    expect(seen.size).toBe(975);
   });
 
   it("gives every row a sheet id, page, revision or date, and URL", () => {
