@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /**
- * What is inside a 3/C cable, for the drawing only. The cores, shields and
+ * What is inside a 3/C or 4/C cable, for the drawing only. The cores, shields and
  * jacket come from the cable of the circuit. The grounds come from
  * the cable too when it is a project cable, and otherwise, like the overall
  * shield, from its library row. Nothing here enters the calculation.
  * Lengths are meters from the cable center, y down.
  */
 
+import { coreCount } from "./cores.ts";
 import { readLength, readNumber } from "./parse.ts";
 import { isRaw, type Raw } from "./raw.ts";
 
@@ -66,18 +67,19 @@ export function cableSection(circuit: Raw, overallM: number, units: "us" | "si")
   const extras = extrasOf(typeof cable.libraryId === "string" ? cable.libraryId : "", givenGrounds(cable, units));
   const grounds = extras?.grounds ?? [];
   const metal = cable.material === "Al" ? "Al" : "Cu";
-  const note = words(metal, shield != null, grounds, extras?.overallShield === true);
+  const count = coreCount(circuit) === 4 ? 4 : 3;
+  const note = words(count, metal, shield != null, grounds, extras?.overallShield === true);
   const draw = (held: CableExtras["grounds"], text: string): CableSection | null => {
     // Printed sizes are rounded, so touching cores can be a little too large for the jacket. They are then drawn slightly smaller.
     for (let scale = 1; scale > 0.85; scale -= 0.005) {
-      const spots = arrange(boreM / 2, (coreM / 2) * scale, held.map((ground) => (ground.diameterM / 2) * scale));
+      const spots = arrange(count, boreM / 2, (coreM / 2) * scale, held.map((ground) => (ground.diameterM / 2) * scale));
       if (!spots) continue;
       return {
         boreM,
         metal,
         shieldedCores: shield != null,
-        cores: spots.slice(0, 3).map((spot) => ({ ...spot, diameterM: coreM * scale, conductorM: conductorM * scale })),
-        grounds: spots.slice(3).map((spot, i) => ({ ...spot, diameterM: held[i]!.diameterM * scale, conductorM: held[i]!.conductorM * scale, insulated: held[i]!.insulated === true })),
+        cores: spots.slice(0, count).map((spot) => ({ ...spot, diameterM: coreM * scale, conductorM: conductorM * scale })),
+        grounds: spots.slice(count).map((spot, i) => ({ ...spot, diameterM: held[i]!.diameterM * scale, conductorM: held[i]!.conductorM * scale, insulated: held[i]!.insulated === true })),
         overallShield: extras?.overallShield === true,
         note: text,
       };
@@ -99,29 +101,31 @@ export function givenGrounds(cable: Raw, units: "us" | "si"): GivenGrounds | nul
   };
 }
 
-function words(metal: "Cu" | "Al", shielded: boolean, grounds: CableExtras["grounds"], overallShield: boolean): string {
+function words(count: 3 | 4, metal: "Cu" | "Al", shielded: boolean, grounds: CableExtras["grounds"], overallShield: boolean): string {
   const first = grounds[0];
   const kind = first?.insulated == null ? "" : first.insulated ? "insulated " : "bare ";
   return [
-    `Three insulated ${metal === "Al" ? "aluminum" : "copper"} conductors${shielded ? ", each with a shield" : ""}`,
+    `${count === 4 ? "Four" : "Three"} insulated ${metal === "Al" ? "aluminum" : "copper"} conductors${shielded ? ", each with a shield" : ""}`,
     first ? `${grounds.length} × ${first.size} ${kind}ground${grounds.length > 1 ? "s" : ""} built in` : "",
     overallShield ? "overall shield" : "",
   ].filter(Boolean).join("; ");
 }
 
 /**
- * Three touching cores with a ground in each pocket between two of them and
+ * Three or four touching cores in a ring, with a ground in each pocket between two of them and
  * the jacket. When the pocket is too small the parts are pushed apart until
  * they fit. Null when they do not.
  */
-function arrange(bore: number, core: number, grounds: number[]): { xM: number; yM: number }[] | null {
-  const radii = [core, core, core, ...grounds];
-  const ring = (2 * core) / Math.sqrt(3);
+function arrange(count: 3 | 4, bore: number, core: number, grounds: number[]): { xM: number; yM: number }[] | null {
+  const radii = [...Array.from({ length: count }, () => core), ...grounds];
+  const step = (2 * Math.PI) / count;
+  const ring = count === 4 ? core * Math.SQRT2 : (2 * core) / Math.sqrt(3);
+  // From the cable center to the line between two neighbors.
+  const gap = count === 4 ? core : ring / 2;
   const at = (turn: number, distance: number) => ({ xM: distance * Math.sin(turn), yM: -distance * Math.cos(turn) });
-  const third = (2 * Math.PI) / 3;
-  const spots = radii.map((radius, i) => i < 3
-    ? at(i * third, ring)
-    : at(Math.PI + (i - 3) * third, ring / 2 + Math.sqrt((core + radius) ** 2 - core ** 2)));
+  const spots = radii.map((radius, i) => i < count
+    ? at(i * step, ring)
+    : at(Math.PI + (count === 4 ? step / 2 : 0) + (i - count) * step, gap + Math.sqrt((core + radius) ** 2 - core ** 2)));
   const close = core * 0.005;
   for (let pass = 0; pass < 300; pass++) {
     let worst = 0;

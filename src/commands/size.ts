@@ -4,6 +4,7 @@
  * including grounds and cables that cannot be drawn yet.
  */
 
+import { coreCount, isMulticore } from "../schema/cores.ts";
 import { hardCapMessage, overHardCap, type ModelSize } from "../engine/limits.ts";
 import type { Issue } from "../engine/types.ts";
 import { isRaw, rawBanks, rawList, type Raw } from "../schema/layout.ts";
@@ -21,7 +22,7 @@ export function rawBankSize(bank: Raw): ModelSize {
 export function bondedShieldCables(bank: Raw): number {
   return rawList(bank.circuits)
     .filter((circuit) => circuit.bonding === "both-ends" && isRaw(circuit.cable) && (isRaw(circuit.cable.shield) || isRaw(circuit.cable.metallicLayer)))
-    .reduce((sum, circuit) => sum + (circuit.construction === "3/C" ? 3 : circuitCables({ ...circuit, grounds: undefined })), 0);
+    .reduce((sum, circuit) => sum + (isMulticore(circuit) ? coreCount(circuit) : circuitCables({ ...circuit, grounds: undefined })), 0);
 }
 
 export function projectOverCap(root: unknown): { bankId: string; size: ModelSize }[] {
@@ -57,7 +58,7 @@ export function refuseCapIssue(root: unknown): Issue | null {
 
 function circuitCables(circuit: Raw): number {
   let cables = 0;
-  if (circuit.construction === "3/C") cables += 1;
+  if (isMulticore(circuit)) cables += 1;
   else if (Array.isArray(circuit.placements)) cables += circuit.placements.length;
   else {
     const phases = Math.max(1, Math.round(readNumber(circuit.phases) ?? 3));
@@ -66,7 +67,7 @@ function circuitCables(circuit: Raw): number {
   }
   const shield = isRaw(circuit.cable) && isRaw(circuit.cable.shield) ? circuit.cable.shield : null;
   const neutralIsShield = shield?.form === "wires" || shield?.form === "concentric-neutral";
-  if (isRaw(circuit.neutral) && !neutralIsShield && circuit.construction !== "3/C") {
+  if (isRaw(circuit.neutral) && !neutralIsShield && !isMulticore(circuit)) {
     const sets = Array.isArray(circuit.placements) ? 1 : Math.max(1, Math.round(readNumber(circuit.sets) ?? 1));
     cables += sets;
   }

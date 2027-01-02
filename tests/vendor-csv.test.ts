@@ -103,7 +103,7 @@ describe("the row rules", () => {
 
   it("checks each rule", () => {
     for (const column of VENDOR_COLUMNS.filter((item) => item.need === "row")) expect(errorsOf({ [column.name]: "" }), column.name).toContain(column.name);
-    expect(errorsOf({ cores: "4" })).toContain("cores");
+    expect(errorsOf({ cores: "5" })).toContain("cores");
     expect(errorsOf({ voltage_kV: "0" })).toContain("voltage_kV");
     expect(errorsOf({ ins_thk_in: "-1" })).toContain("ins_thk_in");
     expect(errorsOf({ entry_date: "2026-02-30" })).toEqual(["entry_date"]);

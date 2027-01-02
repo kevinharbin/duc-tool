@@ -53,7 +53,7 @@ export type SteelConduitLayout = keyof typeof WALL_LOSS;
  * was not entered, use the cradled row.
  */
 export function steelConduitLayout(construction: Construction, arrangement: Arrangement, arrangementEntered: boolean): SteelConduitLayout {
-  if (construction === "3/C") return "threeConductor";
+  if (construction !== "1/C") return "threeConductor";
   return arrangement === "equilateral" && arrangementEntered ? "triangular" : "cradled";
 }
 

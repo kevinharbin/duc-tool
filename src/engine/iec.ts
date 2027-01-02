@@ -163,7 +163,9 @@ export function iecEddy(input: { shieldResistanceOhmPerM: number; conductorRdcOh
 export function iecScopeIssues(bank: NormalizedBank): Issue[] {
   const say = (message: string, path: string) => ({ code: "IEC_SCOPE", message: `${IEC_LABEL}: ${message} Use Neher-McGrath for this bank.`, path });
   const three = bank.circuits.filter((circuit) => circuit.construction === "3/C" && (circuit.coreAssembly === "screened" || bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase" && conductor.shield))).map((circuit) => circuit.id);
+  const uneven = bank.circuits.filter((circuit) => circuit.construction === "4/C" || (circuit.construction === "3/C" && bank.conductors.filter((conductor) => conductor.circuitId === circuit.id && conductor.kind === "phase").length !== 3)).map((circuit) => circuit.id);
   return [
+    ...(uneven.length > 0 ? [say(`${uneven.length === 1 ? `circuit ${uneven[0]} is` : `circuits ${uneven.join(", ")} are`} on a multiconductor cable whose conductors do not all carry the same load, or on a four-conductor cable, and the source has a formula for three equally loaded conductors only.`, uneven[0]!)] : []),
     ...(three.length > 0 ? [say(`three-conductor cable with a shield on each conductor is not calculated by this method (${three.join(", ")}).`, three[0]!)] : []),
   ];
 }

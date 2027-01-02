@@ -72,7 +72,7 @@ Proximity for two or three phase conductors, `dc` the conductor diameter and `S`
 Ycp = F(xp) · (dc/S)² · [ 0.312 (dc/S)² + 1.18 / (F(xp) + 0.27) ]
 ```
 
-`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. In a 3/C cable the touching distance is the outside of one core, `Dcore` in section 11, not the overall jacket. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
+`xp` uses `kp`. One phase conductor has `Ycp = 0`. Equilateral spacing is the given phase spacing, or the cable outside diameter when the cables touch. In a 3/C or 4/C cable the touching distance is the outside of one core, `Dcore` in section 11, not the overall jacket. Flat spacing and split-circuit spacing use the geometric mean of the pair distances and are flagged approximate.
 
 Checked against the Linenbrink 2014 worked skin and proximity values.
 
@@ -235,7 +235,7 @@ three 1/C, cradled       Yp = (0.34 S + 0.175 DP) / Rdc
 one 3/C                  Yp = (1.54 s − 0.115 DP) / Rdc
 ```
 
-In the 3/C row `s` is from the center of a conductor to the center of the cable, `S / √3` for round cores in contact, which gives the triangular row again. Until 2026-12-24 the engine used `S` there, and the wall loss of a 3/C cable came out 2.5 to 3 times too high.
+In the 3/C row `s` is from the center of a conductor to the center of the cable, `S / √3` for round cores in contact, which gives the triangular row again. Until 2026-12-24 the engine used `S` there, and the wall loss of a 3/C cable came out 2.5 to 3 times too high. A 4/C cable uses the same row with `s = S / √2`.
 
 These are 60 Hz values, multiplied by `(f/60)^1.5` at other frequencies and never below zero. `Yp` is the conduit loss factor; the IEC-style name is λ2. A flat set in one conduit uses the cradled row. A 1/C set with no arrangement entered uses the row of the drawn arrangement (section 12). Where it shares the conduit or its phases are split, it uses the cradled row with a `STEEL_ARRANGEMENT` warning, because the rest of the calculation assumes a triangle. `pipeLossFactor` replaces `Yp` only.
 
@@ -288,9 +288,9 @@ A shield or concentric layer between insulation and jacket is `shield` or `metal
 
 A neutral takes the values of the phase cable unless `neutral.cable` holds a cable of its own, which must be one unshielded conductor. Its own temperature limit counts, and it can be the conductor that limits the circuit.
 
-## 11. Three-conductor cable
+## 11. Three-conductor and four-conductor cable
 
-For `construction: "3/C"` each core uses the same insulation resistance as a single conductor:
+For `construction: "3/C"` and `"4/C"` each core uses the same insulation resistance as a single conductor:
 
 ```
 G = log10(Dins / Dcond)
@@ -323,6 +323,23 @@ The assembly is read from the cable definition. `cable.coreAssembly` may be `scr
 - **Belted.** Set `cable.coreAssembly` to `belted`. No built-in row is belted.
 - **Unscreened.** Filler, with the jacket directly over the cores. LV Type TC builds are this assembly, including Okonite Okoseal-N Type TC. Built-in L4, L5 and L6 three-core rows are this assembly. An overall tape or an interlocked armor is not a per-core screen, so those rows stay unscreened. `Dcore` is the insulation outside diameter.
 
+### Cores that do not all carry the same load
+
+A single-phase circuit on an unshielded 3/C cable, and every 4/C cable, has cores with different heat. The same solution is then taken for heat in one core at a time, without the symmetry, which gives the rise `rk` of a core over the mean bore surface for each watt per length in the core `k` places round the ring (`coreInteriorRises`). The engine writes that as a shared part and a part for each pair:
+
+```
+rFiller = (r0 + … + r(n−1)) / n          per total watt, as above
+Ti = … + rFiller · Σj Wj + Σj (r|i−j| − rFiller) · Wj
+```
+
+With equal heat in every core the second sum is zero, and the first is the three-core result. Three phases on a 3/C cable with no neutral never reach this step, so their numbers are as before. Four round cores in contact need `ξ` of at least `1 + √2`; a tighter bore is taken as 2.4145.
+
+Cores are placed round the ring with the phases first and then the neutral, so loaded cores lie next to one another. Where a real cable puts them opposite, the tool reads slightly low. A core with no current stays in the cable as a body with no heat in it. Proximity effect takes the cores as touching neighbors. The neutral carries `neutral.currentFraction` of the phase current, or `neutral.currentA` in every solve mode.
+
+Not calculated: a 4/C cable with shields, a single-phase circuit on a shielded 3/C cable, and either of these loads under the IEC-style method, whose source has a formula for three equally loaded conductors only.
+
+Checks: 24 harmonics match the three-core solution above to six decimals, and a separate finite-volume calculation agrees within 0.3% for three and for four cores. `tests/four-wire.test.ts` checks that two lines and a neutral at full load rate as three phases do, and that percent and amps give one answer.
+
 ## 12. Cables in the duct, and geometry checks
 
 `src/engine/pack.ts` gives each cable a resting position. The drawing and the calculation use the same positions. The three phase cables follow the entered arrangement, with any ground or neutral placed around them. With none entered they are cradled when the duct is at least 2.5 cable diameters across, and triangular below that, and `Xm`, the steel wall loss, and the shield matrix all use that arrangement. The assumptions list says so. This holds where one circuit, or one parallel set of it, has the conduit to itself. When the sets of a circuit lie in conduits of unlike size, and one set is cradled, all are calculated cradled. The neutral of a set takes its proximity spacing from the phases of that set. In a shared conduit the shield matrix uses the packed positions, and `Xm` and proximity use a triangle. Anything else is placed one at a time, largest first, at the lowest free spot. Real cables can lie differently, and with both-ends bonding the split of shield loss between cables depends on where they lie. A cable that does not fit is reported and not drawn.
@@ -339,7 +356,7 @@ A bank with a field that cannot be read is not run, so a circuit is never left o
 
 Built from G. J. Anders, *Rating of Electric Power Cables* (1997), cited here by section. It has not been checked against IEC 60287-1-1 or 60287-2-1, so every result has the label and `verified: false`. What differs from Neher-McGrath is in `src/engine/iec.ts`. The solve loop, the modes, the geometry, the conductor DC resistance, skin effect, the circulating-current matrix, dielectric loss, Dx and the envelope factor Gb are the same code.
 
-It covers single-conductor cable, shielded or not, and three-conductor cable with no shields on its conductors, in conduit or laid in the earth with no conduit. Three-conductor cable with shielded conductors is refused (`IEC_SCOPE`): the source calls its own rule for that a stopgap.
+It covers single-conductor cable, shielded or not, and three-conductor cable with no shields on its conductors, in conduit or laid in the earth with no conduit. Three-conductor cable with shielded conductors is refused (`IEC_SCOPE`): the source calls its own rule for that a stopgap. So are four-conductor cable and a single-phase circuit on three-conductor cable (section 11).
 
 Lengths are in meters and ρ is in K·m/W, except where said. `μ` is the loss factor, `L` the depth to the conduit center, `De` the conduit outside diameter, `Dg` the circle around the cables in it.
 
@@ -421,7 +438,7 @@ Xik = K · log10(Dref / dik),  i ≠ k        Xii = K · log10(Dref / GMR),  GMR
 - Every circuit of the bank is solved together, in step with the same phase. A neighbor can change a split by 10% or more.
 - The split needs the currents and the currents need the split, so the two are solved in turn until no share moves by 0.0001. If they do not settle in 60 passes the result is not final.
 - The split is steady for the whole run: same length, joined at both ends, and no transposition. The current a neighbor drives around the parallel cables of a circuit under 1 A is left out.
-- A single-phase circuit with a neutral, and 3/C cables (each its own circuit), keep equal shares.
+- A single-phase circuit with a neutral, and 3/C and 4/C cables (each its own circuit), keep equal shares.
 
 A circuit's ampacity is that of an equal share, so that times the sets it is the phase current. Each conductor reports the current it carries. Shares are magnitudes of currents that are not in step, so they need not average 100%. A cable over 105% gives the `PARALLEL_UNEVEN` warning, which names the highest and the lowest. Until 2027-01-01 every set was taken as equal, which rated some layouts too high.
 
@@ -444,7 +461,7 @@ Emergency is the same solve at `tempEmergC`. A conductor with no emergency limit
 
 ## 8. What this build does not do
 
-The IEC-style method for three-conductor cable with shielded conductors (section 13).
+The IEC-style method for three-conductor cable with shielded conductors, four-conductor cable, or cores that do not all carry the same load (section 13).
 
 Transient emergency ratings, heat-source sensitivity, and the Python reference engine stay for later units. Split phase conductors are accepted when every conduit they use is nonmetallic; a metallic conduit is a blocking error [N29].
 

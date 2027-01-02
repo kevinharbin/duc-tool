@@ -6,6 +6,7 @@
 
 <script lang="ts">
   /** Circuits in the selected conduit. Core spec section 9. Every change is one command. */
+  import { coreCount, isMulticore } from "../schema/cores.ts";
   import { CABLE_VALUE_HELP } from "../library/help.ts";
   import { nominalWidestIn } from "../commands/register-cables.ts";
   import { COMMENT_LIMIT } from "../commands/limits.ts";
@@ -96,9 +97,9 @@
   let entered = $derived({ insulationRho, jacketRho, shieldRdc20 });
   // A project row carries its own shield resistance.
   let needsShield = $derived(row != null && !row.vendorRow && isShieldedRow(row));
-  /** Phases of the circuit being added. A shielded or multi-conductor cable is always three-phase. */
+  /** Phases of the circuit being added. A shielded cable is always three-phase. */
   let newPhases = $state("3");
-  let asksPhases = $derived(picking?.circuitId === null && row != null && Number(row.cores) === 1 && !isShieldedRow(row));
+  let asksPhases = $derived(picking?.circuitId === null && row != null && !isShieldedRow(row));
 
   /** The conduits that would hold the cable in the form, alike ones together, with what each would hold. */
   let planned = $derived.by((): SizePlan[] => {
@@ -187,7 +188,12 @@
 
   let turnsThreePhase = $derived.by(() => {
     const circuit = circuits.find((item) => picking != null && shown(item.id) === picking.circuitId);
-    return circuit != null && row != null && Number(row.cores) === 3 && phaseCountOf(circuit) !== 3;
+    return circuit != null && row != null && Number(row.cores) === 3 && isShieldedRow(row) && phaseCountOf(circuit) !== 3;
+  });
+  /** A loaded neutral that a three-phase circuit loses on a 3/C cable. */
+  let losesNeutral = $derived.by(() => {
+    const circuit = circuits.find((item) => picking != null && shown(item.id) === picking.circuitId);
+    return circuit != null && row != null && Number(row.cores) === 3 && phaseCountOf(circuit) === 3 && neutralOf(circuit)?.currentCarrying === true;
   });
   let rhoHints = $derived(([[insulationRho, "Insulation"], [jacketRho, "Jacket"]] as const).flatMap(([value, name]) => cableRhoHint(value.trim() ? readRho(value, units) : null, name) ?? []));
 
@@ -234,7 +240,7 @@
 
   /** The phases of a circuit. A line-to-neutral circuit always has a neutral that carries the line current. */
   function phaseFields(circuit: Raw | null, value: string): Raw {
-    const neutral = value === "1" ? { ...(circuit ? neutralOf(circuit) : {}), currentCarrying: true, currentFraction: 1 } : circuit && phaseCountOf(circuit) === 1 ? null : undefined;
+    const neutral = value === "1" ? { ...(circuit ? neutralOf(circuit) : {}), currentCarrying: true, currentFraction: 1, currentA: undefined } : circuit && (phaseCountOf(circuit) === 1 || (isMulticore(circuit) && Number(value) >= coreCount(circuit))) ? null : undefined;
     return { phases: Number(value), ...(neutral === undefined ? {} : { neutral }) };
   }
 
@@ -276,6 +282,25 @@
 
   function setNeutral(circuit: Raw, neutral: Raw | null) {
     tell(edit({ command: "circuit.update", bankId, id: shown(circuit.id), circuit: { neutral } }));
+  }
+
+  /** The unit picked for a neutral current, by circuit, until a value is entered in it. */
+  let neutralUnits = $state<Record<string, "%" | "A">>({});
+  const neutralUnit = (circuit: Raw, neutral: Raw): "%" | "A" => (phaseCountOf(circuit) === 1 ? "%" : neutralUnits[shown(circuit.id)] ?? (neutral.currentA != null ? "A" : "%"));
+
+  function neutralShown(neutral: Raw, unit: "%" | "A"): string {
+    if (unit === "A") return shown(neutral.currentA);
+    const part = readNumber(neutral.currentFraction ?? (neutral.currentA == null ? 1 : null));
+    return part == null ? "" : String(Number((part * 100).toPrecision(10)));
+  }
+
+  function setNeutralLoad(circuit: Raw, neutral: Raw, unit: "%" | "A", text: string): string | null {
+    const id = shown(circuit.id);
+    const { currentA: _amps, currentFraction: _part, ...rest } = neutral;
+    const value = text.trim() === "" ? { currentFraction: 1 } : unit === "A" ? { currentA: text } : { currentFraction: `${text.replace(/\s*%$/, "")}%` };
+    const reason = edit({ command: "circuit.update", bankId, id, circuit: { neutral: { ...rest, ...value } } });
+    if (!reason) delete neutralUnits[id];
+    return reason;
   }
 
   /** Other sizes of the phase cable: the same maker, product and conductor. */
@@ -348,6 +373,25 @@
   <option value="2">Single-phase, line to line</option>
 {/snippet}
 
+{#snippet neutralLoad(circuit: Raw, neutral: Raw)}
+  {@const id = shown(circuit.id)}
+  {@const unit = neutralUnit(circuit, neutral)}
+  {@const sets = setCountOf(circuit)}
+  <div class="grid">
+    <Field label={`Neutral current (${unit === "A" ? "A" : "% of phase"})`} tip="neutralCurrent" value={neutralShown(neutral, unit)} disabled={locked}
+      hint={unit === "A" ? (neutral.currentA == null ? `Enter the amps. Until then it is ${neutralShown(neutral, "%")}% of the phase current.` : sets > 1 ? "In each set" : "") : ""}
+      oncommit={(text) => setNeutralLoad(circuit, neutral, unit, text)} />
+    {#if phaseCountOf(circuit) !== 1}
+      <label data-tip="neutralUnit"><span class="tip">Entered as</span>
+        <select value={unit} disabled={locked} onchange={(event) => (neutralUnits[id] = event.currentTarget.value as "%" | "A")}>
+          <option value="%">Percent of phase current</option>
+          <option value="A">Amps</option>
+        </select>
+      </label>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet cableForm()}
   <div class="form">
     <h4>{picking?.circuitId == null ? `New circuit in ${conduit?.id}` : `New cable for ${picking?.circuitId}`}</h4>
@@ -374,7 +418,7 @@
       <label data-tip="phases"><span class="tip">Phases</span>
         <select bind:value={newPhases} disabled={locked}>{@render phaseChoices()}</select>
       </label>
-      {#if newPhases === "1"}<p class="note">A neutral is added too. It carries the same current as the line.</p>{/if}
+      {#if newPhases === "1"}<p class="note">{Number(row?.cores) > 1 ? "One conductor of the cable is the neutral." : "A neutral is added too."} It carries the same current as the line.</p>{/if}
     {/if}
     {#if offer && (offer.insulationRho || offer.jacketRho || (needsShield && offer.shieldRdc20))}
       <p class="offer">{taken ? "The boxes hold the values offered for this cable:" : "Offered for this cable:"}
@@ -387,7 +431,8 @@
     {/if}
     {#each planned as plan (plan.conduits.map((item) => item.id).join())}<SizeHelp {bankId} {layout} {plan} {standards} planned {locked} {edit} />{/each}
     {#if keeps}<p class="offer">{keeps}</p>{/if}
-    {#if turnsThreePhase}<p class="offer">A 3/C cable is always three-phase, so this circuit changes from single-phase to three-phase.</p>{/if}
+    {#if turnsThreePhase}<p class="offer">A shielded 3/C cable is always three-phase, so this circuit changes from single-phase to three-phase.</p>{/if}
+    {#if losesNeutral}<p class="offer">All three conductors of a 3/C cable are phases here, so the neutral and its current are taken off. Choose a 4/C cable to keep them.</p>{/if}
     {#each rhoHints as hint (hint)}<p class="offer">{hint}</p>{/each}
     <button type="button" disabled={locked} onclick={applyCable}>{picking?.circuitId == null ? "Add circuit" : "Use this cable"}</button>
     <button type="button" onclick={() => { picking = null; problem = ""; }}>Cancel</button>
@@ -406,13 +451,13 @@
     {@const hasShield = shielded(circuit)}
     {@const bonding = shown(circuit.bonding) || "none"}
     {@const neutral = neutralOf(circuit)}
-    {@const single = circuit.construction !== "3/C"}
+    {@const single = !isMulticore(circuit)}
     {@const answer = solved(id)}
     <section class="circuit" aria-label={`Circuit ${id}`}>
       <h3>Circuit {id}{#if isSplit(circuit)} <span class="badge">{setsApart(circuit) ? "Sets apart" : "Split"}</span>{/if}{#if changed.includes(id)}<span class="ai">AI change</span>{/if}</h3>
       {#if isSplit(circuit)}<p class="note">{placesText(circuit)}.{setCountOf(circuit) > 1 ? " The split of the current between the parallel cables is calculated." : ""}</p>{/if}
       <p class="cable">
-        {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : "3/C"}, {hasShield ? "shielded" : "unshielded"}
+        {isRaw(circuit.cable) && circuit.cable.libraryId ? shown(circuit.cable.libraryId) : "Entered cable"}, {single ? "1/C" : shown(circuit.construction)}, {hasShield ? "shielded" : "unshielded"}
         <button type="button" disabled={locked} onclick={() => openForm(id)}>Change cable</button>
       </p>
       {#if isRaw(circuit.cable) && circuit.cable.nominal === true}
@@ -437,7 +482,7 @@
         {#if single && (!Array.isArray(circuit.placements) || oneSetEach(circuit))}
           <Field label="Sets per phase" tip="sets" value={shown(circuit.sets ?? 1)} disabled={locked} oncommit={set(id, "sets")} />
         {/if}
-        {#if (single && !hasShield) || phaseCountOf(circuit) !== 3}
+        {#if !hasShield || phaseCountOf(circuit) !== 3}
           <label data-tip="phases"><span class="tip">Phases</span>
             <select value={String(phaseCountOf(circuit))} disabled={locked} onchange={(event) => choose(event, (value) => setPhases(circuit, value), String(phaseCountOf(circuit)))}>
               {@render phaseChoices()}
@@ -541,11 +586,14 @@
             <input type="checkbox" checked={neutral.currentCarrying === true} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, { ...neutral, currentCarrying: event.currentTarget.checked })} />
             <span class="tip">Current-carrying</span>
           </label>
-          {#if neutral.currentCarrying === true}
-            <Field label="Neutral current, fraction of phase" tip="neutralFraction" value={shown(neutral.currentFraction ?? 1)} disabled={locked}
-              oncommit={(text) => edit({ command: "circuit.update", bankId, id, circuit: { neutral: { ...neutral, currentFraction: text } } })} />
-          {/if}
+          {#if neutral.currentCarrying === true}{@render neutralLoad(circuit, neutral)}{/if}
         {/if}
+      {:else if phaseCountOf(circuit) < coreCount(circuit)}
+        <label class="check" data-tip="neutralInCable">
+          <input type="checkbox" checked={neutral?.currentCarrying === true} disabled={locked || phaseCountOf(circuit) === 1} onchange={(event) => setNeutral(circuit, event.currentTarget.checked ? { currentCarrying: true, currentFraction: 1 } : null)} />
+          <span class="tip">The neutral in the cable carries current</span>
+        </label>
+        {#if neutral?.currentCarrying === true}{@render neutralLoad(circuit, neutral)}{/if}
       {/if}
 
       <h4><Term tip="ground">Grounds</Term></h4>

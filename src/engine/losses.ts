@@ -9,7 +9,8 @@ import { geometricMean, proximityFactor, scaleResistance, skinFactor } from "./e
 import { packDuct } from "./pack.ts";
 import { iecEddy, iecLayer, iecProximityOfTwo, IEC_CROSS_BOND_LOSS, IEC_CROSS_BOND_LOSS_BURIED, IEC_STEEL_CABLE_LOSS_FACTOR, type ShieldEddyPlace } from "./iec.ts";
 import { MAGNETIC_CONDUIT_CABLE_LOSS_FACTOR, steelConduitLayout, steelConduitLossFactor } from "./pipe.ts";
-import type { Prepared, WorkCircuit, WorkConductor, WorkConduit } from "./prepare.ts";
+import { coreExcess, type Prepared, type WorkCircuit, type WorkConductor, type WorkConduit } from "./prepare.ts";
+import { coreCount, isMulticore } from "../schema/cores.ts";
 import { solveParallelCurrents, type ParallelCable } from "./parallel.ts";
 import { phaseAngleDeg, solveSheathCurrents, type CablePlace, type ReturnCurrent, type SheathCableInput } from "./sheath.ts";
 import {
@@ -57,7 +58,8 @@ function pipeLossYp(prep: Prepared, conduit: WorkConduit, circuit: WorkCircuit, 
   if (!conduit.src.magnetic) return 0;
   return steelConduitLossFactor({
     layout: steelConduitLayout(circuit.src.construction, circuit.src.arrangement, circuit.src.arrangementEntered !== false),
-    spacingIn: circuit.spacingIn,
+    // The formula takes the distance of the cores from the cable center as S/√3. Four touching cores are S/√2 from it.
+    spacingIn: circuit.src.construction === "4/C" ? circuit.spacingIn * Math.sqrt(1.5) : circuit.spacingIn,
     conduitInsideDiameterIn: conduit.idIn,
     conductorRdcMicroOhmPerFt: rdcOhmPerFt * 1e6,
     frequencyHz: prep.frequency,
@@ -71,7 +73,7 @@ function meanCurrent(phases: WorkConductor[]): number {
 
 function syncNeutralCurrents(prep: Prepared): void {
   for (const circuit of prep.circuits.values()) {
-    if (!(circuit.neutralFraction > 0)) continue;
+    if (!(circuit.neutralFraction > 0) && circuit.neutralA == null) continue;
     const phases = circuit.phaseIds
       .map((id) => prep.conductors.get(id))
       .filter((work): work is WorkConductor => work != null && work.src.kind === "phase");
@@ -80,7 +82,7 @@ function syncNeutralCurrents(prep: Prepared): void {
     for (const id of prep.order) {
       const work = prep.conductors.get(id)!;
       if (work.src.circuitId === circuit.src.id && work.src.kind === "neutral") {
-        work.currentA = phaseCurrent * circuit.neutralFraction;
+        work.currentA = circuit.neutralA ?? phaseCurrent * circuit.neutralFraction;
       }
     }
   }
@@ -147,8 +149,8 @@ function sharedDuctCenters(prep: Prepared, conduit: WorkConduit): Map<string, { 
   const cables = new Map<string, { id: string; diameter: number; cores: WorkConductor[]; spacing: number }>();
   for (const work of works) {
     const circuit = prep.circuits.get(work.src.circuitId)!;
-    const multi = circuit.src.construction === "3/C" && work.src.kind === "phase";
-    const id = multi ? `3C:${circuit.src.id}` : work.src.id;
+    const multi = isMulticore(circuit.src);
+    const id = multi ? `cable:${circuit.src.id}` : work.src.id;
     const cable = cables.get(id) ?? {
       id,
       diameter: (multi ? circuit.src.overallDiameterM ?? work.src.jacketOuterDiameterM : work.src.jacketOuterDiameterM) * IN_PER_M,
@@ -165,8 +167,9 @@ function sharedDuctCenters(prep: Prepared, conduit: WorkConduit): Map<string, { 
     const spot = packed.items.find((item) => item.id === cable.id)
       ?? { x: conduit.idIn + packed.unplaced.indexOf(cable.id) * cable.diameter, y: 0 };
     cable.cores.forEach((core, index) => {
-      const radius = cable.cores.length > 1 ? cable.spacing / Math.sqrt(3) : 0;
-      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / cable.cores.length;
+      const count = coreCount(prep.circuits.get(core.src.circuitId)!.src);
+      const radius = count === 1 ? 0 : count === 4 ? cable.spacing / Math.SQRT2 : cable.spacing / Math.sqrt(3);
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
       centers.set(core.src.id, {
         xIn: conduit.xIn + spot.x + radius * Math.cos(angle),
         yIn: conduit.depthIn + spot.y + radius * Math.sin(angle),
@@ -328,14 +331,14 @@ function eddyPlace(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, ge
 
 function wireNeutralFraction(prep: Prepared, work: WorkConductor, circuit: WorkCircuit, shieldC: number, rdc: number): number {
   const shield = work.src.shield;
-  if (shield?.form !== "wires" || !(circuit.neutralFraction > 0) || !(rdc > 0) || !(work.currentA > 0)) return 0;
+  if (shield?.form !== "wires" || !(circuit.neutralFraction > 0 || circuit.neutralA != null) || !(rdc > 0) || !(work.currentA > 0)) return 0;
   const phases = circuit.phaseIds
     .map((id) => prep.conductors.get(id))
     .filter((other): other is WorkConductor => other != null && other.src.kind === "phase" && other.src.shield?.form === "wires");
   if (phases.length === 0) return 0;
   const mean = meanCurrent(phases);
   // Each parallel set brings back its own neutral current, in its own shields.
-  const inThisShield = (circuit.neutralFraction * mean * (circuit.src.sets ?? 1)) / phases.length;
+  const inThisShield = ((circuit.neutralA ?? circuit.neutralFraction * mean) * (circuit.src.sets ?? 1)) / phases.length;
   const rs = scaleResistance(shield.rdc20OhmPerM * M_PER_FT, shield.alphaPerC, 20, shieldC);
   return (inThisShield * inThisShield * rs) / (work.currentA * work.currentA * rdc);
 }
@@ -434,7 +437,7 @@ function shieldLoss(
     : 0;
   const yc = ycs + ycp;
   const rac = rdc * (1 + yc);
-  const threeC = circuit.src.construction === "3/C";
+  const threeC = isMulticore(circuit.src);
   const geometricFactorG = work.insOuterIn > work.diameterIn ? Math.log10(work.insOuterIn / work.diameterIn) : 0;
   const ri = (conduit.touching?.insulation ?? 1) * layer(work.insRho, work.insOuterIn, work.diameterIn);
   const rj = threeC ? 0 : (conduit.touching?.jacket ?? 1) * layer(work.jacketRho, work.jacketOuterIn, work.jacketInnerIn);
@@ -588,7 +591,7 @@ function circulatingFromMatrix(prep: Prepared, ignoreShield: boolean): Map<strin
 
 /** Parallel cables in more than one conduit. In one conduit their places are not known, so they stay equal. */
 export function setsInSeveralDucts(prep: Prepared, circuit: WorkCircuit): boolean {
-  if ((circuit.src.sets ?? 1) < 2 || circuit.src.singlePhase || circuit.src.construction === "3/C") return false;
+  if ((circuit.src.sets ?? 1) < 2 || circuit.src.singlePhase || isMulticore(circuit.src)) return false;
   return new Set(circuit.phaseIds.map((id) => prep.conductors.get(id)!.src.conduitId)).size > 1;
 }
 
@@ -738,7 +741,7 @@ export function evaluate(prep: Prepared, ignoreShield: boolean): Map<string, Sna
 }
 
 /**
- * The per-core jacket is not the outside of a 3/C cable. The air-gap mean
+ * The per-core jacket is not the outside of a multiconductor cable. The air-gap mean
  * uses the overall surface: core surface minus the cable's total loss times
  * the filler and overall-jacket resistances.
  */
@@ -748,16 +751,19 @@ function applyOuterCableSurface(prep: Prepared, snap: Map<string, Snapshot>): vo
     if (!(beyond > 0)) continue;
     let totalWPerFt = 0;
     const ids: string[] = [];
+    const heats = new Map<string, number>();
     for (const id of conduit.heatIds) {
       const row = snap.get(id);
       if (!row) continue;
       totalWPerFt += row.wCond + row.wShield + row.wDielectric;
       ids.push(id);
+      heats.set(id, row.wCond + row.wShield + row.wDielectric);
     }
     const drop = totalWPerFt * beyond;
     for (const id of ids) {
       const row = snap.get(id)!;
       row.surfaceC -= drop;
+      if (conduit.cores.has(id)) for (const from of ids) row.surfaceC -= coreExcess(conduit, id, from) * heats.get(from)!;
     }
   }
 }

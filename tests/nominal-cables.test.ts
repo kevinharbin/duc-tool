@@ -48,7 +48,7 @@ describe("nominal cables", () => {
     for (const { row } of all) expect(checkedCableIds.has(row.id), row.id).toBe(true);
     expect(new Set(all.map((item) => item.row.family))).not.toContain("L5");
     expect(new Set(all.map((item) => item.row.family))).not.toContain("M5");
-    expect(all.some((item) => item.row.cores === 4)).toBe(false);
+    expect(all.filter((item) => item.row.cores === 4)).toHaveLength(31);
   });
 
   it("take four choices, with 133% insulation unless another is picked", () => {

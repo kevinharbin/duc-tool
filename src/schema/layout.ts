@@ -5,6 +5,7 @@
  * but it can be drawn and its geometry can be checked. Lengths are meters.
  */
 
+import { isMulticore } from "./cores.ts";
 import { packDuct, type PackItem } from "../engine/pack.ts";
 import { outsideConcrete } from "../engine/geometry.ts";
 import {
@@ -32,10 +33,10 @@ export interface LayoutCable {
   circuitId: string | null;
   kind: "phase" | "multiconductor" | "neutral" | "ground";
   label: string;
-  /** Which cable of the circuit this is. Null for a 3/C cable and for a ground with no circuit. */
+  /** Which cable of the circuit this is. Null for a multiconductor cable and for a ground with no circuit. */
   ref: { phase: string; set?: number; groundEntry?: number } | null;
   diameterM: number;
-  /** What a 3/C cable holds. Absent when its entry does not say. */
+  /** What a multiconductor cable holds. Absent when its entry does not say. */
   section?: CableSection;
   /** From the conduit center, y down. Null when the cable does not fit. */
   center: { xM: number; yM: number } | null;
@@ -205,9 +206,9 @@ function heatNote(item: Raw, units: "us" | "si"): string {
   return `Heat source ${String(item.id ?? "")}: center at x ${length("x")}, ${length("depth")} below grade, ${length("diameter")} across, ${item.heat != null ? String(item.heat) : `surface at ${String(item.surfaceC)} °C`}`;
 }
 
-/** Outside diameter of the cable a circuit pulls: one single conductor, or the whole 3/C cable. */
+/** Outside diameter of the cable a circuit pulls: one single conductor, or the whole multiconductor cable. */
 export function circuitCableDiameterM(circuit: Raw, units: "us" | "si"): number | null {
-  const overall = circuit.construction === "3/C" ? readLength(circuit.overallDiameter, units) : null;
+  const overall = isMulticore(circuit) ? readLength(circuit.overallDiameter, units) : null;
   if (overall != null) return overall;
   const cable = isRaw(circuit.cable) ? circuit.cable : {};
   const given = readLength(cable.jacketOuterDiameter, units);
@@ -304,7 +305,7 @@ function circuitCables(circuit: Raw, circuitId: string, conduitId: string, diame
   const out: Omit<LayoutCable, "center">[] = [];
   const add = (kind: LayoutCable["kind"], label: string, ref: LayoutCable["ref"], d = diameterM) =>
     out.push({ id: `${circuitId}|${kind}|${out.length}`, circuitId, kind, label, ref, diameterM: d });
-  if (circuit.construction === "3/C") {
+  if (isMulticore(circuit)) {
     add("multiconductor", circuitId, null);
     const section = cableSection(circuit, diameterM, units);
     if (section) out[0]!.section = section;

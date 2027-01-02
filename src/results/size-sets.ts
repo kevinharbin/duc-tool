@@ -5,6 +5,9 @@
  * are in the bank, and it works on a copy, so the project does not change.
  */
 
+import { isRaw } from "../schema/raw.ts";
+import { readNumber } from "../schema/parse.ts";
+import { isMulticore } from "../schema/cores.ts";
 import { createSession, executeCommand, type CommandRequest } from "../commands/dispatch.ts";
 import type { BankSolveReport } from "../engine/solve.ts";
 import type { NormalizedBank } from "../engine/types.ts";
@@ -23,7 +26,7 @@ export type SolveBank = (bank: NormalizedBank, sets: number) => Promise<BankSolv
 
 /** Sets can be found for a 1/C circuit that is in one conduit or has a conduit for each set. */
 export function canSizeSets(circuit: Raw): boolean {
-  return circuit.construction !== "3/C" && (oneSetEach(circuit) || !isSplit(circuit));
+  return !isMulticore(circuit) && (oneSetEach(circuit) || !isSplit(circuit));
 }
 
 /** The number of sets, or a sentence saying why there is none. */
@@ -35,11 +38,16 @@ export async function sizeSets(project: unknown, bankId: string, circuitId: stri
   const free = (sets: number) => spreadConduits({ ...circuit, sets }, rawList(bank.conduits), rawList(bank.circuits));
   const most = free(1000).length;
 
+  // Entered neutral amps are for each set, so the same total is shared by more of them.
+  const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
+  const neutralA = neutral ? readNumber(neutral.currentA) : null;
+  const neutralFor = (sets: number) => (neutralA == null ? {} : { neutral: { ...neutral, currentA: Number(((neutralA * start) / sets).toPrecision(6)) } });
+
   const attempt = async (sets: number): Promise<{ ok: boolean; totalA: number; required: number; commands: CommandRequest[] } | string> => {
     const conduitIds = free(sets);
     const commands = [
       // In mode C the load is what the sets share, so an entered current must not stand in its way.
-      { command: "circuit.update", bankId, id: circuitId, circuit: { sets, ...(bank.solveMode === "C" ? { currentA: "" } : {}) } },
+      { command: "circuit.update", bankId, id: circuitId, circuit: { sets, ...(bank.solveMode === "C" ? { currentA: "" } : {}), ...neutralFor(sets) } },
       ...(oneSetEach(circuit) || sets === 1 ? [] : [{ command: "circuit.spread", bankId, id: circuitId, conduitIds }]),
     ] as CommandRequest[];
     const session = createSession();

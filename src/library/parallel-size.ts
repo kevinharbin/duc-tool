@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Conductors in parallel below the smallest size the NEC allows [N30]. It warns and never blocks. */
 
+import { isMulticore } from "../schema/cores.ts";
 import type { Issue } from "../engine/types.ts";
 import { awgDiameterMil } from "../engine/units.ts";
 import { isRaw, rawList, type Raw } from "../schema/layout.ts";
@@ -49,7 +50,7 @@ function tooSmall(cable: Raw, units: "us" | "si", rowOf: RowLookup | undefined):
 /** The warnings of one circuit. Grounds are not counted: the NEC sizes them by another rule. */
 export function parallelSizeWarnings(circuit: Raw, units: "us" | "si", rowOf?: RowLookup): Issue[] {
   const sets = setCountOf(circuit);
-  if (sets < 2 || circuit.construction === "3/C" || !isRaw(circuit.cable)) return [];
+  if (sets < 2 || isMulticore(circuit) || !isRaw(circuit.cable)) return [];
   const id = String(circuit.id ?? "");
   const neutral = isRaw(circuit.neutral) ? circuit.neutral : null;
   const phase = tooSmall(circuit.cable, units, rowOf);

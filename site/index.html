@@ -74,7 +74,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
 <section class="band earth" id="use"><div class="in"><h2>From cross-section to signed report</h2>
 <ol class="steps">
 <li><h3>Draw the bank</h3><p>Set the concrete, its depth and the conduits, by typing or by dragging on a scale drawing.</p></li>
-<li><h3>Add the circuits</h3><p>Pick cables from the built-in library of 975 vendor rows, each with its source sheet, in AWG and kcmil or in mm², or import your own as CSV. The tool can calculate 697 of them. The rest are four-conductor cables or lack a dimension on their sheet, and the picker marks them.</p></li>
+<li><h3>Add the circuits</h3><p>Pick cables from the built-in library of 975 vendor rows, each with its source sheet, in AWG and kcmil or in mm², or import your own as CSV. The tool can calculate 748 of them. The rest lack a dimension on their sheet, and the picker marks them.</p></li>
 <li><h3>Describe the ground</h3><p>Enter the soil and concrete thermal resistivity, earth temperature and load factor.</p></li>
 <li><h3>Read the result</h3><p>See ampacity, emergency rating and limiting conduit, with a heat map in modes A, C and D.</p></li>
 <li><h3>Check a road crossing</h3><p>Solve a Reinforced variant with a larger envelope. Rebar is drawn only and never counted as cooling.</p></li>
@@ -95,7 +95,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
 <section class="band" id="status"><div class="in"><h2>Version 0.5.5, an alpha build</h2>
 <div class="two">
 <div><h3>Outside its scope</h3><ul><li>Cyclic or transient ratings beyond a daily load factor</li><li>Voltage drop and charging current</li></ul></div>
-<div><h3>Known limits</h3><ul><li>The IEC-style method does not cover three-conductor cable with a shield on each conductor.</li><li>For three-conductor cable, the filler between the cores is an assumed value, because cable sheets do not give one.</li></ul></div>
+<div><h3>Known limits</h3><ul><li>The IEC-style method does not cover three-conductor cable with a shield on each conductor, four-conductor cable, or a single-phase circuit on a multiconductor cable.</li><li>For three-conductor and four-conductor cable, the filler between the cores is an assumed value, because cable sheets do not give one.</li></ul></div>
 </div></div></section>
 </main>
 

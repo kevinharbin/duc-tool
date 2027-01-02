@@ -7,12 +7,13 @@ import { coreAssemblyForRow } from "../src/library/core-assembly.ts";
 import { EXTRA_LEVELS, levelValue, pickRows, SPEC_LEVELS } from "../src/library/picker.ts";
 
 describe("built-in cable filler assembly", () => {
-  it("maps every three-core row and leaves other rows unmapped", () => {
+  it("maps every three-core and four-core row and leaves single conductors unmapped", () => {
     const three = builtinCables.filter((row) => row.cores === 3);
     expect(three.length).toBeGreaterThan(0);
     expect(three.every((row) => coreAssemblyForRow(row) != null)).toBe(true);
     expect(three.some((row) => coreAssemblyForRow(row) === "belted")).toBe(false);
-    expect(builtinCables.filter((row) => row.cores !== 3).every((row) => coreAssemblyForRow(row) == null)).toBe(true);
+    expect(builtinCables.filter((row) => row.cores === 1).every((row) => coreAssemblyForRow(row) == null)).toBe(true);
+    expect(builtinCables.filter((row) => row.cores === 4).every((row) => coreAssemblyForRow(row) === "unscreened")).toBe(true);
   });
 
   it("maps per-core copper tape to screened and the other three-core rows to unscreened", () => {

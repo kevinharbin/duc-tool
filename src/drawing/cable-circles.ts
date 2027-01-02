@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/** The inside of a 3/C cable as circles, back to front. The screen, SVG and DXF drawings share it. */
+/** The inside of a 3/C or 4/C cable as circles, back to front. The screen, SVG and DXF drawings share it. */
 
 import type { CableSection } from "../schema/cable-section.ts";
 

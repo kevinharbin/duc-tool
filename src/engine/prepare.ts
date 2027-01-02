@@ -26,7 +26,8 @@ import {
   lossFactorFromLoadFactor,
   type GapCoefficients,
 } from "./thermal.ts";
-import { fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
+import { coreCount, isMulticore } from "../schema/cores.ts";
+import { coreRisesPerWatt, fillerResistancePerTotalWatt, resolveCoreAssembly } from "./filler.ts";
 import { restingArrangement } from "./pack.ts";
 import { IN_PER_M, M_PER_FT, kmPerWToThermalOhmFt } from "./units.ts";
 import type {
@@ -105,7 +106,9 @@ export interface WorkConduit {
   effectiveDiameterIn: number | null;
   rFillerPerTotal: number;
   rJacketPerTotal: number;
-  /** The filler resistance as a geometric factor, R = ρf/(6π)·G2. Zero when the conduit has no 3/C filler. */
+  /** Cores of a multiconductor cable whose cores do not all carry the same heat, by conductor id. Empty otherwise. */
+  cores: Map<string, WorkCore>;
+  /** The filler resistance as a geometric factor, R = ρf/(2πn)·G2 for n cores. Zero when the conduit has no 3/C filler. */
   fillerG2: number;
   coreAssembly: CoreAssembly | null;
   tmC: number;
@@ -116,12 +119,35 @@ export interface WorkConduit {
   wallTempC: number;
 }
 
+/** Where a core is in its cable, and how the heat of the others reaches it. */
+export interface WorkCore {
+  circuitId: string;
+  /** Round the ring of cores, from 0. The phases come first and the neutral is next to the last of them. */
+  place: number;
+  /** Rise over the mean bore surface from a watt in the core so many places away, thermal ohm-ft. */
+  rises: readonly number[];
+}
+
+/**
+ * What the heat of one conductor adds to another in the same duct past the
+ * filler resistance that all the heat in the duct is given, thermal ohm-ft.
+ * Zero unless both are cores of one cable with unequal heat.
+ */
+export function coreExcess(conduit: WorkConduit, toId: string, fromId: string): number {
+  const to = conduit.cores.get(toId);
+  const from = to && conduit.cores.get(fromId);
+  if (!to || !from || from.circuitId !== to.circuitId) return 0;
+  return to.rises[Math.abs(to.place - from.place)]! - conduit.rFillerPerTotal;
+}
+
 export interface WorkCircuit {
   src: NormalizedCircuit;
   mu: number;
   spacingIn: number;
   phaseIds: string[];
   neutralFraction: number;
+  /** Amps in each neutral conductor, when they are entered as amps. */
+  neutralA?: number;
   dielectricWPerFt: number;
 }
 
@@ -173,10 +199,10 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
     const members = byCircuit.get(circuit.id) ?? [];
     const phaseConduits = [...new Set(members.filter((c) => c.kind === "phase").map((c) => c.conduitId))];
     if (phaseConduits.length > 1) {
-      if (circuit.construction === "3/C") {
+      if (isMulticore(circuit)) {
         errors.push({
           code: "SPLIT_MULTICONDUCTOR",
-          message: `Circuit ${circuit.id} is 3/C and cannot be split across conduits.`,
+          message: `Circuit ${circuit.id} is ${circuit.construction} and cannot be split across conduits.`,
           path: circuit.id,
         });
       }
@@ -247,10 +273,10 @@ export function structuralIssues(bank: NormalizedBank): { errors: Issue[]; warni
   }
   for (const conduit of bank.conduits) {
     const inside = [...new Set(bank.conductors.filter((c) => c.conduitId === conduit.id).map((c) => c.circuitId))];
-    if (inside.length > 1 && bank.circuits.some((c) => c.construction === "3/C" && inside.includes(c.id))) {
+    if (inside.length > 1 && bank.circuits.some((c) => isMulticore(c) && inside.includes(c.id))) {
       warnings.push({
         code: "SHARED_DUCT_3C",
-        message: `Conduit ${conduit.id} holds a 3/C cable and another circuit (${inside.join(", ")}). The duct model takes one 3/C cable per duct, so all the heat in this duct is passed through one filler and jacket. Not verified.`,
+        message: `Conduit ${conduit.id} holds a ${bank.circuits.find((c) => isMulticore(c) && inside.includes(c.id))!.construction} cable and another circuit (${inside.join(", ")}). The duct model takes one multiconductor cable per duct, so all the heat in this duct is passed through one filler and jacket. Not verified.`,
         path: conduit.id,
       });
     }
@@ -275,7 +301,7 @@ function buriedOverlaps(bank: NormalizedBank): Issue[] {
   const spots = bank.conduits.filter((conduit) => conduit.directBuried).map((conduit) => {
     const inside = bank.conductors.filter((conductor) => conductor.conduitId === conduit.id);
     const circuit = bank.circuits.find((item) => item.id === inside[0]?.circuitId);
-    const cable = circuit?.construction === "3/C" ? circuit.overallDiameterM ?? 0 : 0;
+    const cable = circuit && isMulticore(circuit) ? circuit.overallDiameterM ?? 0 : 0;
     return { circuitId: circuit?.id ?? "", x: conduit.xM, depth: conduit.depthM ?? 0, odM: Math.max(cable, ...inside.map((item) => item.jacketOuterDiameterM)) };
   });
   return spots.flatMap((a, i) => spots.slice(i + 1).flatMap((b) => {
@@ -312,7 +338,7 @@ function earthIssues(bank: NormalizedBank): Issue[] {
   return errors;
 }
 
-/** Outside of one 3/C core, m: over the copper tape when screened, otherwise over the insulation. */
+/** Outside of one core of a 3/C or 4/C cable, m: over the copper tape when screened, otherwise over the insulation. */
 function threeCoreGeometry(circuit: NormalizedCircuit, core: NormalizedConductor): { assembly: CoreAssembly; coreDiameterM: number } {
   const assembly = circuit.coreAssembly ?? resolveCoreAssembly(null, core.shield?.form ?? null);
   const buildM = core.shield?.wireDiameterM ?? core.shield?.thicknessM ?? 0;
@@ -403,10 +429,10 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       assumptions.push(`Circuit ${circuit.id}: loss factor μ = ${circuit.lossFactor} overrides 0.3·LF + 0.7·LF².`);
     }
     const phases = bank.conductors.filter((c) => c.circuitId === circuit.id && c.kind === "phase");
-    // Touching centers. The jacket of a 3/C cable is around all three cores, so it does not space them.
+    // Touching centers. The jacket of a multiconductor cable is around all the cores, so it does not space them.
     const touchingM = !phases[0]
       ? 0
-      : circuit.construction === "3/C"
+      : isMulticore(circuit)
         ? threeCoreGeometry(circuit, phases[0]).coreDiameterM
         : phases[0].jacketOuterDiameterM;
     circuits.set(circuit.id, {
@@ -415,6 +441,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       spacingIn: 0,
       phaseIds: phases.map((p) => p.id),
       neutralFraction: circuit.neutralFraction,
+      ...(circuit.neutralA == null ? {} : { neutralA: circuit.neutralA }),
       dielectricWPerFt: circuit.dielectricWPerM * M_PER_FT,
     });
     const spacing = circuit.phaseSpacingM != null ? circuit.phaseSpacingM * IN_PER_M : touchingM * IN_PER_M;
@@ -430,19 +457,21 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
     const circuitOf = (id: string) => bank.circuits.find((c) => c.id === id);
     // The parser emits a neutral conductor only when it carries current. Grounds are not heat sources.
     const heatIds = members.filter((c) => c.kind !== "ground").map((c) => c.id);
-    const threeC = members.some((c) => circuitOf(c.circuitId)?.construction === "3/C");
+    const multicore = members.map((c) => circuitOf(c.circuitId)).filter((c, i, all): c is NormalizedCircuit => c != null && isMulticore(c) && all.indexOf(c) === i);
+    const threeC = multicore.length > 0;
     const gap = gapFor(conduit.ductMedium);
     let gapCableCount = 1;
     let gapCableOdIn = 1;
     let rFillerPerTotal = 0;
     let rJacketPerTotal = 0;
     let fillerG2 = 0;
+    const cores = new Map<string, WorkCore>();
     let coreAssembly: CoreAssembly | null = null;
     // In a line-to-neutral circuit the neutral carries the load back, so it counts as one of the cables in the duct.
     const phaseMembers = members.filter((c) => c.kind === "phase" || (c.kind === "neutral" && circuitOf(c.circuitId)?.singlePhase === true));
     if (threeC) {
-      const circuit = circuitOf(members[0]?.circuitId ?? "");
-      const core = phaseMembers[0];
+      const circuit = multicore[0];
+      const core = phaseMembers.find((c) => c.circuitId === circuit?.id);
       gapCableCount = 1;
       const overallM = circuit?.overallDiameterM ?? core?.jacketOuterDiameterM ?? 0.0254;
       gapCableOdIn = overallM * IN_PER_M;
@@ -460,7 +489,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
           fillerG2 = (rFillerPerTotal / kmPerWToThermalOhmFt(1)) * 6 * Math.PI / FILLER_RHO_KM_PER_W;
           rJacketPerTotal = iecLayer(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn);
         } else {
-          const filler = fillerResistancePerTotalWatt({
+          const sectionOf = (core: NormalizedConductor) => ({
             conductorRadius: (core.conductorDiameterM * IN_PER_M) / 2,
             insulationRadius: (core.insulationOuterDiameterM * IN_PER_M) / 2,
             coreRadius: dCoreIn / 2,
@@ -472,8 +501,23 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
             tapeThickness: core.shield?.form === "tape" ? (core.shield.thicknessM ?? 0) * IN_PER_M : 0,
             outside: conduit.directBuried ? { earthRho: bank.earthRhoKmPerW } : { film: gapKmPerW * Math.PI * dOverallIn },
           });
-          fillerG2 = filler.g2;
-          rFillerPerTotal = filler.thermalOhmFt;
+          if (coreCount(circuit) === 3) {
+            const filler = fillerResistancePerTotalWatt(sectionOf(core));
+            fillerG2 = filler.g2;
+            rFillerPerTotal = filler.thermalOhmFt;
+          }
+          // Three phases on three cores all heat alike. Any other load needs the rise of each core from each.
+          for (const item of multicore) {
+            const own = members.filter((c) => c.circuitId === item.id && c.kind !== "ground");
+            const count = coreCount(item);
+            if (count === 1 || (count === 3 && own.length === 3 && own.every((c) => c.kind === "phase"))) continue;
+            const rises = coreRisesPerWatt(sectionOf(own[0] ?? core), count);
+            if (item === circuit && count === 4) {
+              rFillerPerTotal = rises.reduce((sum, rise) => sum + rise, 0) / count;
+              fillerG2 = (rFillerPerTotal / kmPerWToThermalOhmFt(1)) * 2 * count * Math.PI / FILLER_RHO_KM_PER_W;
+            }
+            own.forEach((c, place) => cores.set(c.id, { circuitId: item.id, place, rises }));
+          }
           rJacketPerTotal = dOverallIn > dUnderIn ? cylindricalResistance(core.jacketRhoKmPerW / 0.01, dOverallIn, dUnderIn) : 0;
         }
       }
@@ -514,6 +558,7 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       rFillerPerTotal,
       rJacketPerTotal,
       fillerG2,
+      cores,
       coreAssembly,
       tmC: START_GAP_MEAN_C,
       wallTempC: bank.ambientEarthC,
@@ -598,26 +643,31 @@ export function prepare(given: NormalizedBank, rating: RatingKind): Prepared {
       "Shield circulating loss for two or more both-ends cables uses each cable's phase label and the mutual-reactance matrix between every conductor and shield (Neher-McGrath, AIEE 57-660, Calculation of Losses; Anders, Rating of Electric Power Cables, sheath-loss chapter). All both-ends shields in the bank are one bond group. A single both-ends cable keeps the closed-form geometry formula.",
     );
   }
-  const multicore = bank.circuits.filter((circuit) => circuit.construction === "3/C");
+  const multicore = bank.circuits.filter(isMulticore);
   if (multicore.length > 0) {
     const assemblies = [...new Set(multicore.map((circuit) => circuit.coreAssembly ?? "unscreened"))];
     const ids = multicore.map((circuit) => circuit.id).join(", ");
+    const kinds = [...new Set(multicore.map((circuit) => circuit.construction))].sort().join(" and ");
+    const unequal = multicore.filter((circuit) => [...conduits.values()].some((conduit) => [...conduit.cores.values()].some((core) => core.circuitId === circuit.id))).map((circuit) => circuit.id);
     assumptions.push(
-      `${multicore.length === 1 ? `Circuit ${ids} uses a 3/C cable` : `Circuits ${ids} use 3/C cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}.`,
+      `${multicore.length === 1 ? `Circuit ${ids} uses a ${kinds} cable` : `Circuits ${ids} use ${kinds} cables`}. The filler between the cores is taken as ${FILLER_RHO_KM_PER_W * 100} °C·cm/W (${FILLER_RHO_KM_PER_W} K·m/W), because cable sheets do not give a value. ${FILLER_RHO_SOURCE}.`,
     );
     if (iec) assumptions.push(
       "Inside a 3/C cable the heat path is that of Anders, sections 9.2.2.3 and 9.2.2.4. It takes the inside of the jacket as one temperature, as it is under a metal sheath. Under a plastic jacket the heat crowds where the conductors touch it, which this leaves out, so the ampacity can read up to about 7% high, most for large cable. Neher-McGrath in this tool counts it.",
     );
     else assumptions.push(
-      `A 3/C core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
+      `A ${kinds} core uses the same insulation factor as a 1/C cable, Ri = 0.012·ρ·log10(Dins/d). Filler and overall jacket are separate layers. Round cores that touch one another. The filler fills the pockets between the cores and the jacket bore.`,
     );
     if (!iec) assumptions.push(
-      `The filler resistance is the exact heat flow from three round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,
+      `The filler resistance is the exact heat flow from ${kinds === "3/C" ? "three" : "the"} round cores through the filler and the jacket (docs/ENGINE.md section 11). It includes the crowding of heat where the cores meet the jacket. Assemblies in this bank: ${assemblies.join(", ")}.`,
+    );
+    if (unequal.length > 0) assumptions.push(
+      `${unequal.length === 1 ? `The conductors of circuit ${unequal[0]}` : `The conductors of circuits ${unequal.join(", ")}`} do not all carry the same load in one cable, so each conductor is calculated with its own heat and with what the others add to it. A conductor with no current still takes up its place. Loaded conductors are taken to lie next to one another.`,
     );
   }
-  if (bank.circuits.some((circuit) => circuit.neutralFraction > 0 && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
+  if (bank.circuits.some((circuit) => (circuit.neutralFraction > 0 || circuit.neutralA != null) && bank.conductors.some((conductor) => conductor.circuitId === circuit.id && conductor.shield?.form === "wires"))) {
     assumptions.push(
-      "The neutral current (currentFraction times the mean phase current) is shared equally by the wire shields of that circuit and heats each shield as Ishield²·Rs. It is added to the circulating loss, it is not a separate conductor, and it is not counted in Re, Rsd, or Rd.",
+      `The neutral current (${bank.circuits.some((circuit) => circuit.neutralA != null) ? "the entered amps, or " : ""}currentFraction times the mean phase current) is shared equally by the wire shields of that circuit and heats each shield as Ishield²·Rs. It is added to the circulating loss, it is not a separate conductor, and it is not counted in Re, Rsd, or Rd.`,
     );
   }
   const mode = bank.solveMode;
