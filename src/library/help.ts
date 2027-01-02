@@ -26,7 +26,7 @@ export const HELP = {
   projectNumber: "Your own job or project number.",
   engineer: "The engineer responsible for this project.",
   projectComments: "Where values came from, the assumptions made, and the site standards or specifications to follow. It is saved in the file, printed in the report of every bank, and does not affect the results.",
-  codeEdition: "The electrical code edition the project is designed to. It is a record only: the checks here follow the 2026 edition.",
+  codeEdition: "The edition of the National Electrical Code the project is designed to. The list has the 2017 through 2026 editions as published, without state changes. It is a record only: the checks here follow the 2026 edition.",
   sizes: "Which built-in cables and conduits the lists offer. You can change it at any time. Cables and conduits you add yourself are always offered.",
   units: "How plain numbers are read and shown. Switching writes the old unit onto the values already entered, so no result changes.",
 
