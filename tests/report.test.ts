@@ -127,7 +127,7 @@ describe("report summary", () => {
 
 describe("report content", () => {
   it("says which code edition the references are from when the project is designed to another", () => {
-    expect(NEC_EDITIONS).toEqual(["2026", "2023", "2020", "2017", "2008"].map((year) => `NFPA 70-${year}`));
+    expect(NEC_EDITIONS).toEqual(["2026", "2023", "2020", "2017"].map((year) => `NFPA 70-${year}`));
     const session = start();
     expect(plain(report(session).html)).not.toContain("is designed to");
     must(session, { command: "project.update", project: { codeEdition: "NFPA 70-2020" } });
