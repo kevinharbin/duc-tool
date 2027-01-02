@@ -6,7 +6,7 @@
  */
 
 import type { DuctCheck } from "../library/duct-checks.ts";
-import { ANNEX_MARK, usesPvcWall } from "../library/offered-values.ts";
+import { ANNEX_MARK, usesAnnexWall } from "../library/offered-values.ts";
 import { IEC_LABEL, IEC_NOTICE } from "../engine/iec.ts";
 import type { BankSolveReport } from "../engine/report.ts";
 import type { NormalizedBank } from "../engine/types.ts";
@@ -140,7 +140,7 @@ function entryTable(kind: TableKind, label: string, input: BankTablesInput): Exp
     head: [...columns.map((column) => column.header), ...(kind === "conduits" ? ["Thermal"] : [])],
     rows: rows.map((row, index) => [
       ...columns.map(({ id }) => (PLAIN.has(id) || WITH_UNIT[id] ? quantity(row.values[id] || row.empty?.[id] || "", WITH_UNIT[id], project.units) : text(id, row.values[id] ?? ""))),
-      ...(kind === "conduits" ? [wall(index) ? EXAMPLE : usesPvcWall(conduits[index]!) ? `Annex B ${ANNEX_MARK}` : null] : []),
+      ...(kind === "conduits" ? [wall(index) ? EXAMPLE : usesAnnexWall(conduits[index]!) ? `Annex B ${ANNEX_MARK}` : null] : []),
     ]),
   };
 }

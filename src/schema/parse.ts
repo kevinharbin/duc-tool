@@ -9,6 +9,7 @@
  * Core spec sections 3 and 8.
  */
 
+import { outsideConcrete } from "../engine/geometry.ts";
 import { defaultAlpha } from "../engine/electrical.ts";
 import { isCoreAssembly, resolveCoreAssembly } from "../engine/filler.ts";
 import {
@@ -32,7 +33,7 @@ import type {
   SolveMode,
 } from "../engine/types.ts";
 import type { Issue } from "../engine/types.ts";
-import { PVC_WALL_LINE, pvcWallRho } from "../library/conduits.ts";
+import { builtInWall, encasedOnly } from "../library/conduits.ts";
 import { fToC } from "../engine/units.ts";
 import { isRaw } from "./raw.ts";
 
@@ -301,6 +302,17 @@ function parseBank(
     }
     conduits.push(parsed);
   });
+  const bare = conduitRaw.flatMap((item) => {
+    const placed = isRaw(item) && item.directBuried !== true && encasedOnly(item.typeId) ? conduits.find((conduit) => conduit.id === item.id) : undefined;
+    return placed && (installation !== "duct-bank" || !envelope || outsideConcrete(envelope, { ...placed, yM: placed.depthM == null ? placed.yM : placed.depthM - envelope.topDepthM })) ? [placed.id] : [];
+  });
+  if (bare.length > 0) {
+    warnings.push({
+      code: "ENCASED_ONLY",
+      message: `${bare.length === 1 ? "Conduit" : "Conduits"} ${bare.join(", ")} ${bare.length === 1 ? "is" : "are"} in the earth, and the maker offers this type only for use in concrete.`,
+      path: `${path}.conduits`,
+    });
+  }
 
   const circuits: NormalizedCircuit[] = [];
   const conductors: NormalizedConductor[] = [];
@@ -405,9 +417,10 @@ function parseConduit(
     assumptions.push(
       `Conduit ${id || path}: wallRho omitted on magnetic steel. 0.020 K·m/W (2.0 °C·cm/W) is used. ${STEEL_WALL_THERMAL_RESISTIVITY_SOURCE}.`,
     );
-  } else if (suppliedRho == null && !metallic && pvcWallRho(raw.typeId) != null) {
-    wallRho = pvcWallRho(raw.typeId);
-    if (!assumptions.includes(PVC_WALL_LINE)) assumptions.push(PVC_WALL_LINE);
+  } else if (suppliedRho == null && !metallic && builtInWall(raw.typeId) != null) {
+    const wall = builtInWall(raw.typeId)!;
+    wallRho = wall.rho;
+    if (!assumptions.includes(wall.line)) assumptions.push(wall.line);
   } else {
     wallRho = requiredQuantity(suppliedRho, `${path}.wallRho`, errors, (value, unit) => parseRho(value, unit, units, errors, `${path}.wallRho`));
   }

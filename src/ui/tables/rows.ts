@@ -5,9 +5,9 @@
  */
 
 import type { DuctCheck } from "../../library/duct-checks.ts";
-import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredRhos, usesPvcWall } from "../../library/offered-values.ts";
+import { ANNEX_MARK, cableFootnote, conduitFootnote, offeredRhos, usesAnnexWall } from "../../library/offered-values.ts";
 import { builtinCables, checkedCableIds } from "../../library/builtin.ts";
-import { pvcWallText, type ConduitType } from "../../library/conduits.ts";
+import { builtInWallText, type ConduitType } from "../../library/conduits.ts";
 import { findRow } from "../../library/picker.ts";
 import type { CableRow } from "../../library/types.ts";
 import { isRaw, type BankLayout, type Raw } from "../../schema/layout.ts";
@@ -148,12 +148,12 @@ function conduitRow(
       material: parts?.materialLabel ?? ENTERED_SIZE,
       size: parts?.sizeLabel ?? enteredSize(conduit, place, input.units),
       // A blank one shows the built-in value that the run uses.
-      wallRho: plainIn(conduit.wallRho, input.units, "rho") || pvcWallText(conduit.typeId, input.units),
+      wallRho: plainIn(conduit.wallRho, input.units, "rho") || builtInWallText(conduit.typeId, input.units),
       comment: shown(conduit.comment),
       contents,
       jamRatio: jamText(input.checks?.find((item) => item.conduitId === id)),
     },
-    marked: usesPvcWall(conduit) ? ["wallRho"] : [],
+    marked: usesAnnexWall(conduit) ? ["wallRho"] : [],
   };
 }
 

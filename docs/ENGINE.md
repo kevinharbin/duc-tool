@@ -117,7 +117,7 @@ Rduct = 0.012 · ρd · log10(Do / Di)
 
 Reported Rd is `n · Rduct`. When `wallRho` is omitted, ρ_th is 0.020 K·m/W (2.0 °C·cm/W, k ≈ 50 W/(m·K)). Owner note, Kevin Harbin, issue #8 comment 7327694084 (2026-12-01). A supplied `wallRho` replaces that resistivity and still uses this form. At this resistivity the wall drop is a few thousandths of a thermal ohm-foot on a typical RGS wall, negligible beside the earth path. The same bank with the wall omitted (Rd = 0) is the comparison.
 
-A built-in Sch 40 or Sch 80 PVC conduit with no `wallRho` uses 6.5 K·m/W (650 °C·cm/W), the Annex B value for PVC [N4] (Kevin Harbin, 2026-12-31; 6.0 before that). It is one value for both schedules, because the wall thickness is counted apart. Any other nonmetallic conduit needs `wallRho`.
+A built-in PVC conduit with no `wallRho` uses 6.5 K·m/W (650 °C·cm/W), the Annex B value for PVC [N4] (Kevin Harbin, 2026-12-31; 6.0 before that). A built-in HDPE conduit uses 4.5 K·m/W, the Annex B value for polyethylene [N4], and a built-in fiberglass one 3.47 K·m/W, from the maker's test data. It is one value for every wall of the material, because the thickness is counted apart. Any other nonmetallic conduit needs `wallRho`.
 
 ## 4. Concrete envelope and earth (Core §5, geometric factor)
 

@@ -9,7 +9,7 @@ import { CU_OHM_CMIL_PER_FT_20C } from "../engine/electrical.ts";
 import { awgDiameterMil } from "../engine/units.ts";
 import { numberIn, type UnitSystem } from "../schema/unit-fields.ts";
 import { isRaw, type Raw } from "../schema/layout.ts";
-import { pvcWallRho } from "./conduits.ts";
+import { builtInWall } from "./conduits.ts";
 import type { CableRow } from "./types.ts";
 
 export const OFFERED_RHO_SOURCE = "Annex B [N4]";
@@ -168,12 +168,12 @@ export function cableFootnote(circuits: readonly Raw[], units: UnitSystem, rowOf
   return used.some((item) => item.insulationRho && /XLPE/.test(item.row?.ins_material ?? "")) ? `${ANNEX_NOTE} Annex B does not list XLPE, so the value for polyethylene is used.` : ANNEX_NOTE;
 }
 
-/** True when the run gives this conduit the built-in PVC wall value. */
-export function usesPvcWall(conduit: Raw): boolean {
-  return conduit.directBuried !== true && conduit.wallRho == null && conduit.wallThermalResistivity == null && pvcWallRho(conduit.typeId) != null;
+/** True when the run gives this conduit a wall value from Annex B. */
+export function usesAnnexWall(conduit: Raw): boolean {
+  return conduit.directBuried !== true && conduit.wallRho == null && conduit.wallThermalResistivity == null && builtInWall(conduit.typeId)?.annexB === true;
 }
 
 /** The footnote for a table of conduits, or "" when every wall resistivity is an entered one. */
 export function conduitFootnote(conduits: readonly Raw[]): string {
-  return conduits.some(usesPvcWall) ? ANNEX_NOTE : "";
+  return conduits.some(usesAnnexWall) ? ANNEX_NOTE : "";
 }

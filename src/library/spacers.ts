@@ -32,7 +32,7 @@ export interface SpacerRow {
   builtIn: boolean;
 }
 
-/** Outside diameter shared by all three built-in conduit types, by trade size. */
+/** Outside diameter of Sch 40 PVC, Sch 80 PVC, and RGS by trade size. Most other built-in types share it. */
 export function tradeSizeOd(tradeSize: string): number | null {
   return CONDUIT_TYPES.find((type) => type.tradeSize === tradeSize)?.odIn ?? null;
 }
